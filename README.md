@@ -6,17 +6,27 @@ Sem interface, sem API, sem rede, sem exportação Excel. Python + `sqlite3` da 
 Documentos: `docs/RELATORIO-POC.md` (resultado e recomendação), `docs/INVENTARIO.md`, `docs/ESQUEMA.md` (gerado do código),
 `docs/GARANTIAS.md` (o que o SQLite não dá), `docs/COMPARACAO.md`, `evidence/`.
 
-## Rodar
+## Preparar o ambiente (uma vez)
 
-Não há dependências a instalar. Os testes usam o `pytest` já presente no ambiente do projeto antigo (somente como interpretador):
+Requer Python 3.14.7 e SQLite 3.37 ou superior (tabelas `STRICT`; o 3.14.7 traz 3.50.4). O núcleo usa só a biblioteca padrão; o `pytest` é a única dependência, e só para testes.
 
 ```powershell
-$py = 'C:\Projetos\Casa-do-Leite-Excel\.venv\Scripts\python.exe'
-& $py -B -m pytest -q tests                                   # suíte da POC (o oráculo é pulado sem CDL_ENGINE_ROOT)
-$env:CDL_ENGINE_ROOT = 'C:\Projetos\Casa-do-Leite-Excel'      # raiz do motor antigo, usada só para leitura
-& $py -B -m pytest -q tests -rs                               # inclui o oráculo golden (leva alguns minutos)
-& $py -B tests\medidas\medir.py                               # medidas de desempenho -> evidence\medidas.json
+cd C:\Projetos\Casa-do-Leite-V2
+py -3.14 -m venv .venv      # ou o caminho de qualquer Python 3.14.7, por exemplo:
+# & 'C:\Users\<usuario>\AppData\Local\Python\pythoncore-3.14-64\python.exe' -m venv .venv   (exemplo local; ajuste)
+.\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements-dev.txt
 ```
+
+## Rodar
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests                      # sem o oráculo: 193 passam, 4 puladas
+$env:CDL_ENGINE_ROOT = 'C:\Projetos\Casa-do-Leite-Excel'              # exemplo: raiz do motor antigo na sua máquina, usada só para leitura
+.\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: 197 passam (alguns minutos)
+.\.venv\Scripts\python.exe -B tests\medidas\medir.py                  # medidas de desempenho -> evidence\medidas.json
+```
+
+O oráculo roda em processo separado, com o mesmo interpretador da `.venv`, e só lê a raiz antiga.
 
 ## Mapa
 
