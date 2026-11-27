@@ -34,5 +34,9 @@ O oráculo roda em processo separado, com o mesmo interpretador da `.venv`, e s�
 src/casa_v2/dominio/       domain.py e calculations.py: cópia literal do motor antigo (SHA-256 fixado)
 src/casa_v2/persistencia/  esquema (DDL gerado de uma especificação), mapeamento, repositorio, backup, testemunha
 src/casa_v2/aplicacao/     servicos.py: criar obrigação, registrar pagamento, consultar posição
-tests/                     testes; apoio/ (gerador, processo filho), oraculo/ (motor antigo, somente leitura), medidas/
+tests/                     testes; apoio/ (gerador, processo filho), oraculo/ (motor antigo, somente leitura),
+                           medidas/ (medir.py: desempenho; mutacao.py: prova por mutação)
+evidence/                  saídas pequenas da POC (texto e JSON)
+CLAUDE.md                  regras permanentes do projeto
+requirements-dev.txt       dependências de teste com hash; pytest.ini: configuração do pytest
 ```

@@ -56,13 +56,17 @@ def rodar(alvos):
 def main():
     linhas = []
     for nome, arquivo, de, para, alvos in MUTACOES:
-        original = arquivo.read_text(encoding="utf-8")
+        bruto = arquivo.read_bytes()          # bytes originais: a restauracao nao pode mudar fins de linha
+        original = bruto.decode("utf-8")
+        eol = "\r\n" if "\r\n" in original else "\n"
+        de, para = de.replace("\n", eol), para.replace("\n", eol)
         assert original.count(de) == 1, f"{nome}: trecho nao encontrado exatamente uma vez"
         try:
-            arquivo.write_text(original.replace(de, para), encoding="utf-8", newline="")
+            arquivo.write_bytes(original.replace(de, para).encode("utf-8"))
             rc, resumo = rodar(alvos)
         finally:
-            arquivo.write_text(original, encoding="utf-8", newline="")
+            arquivo.write_bytes(bruto)
+        assert arquivo.read_bytes() == bruto, f"{nome}: arquivo nao voltou byte a byte"
         rc2, resumo2 = rodar(alvos)
         linhas.append(f"{nome}: mutante {'MORTO (teste falhou)' if rc != 0 else 'SOBREVIVEU'} [{resumo}] | restaurado: {resumo2}")
         print(linhas[-1], flush=True)
