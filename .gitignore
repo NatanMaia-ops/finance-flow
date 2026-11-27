@@ -1,0 +1,54 @@
+# Casa do Leite V2 - .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+
+# Bancos SQLite e sidecars: nunca versionar (podem conter dados financeiros)
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.testemunha.json
+*.testemunha.json.tmp
+*.restauracao.tmp
+*.sqlite.tmp
+
+# Backups, restauracoes e areas de execucao
+backups/
+anteriores/
+data/
+runtime/
+tmp/
+
+# Dados e pacotes: nada de planilhas, zips ou CSV por padrao
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.zip
+*.7z
+*.bak
+
+# Evidencias: so texto/JSON pequeno entra; saidas grandes ficam fora do repositorio
+evidence/tmp/
+evidence/**/*.log
+evidence/**/*.sqlite*
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
+~$*
+.vscode/
+.idea/
+.claude/settings.local.json

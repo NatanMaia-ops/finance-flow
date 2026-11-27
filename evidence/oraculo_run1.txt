@@ -1,0 +1,10 @@
+.......                                                                  [100%]
+============================= slowest 5 durations =============================
+18.63s setup    tests/test_oraculo_golden.py::test_200_livros_pequenos_e_4_grandes_batem_com_o_golden_depois_do_sqlite
+7.13s call     tests/test_oraculo_golden.py::test_200_livros_pequenos_e_4_grandes_batem_com_o_golden_depois_do_sqlite
+7.10s call     tests/test_oraculo_golden.py::test_o_oraculo_antigo_sobre_o_livro_original_tambem_bate_com_o_golden
+0.03s call     tests/test_dominio_reaproveitado.py::test_dominio_so_importa_biblioteca_padrao_e_ele_mesmo
+
+(1 durations < 0.005s hidden.  Use -vv to show these durations.)
+7 passed in 32.93s
+exit=0

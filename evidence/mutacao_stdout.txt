@@ -1,0 +1,10 @@
+M1 dinheiro volta com 1 centavo a mais: mutante MORTO (teste falhou) [1 failed in 0.18s] | restaurado: 15 passed in 33.96s
+M2 leitura sem a ordem do Ledger: mutante MORTO (teste falhou) [1 failed in 0.23s] | restaurado: 15 passed in 36.60s
+M3 commit parcial no meio da operacao: mutante MORTO (teste falhou) [1 failed, 8 passed in 3.39s] | restaurado: 128 passed in 43.47s
+M4 sem validate_ledger antes do commit: mutante MORTO (teste falhou) [1 failed, 2 passed in 0.21s] | restaurado: 11 passed in 0.33s
+M5 sem consulta de idempotencia: mutante MORTO (teste falhou) [1 failed in 0.17s] | restaurado: 25 passed in 0.72s
+M6 testemunha nunca confere: mutante MORTO (teste falhou) [1 failed, 8 passed in 1.29s] | restaurado: 13 passed in 0.73s
+M7 trigger de imutabilidade removido: mutante MORTO (teste falhou) [1 failed, 3 passed in 0.15s] | restaurado: 19 passed in 0.43s
+M8 restauracao sem exigir autorizacao: mutante MORTO (teste falhou) [1 failed, 6 passed in 0.60s] | restaurado: 13 passed in 0.88s
+M9 CHECK de data aceita NULL de date(): mutante MORTO (teste falhou) [1 failed, 6 passed in 0.21s] | restaurado: 19 passed in 0.40s
+exit=0

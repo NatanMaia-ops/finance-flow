@@ -1,0 +1,7 @@
+# Casa do Leite V2 - atributos Git
+* text=auto
+
+# Copia literal do motor V1 (SHA-256 fixado em tests/test_dominio_reaproveitado.py):
+# o Git nao pode converter fins de linha destes dois arquivos.
+src/casa_v2/dominio/domain.py -text
+src/casa_v2/dominio/calculations.py -text
