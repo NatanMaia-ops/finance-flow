@@ -43,7 +43,8 @@ Estado: POC SQLite validada (`docs/RELATORIO-POC.md`), não pronta para produç�
 ## Testes
 
 - Ambiente: `.venv` própria da V2 (Python 3.14.7, `pytest==8.4.2` fixado com hash em `requirements-dev.txt`). Comando: `.\.venv\Scripts\python.exe -B -m pytest -q tests`. O oráculo é opcional e só leitura: defina `CDL_ENGINE_ROOT` com a raiz do Excel.
-- Linha de base (27/11/2026, Python 3.14.7, pytest 8.4.2): com `CDL_ENGINE_ROOT`, 197 passam, 0 falham, 0 puladas. Sem ela, 193 passam e 4 são puladas (2 do oráculo e 2 de cópia idêntica).
+- Linha de base (28/11/2026, Python 3.14.7, pytest 8.4.2, com o DEV-01B1 Funcionários): com `CDL_ENGINE_ROOT`, 401 passam, 0 falham, 0 puladas. Sem ela, 397 passam e 4 são puladas (2 do oráculo e 2 de cópia idêntica). Antes do DEV-01B1: 197 e 193 (27/11/2026).
+- Funcionários (`src/casa_v2/aplicacao/funcionarios.py`, contrato em `docs/FUNCIONARIOS.md`): só cadastro, renomeação e situação; pagamentos, estornos e interface não existem. Prova por mutação das regras novas: `tests/medidas/mutacao.py --funcionarios`.
 - Nenhum código de teste dentro de `src/`.
 - Toda correção vem com teste que FALHA antes e PASSA depois. Prove por mutação (`tests/medidas/mutacao.py`).
 - Contas dos testes fecham com a linha de base ou a diferença é explicada.
