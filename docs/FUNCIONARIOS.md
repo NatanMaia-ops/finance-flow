@@ -1,0 +1,110 @@
+# Funcionários (DEV-01B1)
+
+Cadastro e manutenção de funcionários sobre o SQLite. Código: `src/casa_v2/aplicacao/funcionarios.py`
+(`ServicoFuncionarios`). Testes: `tests/test_funcionarios_cadastro.py` e `tests/test_funcionarios_robustez.py`.
+Só dados sintéticos. Sem interface.
+
+## 1. Casos de uso
+
+| Caso de uso | Método | Escreve |
+|---|---|---|
+| Listar | `listar_funcionarios(incluir_inativos=True)` | não |
+| Cadastrar | `cadastrar_funcionario(operation_id, nome)` | sim |
+| Renomear | `renomear_funcionario(operation_id, funcionario_id, nome, esperado_revisao)` | sim |
+| Ativar ou inativar | `alterar_situacao_funcionario(operation_id, funcionario_id, ativo, esperado_revisao)` | sim |
+
+`listar_funcionarios` devolve `ListaFuncionarios(revisao, funcionarios)`. A `revisao` é a do mesmo instantâneo da lista
+e é o valor a passar como `esperado_revisao` ao renomear ou mudar a situação. Cada item traz `id`, `nome`, `ativo` e
+`rotulo`.
+
+Cada escrita é uma operação do repositório: uma transação (`BEGIN IMMEDIATE`), `validate_ledger` antes do COMMIT, uma
+linha em `operacao_registrada`, um elo na cadeia de auditoria e a revisão avança de 1.
+
+## 2. Regras de cadastro e manutenção
+
+- O nome é validado pelo domínio (`domain.Funcionario`): texto obrigatório, aparado, não vazio. A mensagem de erro não
+  ecoa o nome.
+- O `id` do funcionário é derivado do `operation_id` (`uuid5(operation_id, "funcionario")`): reproduzível e estável
+  entre bancos.
+- Homônimos são permitidos (cadastro e renomeação). Têm ids distintos e rótulos distintos: `Ana · Ativo (1)`,
+  `Ana · Ativo (2)`. A numeração só aparece quando o rótulo se repete.
+- Renomear preserva `id`, posição na lista e situação. A lista segue a ordem do cadastro (a do Ledger), nunca por nome
+  nem por situação.
+- Inativar e reativar preservam o histórico financeiro (obrigações, pagamentos, operações, estornos). Renomear também.
+- Não existe exclusão física. O repositório recusa remover funcionário (`MapeamentoError`).
+- Pedir a situação que o funcionário já tem é recusado (`ValidationError`), sem escrever. Equivale à "prévia obsoleta"
+  da V1.
+
+## 3. Limites e validações
+
+- `nome`: `str`; no máximo 200 caracteres **sobre o texto recebido, antes de aparar** (contrato da V1). `"x"*200 + " "`
+  é recusado; `"x"*200` é aceito.
+- `operation_id`: UUID canônico (`domain.validate_id`). Valor fora disso levanta `ValidationError` em qualquer das três
+  escritas, sem escrever.
+- `funcionario_id`: UUID canônico e existente. Inexistente levanta `ValidationError`.
+- `ativo`: exige `bool` (`1`, `0`, `"sim"`, `None` são recusados).
+- `esperado_revisao`: `int` não negativo; `bool`, `float`, `str` e `None` são recusados.
+- Toda recusa de validação ocorre sem escrever e sem consumir o `operation_id`: o mesmo id ainda vale depois.
+
+## 4. Renomear para o mesmo nome
+
+Permitido, como na V1. A operação:
+
+- gera um commit válido, uma linha em `operacao_registrada` e um elo de auditoria (`renomear_funcionario`);
+- avança a revisão em 1 e a cabeça da cadeia;
+- não altera o Ledger (o `digest_ledger` é o mesmo); o detalhe da auditoria registra zero inseridos e zero atualizados;
+- vale também quando o nome difere só por espaços nas pontas (`"  Ana "` para quem já é `Ana`).
+
+Repetir o mesmo `operation_id` com o mesmo pedido devolve o resultado anterior sem nova escrita (seção 5).
+
+## 5. Idempotência
+
+- Chave: `operation_id`. Pedido: `request_hash` de `{tipo, campos}`:
+  - cadastro: `nome` já aparado (`"Ana"` e `"  Ana "` são o mesmo pedido);
+  - renomeação: `funcionario_id` e `nome` aparado;
+  - situação: `funcionario_id` e `ativo`.
+- Mesmo `operation_id` e mesmo pedido: `Resultado.replay = True`, mesmos `dados` e mesma `revisao`; nenhuma escrita, nem
+  linha de auditoria.
+- Mesmo `operation_id` com outro pedido (outro nome, outro funcionário, outra situação ou outro tipo de operação):
+  `IdempotenciaConflito`.
+- A consulta de repetição vem **antes** da conferência da revisão. Por isso repetir uma renomeação ou mudança de
+  situação com uma `esperado_revisao` já velha devolve o replay em vez de `RevisaoDesatualizada`.
+- Resultado incerto (falha depois do COMMIT): a operação vale. Repetir o mesmo pedido, na mesma conexão ou depois de
+  reabrir o banco, devolve replay.
+
+## 6. Revisão obsoleta
+
+Renomear e mudar a situação exigem a `revisao` que a pessoa viu. Se o banco avançou (nesta ou em outra conexão), a
+operação levanta `RevisaoDesatualizada` e não escreve; o `operation_id` não é consumido. Depois de reler a lista, a
+mesma operação com a revisão nova passa. A `esperado_revisao` é pré-condição e **não** entra no `request_hash`.
+O cadastro não exige revisão.
+
+## 7. Compatibilidade e diferenças intencionais em relação à V1
+
+Mantido da V1 (comportamento fixado nos testes e nos comentários do código): validação de nome do domínio (cópia literal);
+limite de 200 caracteres sobre o texto recebido; homônimos permitidos, com rótulo numerado; renomear para o mesmo nome
+permitido; ordem da lista é a do cadastro; situação igual à atual recusada.
+
+Diferenças intencionais:
+
+- Id do funcionário derivado do `operation_id`, para repetição segura (a V1 não tem `operation_id`).
+- `esperado_revisao` explícito, no lugar da prévia obsoleta da V1.
+- Sem exclusão física.
+- Idempotência e auditoria encadeada do repositório SQLite, inexistentes na V1.
+
+Esta lista foi montada a partir do código da V2 e dos testes; não houve nova comparação linha a linha com o código da V1.
+
+## 8. Limitações
+
+- Pagamentos de funcionários, estornos e interface **não** estão implementados. O domínio e o banco já aceitam a
+  natureza `pagamento_avulso_funcionario`; os testes só a usam para provar que renomear e inativar preservam o histórico.
+- Não há política de acesso, de lote nem de importação.
+- A interrupção real dos testes usa `os._exit`: não prova perda de energia nem falha de disco (ver `docs/GARANTIAS.md`).
+
+## Provas
+
+- Falha antes do COMMIT (em todos os ganchos), falha depois do COMMIT e interrupção real do processo em cada um dos 72
+  pontos de 4 escritas (cadastro, renomeação, situação, renomeação para o mesmo nome), com auditoria conferida:
+  `tests/test_funcionarios_robustez.py`.
+- Prova por mutação das regras novas: `python -B tests\medidas\mutacao.py --funcionarios` (10 mutantes, preserva os bytes
+  originais do arquivo e confere a restauração).
