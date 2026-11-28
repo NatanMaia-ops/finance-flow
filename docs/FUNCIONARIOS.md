@@ -69,6 +69,10 @@ Repetir o mesmo `operation_id` com o mesmo pedido devolve o resultado anterior s
   linha de auditoria.
 - Mesmo `operation_id` com outro pedido (outro nome, outro funcionário, outra situação ou outro tipo de operação):
   `IdempotenciaConflito`.
+- Um `operation_id` confirmado num banco que uma restauração descartou não pode ser reutilizado (`OperacaoDescartada`,
+  mesmo com outro pedido), a menos que o backup restaurado também o contenha (aí é replay). Durante uma pendência de história
+  indeterminada, o cadastro, a renomeação e a mudança de situação **continuam permitidos** (são operações cadastrais);
+  só as financeiras ficam bloqueadas (`docs/GARANTIAS.md`, seção 5).
 - Ordem das conferências de uma renomeação ou mudança de situação:
   1. O formato e o pareamento da precondição (`esperado_revisao` e `esperado_cabeca`, sempre juntos) são validados
      **antes** de qualquer consulta. Precondição incompleta ou malformada é recusada, inclusive numa repetição

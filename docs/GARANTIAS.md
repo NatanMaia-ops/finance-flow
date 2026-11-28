@@ -97,9 +97,8 @@ Se a troca falha depois de mover auxiliares, eles voltam ao lugar. Se a devoluç
 `AuxiliaresNaoRestaurados` (com a falha original encadeada e a lista dos arquivos preservados em `anteriores/`): a
 reversão incompleta nunca é reportada como bem-sucedida.
 
-Observação de política, não alterada aqui (pertence ao DEV-01B0.3): com o destino ilegível e a testemunha igual ao estado do
-backup, a restauração não exige autorização, e um commit posterior à testemunha (por exemplo, só no WAL) é preservado em
-`anteriores/` mas não é reconhecido como descartado.
+Antes do DEV-01B0.3, com o destino ilegível e a testemunha igual ao estado do backup, a restauração não exigia autorização
+(medido). Isso foi fechado: ver a seção 5.
 
 O que continua sem garantia: o `os.replace` no NTFS não tem atomicidade documentada pelo Windows (o desenho tolera uma
 troca não atômica porque o candidato validado e a cópia anterior existem em qualquer ponto); queda de energia e falha de
@@ -107,6 +106,88 @@ disco não foram testadas (`os._exit` não descarta o cache do sistema operacion
 arquivo não foram exercitados além do arquivo preso simulado; um destino que o SQLite considera aberto por outro processo
 só é detectado quando o checkpoint ou o `BEGIN EXCLUSIVE` falham ou quando a troca é recusada (uma conexão ociosa e o WAL
 vazio não são vistos antes disso, e a recusa vem na troca, com a cópia já feita). Ids de operações descartadas, pendência
-de história indeterminada e bloqueio financeiro pertencem ao DEV-01B0.3.
+de história indeterminada, bloqueio financeiro e liberação estão na seção 5.
 
 Prova por mutação: `python -B tests\medidas\mutacao.py --b02` (28 mutantes sobre a restauração).
+
+## 5. Histórico cumulativo, história indeterminada, bloqueio e liberação (DEV-01B0.3)
+
+Sem tabela nova e sem migração: tudo vive em eventos da cadeia de auditoria (o `detalhe` do evento `restauracao` e um
+elo `liberar_historia_indeterminada`). Backups e eventos escritos antes do B0.3 continuam verificando, abrindo e restaurando.
+
+**Operações descartadas.** O evento de restauração grava, em ordem, os `operation_id` que o destino tinha registrado ou já
+sabia descartados e que o backup não tem (`descartados`). A lista é cumulativa: restaurações sucessivas carregam o que o
+destino legível sabia, mesmo com um backup que não conhece as anteriores. Depois, na transação de cada escrita
+(`BEGIN IMMEDIATE`, sem cache), a ordem é: formato da precondição, replay ou conflito, id descartado
+(`OperacaoDescartada`, mesmo com outro pedido), pendência (`HistoriaPendente`), comparação de revisão e cabeça, execução.
+Recusas não escrevem nem consomem o id. Um id que volta por um backup mais novo é replay, porque o replay vem antes.
+
+**Eventos: uma regra só.** Todos os eventos de restauração são interpretados por uma única função
+(`analisar_evento_restauracao`), e a escrita (`executar`), `situacao()` e a restauração a usam sobre **todos** os eventos da
+cadeia, não só o último. A cadeia de hashes prova que o texto não mudou; essa função valida o que ele diz. São recusados
+com `CadeiaInvalida` (nunca com erro bruto do SQLite): JSON inválido, detalhe que não é objeto, campos do B0.3 parciais,
+`descartados` que não é lista ou com item que não é `operation_id` canônico ou repetido, `pendente` ou campos opcionais que
+não são booleanos, incertezas fora do formato (chaves, geração, motivo vazio ou acima de 80 caracteres). A mensagem diz a causa,
+nunca o conteúdo. Evento **legado** (nenhum campo do B0.3) é incerteza e pendência, e não inventa ids. Um destino com evento
+inválido é história indeterminada (`destino_invalido`). Limite: quem recalcula a cadeia inteira, com hashes válidos,
+continua sem ser detectado por nenhuma dessas conferências.
+
+**História indeterminada.** A história do que será descartado é indeterminada quando o destino é ilegível, não é um banco
+da V2, tem cadeia ou Ledger inválidos (ou um evento de restauração malformado), está atrás da testemunha, tem testemunha de
+outra instalação, ou está ausente com testemunha (válida ou corrompida: testemunha corrompida **não** é instalação nova).
+Só "sem banco e sem arquivo de testemunha" é instalação nova. Nesses casos a restauração exige `autorizado=True` **e**
+`aceita_historia_indeterminada=True`; sem o segundo levanta `HistoriaIndeterminadaNaoAceita` (com os motivos) antes de copiar
+ou substituir qualquer coisa. O evento registra motivos (`incertezas`), `historia_completa`, `aceita_historia_indeterminada`,
+e `pendente`. A pendência acumula: `pendente = incerteza desta restauração OU pendência do destino OU pendência do backup`,
+então restaurar um backup antigo e limpo não apaga uma pendência anterior, e restaurar um backup tirado durante a pendência
+a traz de volta.
+
+**Bloqueio.** Com pendência, as operações financeiras (`criar_obrigacao`, `registrar_pagamento`) são recusadas. Consultas,
+backups, replay de operações já registradas e as operações cadastrais de funcionários continuam. Todo tipo de operação fora de
+`TIPOS_CADASTRAIS` é bloqueado por padrão, inclusive os futuros; um teste exige que cada `tipo=` da camada de aplicação esteja
+classificado.
+
+**Tipo cadastral não altera dados financeiros.** O tipo é um nome informado por quem chama `executar`. Por isso, durante a
+pendência, uma operação de tipo cadastral só pode alterar a tabela `funcionario`: depois de `diferencas()` (que cobre as 13
+tabelas, isto é, todos os grupos do Ledger, e recusa remoção, reordenação, mudança de fato imutável e de `data_corte`) e
+antes de qualquer gravação, `executar` confere as tabelas tocadas e recusa com `HistoriaPendente`. A recusa não grava Ledger,
+elo, revisão nem consome o `operation_id`: o mesmo id e pedido passa depois da liberação. Testado com obrigação, pagamento,
+fornecedor novo, fornecedor alterado e funcionário misturado com pagamento, nos três tipos cadastrais e na liberação.
+Limites que continuam:
+- **Fora da pendência não há conferência de tabelas**: a classificação por tipo vale só como regra do bloqueio (comportamento
+  anterior preservado, e há teste que o documenta).
+- O teste de classificação só enxerga `tipo="..."` literais em `src/casa_v2/aplicacao/*.py`; não vê constantes, variáveis,
+  argumentos posicionais nem outras camadas.
+- A exigência de `confirmo`, responsável e justificativa vive em `ServicoRecuperacao`; quem chamar
+  `executar(tipo=liberar_historia_indeterminada)` diretamente só precisa da prévia e de uma transformação que não altere o
+  Ledger. Não há autorização genérica por desenho.
+
+**Liberação.** `ServicoRecuperacao.liberar_historia_indeterminada` exige `confirmo=True`, responsável e justificativa
+(texto, não vazio, até 80 e 500 caracteres) e o estado visto (`situacao()`: revisão e cabeça). É idempotente por
+`operation_id`, só vale enquanto há pendência, não altera o Ledger, e fica na cadeia com responsável, justificativa e o
+estado visto. Ela **não** elimina ids descartados nem incertezas, e uma restauração posterior reavalia a pendência.
+**A liberação registra responsabilidade operacional. Não prova reconciliação e não autentica quem a fez** (não há chave nem
+assinatura).
+
+**A história analisada é a do snapshot copiado.** Depois do checkpoint, a restauração toma o SHA-256 do destino e só então lê
+a história (ids, cadeia, testemunha). A cópia anterior tem de ter o mesmo SHA-256, senão aborta (`entre a analise da historia e
+a copia`), sem substituir nada. Como uma escrita que fica só no WAL não muda o SHA-256 do arquivo principal, o WAL é
+reconferido depois da cópia e antes da troca (`WalPendente`). Testado com escrita concorrente que fecha a conexão (muda o
+principal), que fica no WAL entre a análise e a cópia, e que fica no WAL entre a validação do candidato e a troca. Limites: o
+aplicativo precisa estar fechado (contrato); uma escrita depois da última conferência e antes do `os.replace` ainda tem uma
+janela de milissegundos; para destino ilegível não há WAL a reconferir (os auxiliares são preservados por desenho).
+
+Limites que continuam:
+- Só o destino **legível** transmite conhecimento. Um destino que volta a ficar ilegível não entrega os ids nem as incertezas
+  que só ele sabia: a nova restauração é indeterminada e pendente, e o que ele sabia fica na cópia de `anteriores/`.
+- Os ids de operações que nunca chegaram a um banco legível não são conhecidos: nada impede o operador de refazer o mesmo
+  pagamento com outro `operation_id` (duplicidade semântica).
+- Um evento de restauração de antes do B0.3 é tratado como incerteza e pendência (falha fechado). Em bancos de teste isso
+  basta; num banco real exigiria uma liberação.
+- Quem reescreve a cadeia inteira, a testemunha junto, ou clona o banco, não é detectado (seção 3).
+- Custo: a cada escrita, `executar` seleciona por `tipo` os eventos de restauração e de liberação na auditoria. A coluna
+  `tipo` não tem índice, então a seleção percorre as linhas da auditoria: custo proporcional ao **total de operações**.
+  Depois cada evento selecionado é lido e validado: custo proporcional ao número e ao tamanho desses eventos, que repetem
+  listas cumulativas de ids (cresce com as restaurações e com os ids descartados). Não foi medido com volume real.
+
+Prova por mutação: `python -B tests\medidas\mutacao.py --b03` (50 mutantes sobre o histórico, a validação dos eventos, o bloqueio, a conferência de tabelas, a liberação e o snapshot da restauração).

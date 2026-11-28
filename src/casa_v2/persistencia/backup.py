@@ -26,8 +26,8 @@ from ..dominio import domain
 from . import testemunha
 from .canonico import digest_ledger
 from .repositorio import (
-    RepositorioError, RepositorioSqlite, _acrescentar_auditoria, _conectar, _conferir_cabecalho, agora_utc,
-    ler_estado, verificar_cadeia,
+    CadeiaInvalida, RepositorioError, RepositorioSqlite, _acrescentar_auditoria, _conectar, _conferir_cabecalho,
+    agora_utc, ler_estado, resumo_recuperacao, verificar_cadeia,
 )
 
 
@@ -37,6 +37,16 @@ class BackupInvalido(RepositorioError):
 
 class RestauracaoNaoAutorizada(RepositorioError):
     pass
+
+
+class HistoriaIndeterminadaNaoAceita(RestauracaoNaoAutorizada):
+    """A história do destino é indeterminada e a restauração não trouxe ``aceita_historia_indeterminada=True``. Nada foi
+    copiado nem substituído. ``motivos`` lista por que a história é indeterminada."""
+
+    def __init__(self, motivos):
+        super().__init__("historia do destino indeterminada: exige aceita_historia_indeterminada=True alem de "
+                         "autorizado=True (motivos: " + ", ".join(motivos) + ")")
+        self.motivos = list(motivos)
 
 
 @dataclass(frozen=True)
@@ -279,10 +289,14 @@ def _consolidar_destino(destino: Path) -> bool:
                     return False
         finally:
             con.close()
+    _conferir_sem_wal(destino, "banco de destino com WAL pendente que nao foi consolidado")
+    return True
+
+
+def _conferir_sem_wal(destino: Path, mensagem: str) -> None:
     wal = destino.with_name(destino.name + "-wal")
     if wal.exists() and wal.stat().st_size > 0:
-        raise WalPendente("banco de destino com WAL pendente que nao foi consolidado")
-    return True
+        raise WalPendente(mensagem)
 
 
 def _ler_destino(destino: Path):
@@ -367,6 +381,76 @@ def _substituir(candidato: Path, destino: Path) -> None:
             time.sleep(_ESPERA_SUBSTITUICAO_S)
 
 
+@dataclass(frozen=True)
+class Conhecimento:
+    ops: frozenset              # operation_ids registrados no banco
+    descartados: frozenset      # ids descartados por restaurações anteriores (união dos eventos)
+    incertezas: frozenset       # (geracao, motivo) de restaurações anteriores
+    pendente: bool
+    parcial: bool               # algo não pôde ser lido: o conhecimento pode estar incompleto
+
+
+def _so_erro_de_conteudo(exc: sqlite3.Error) -> None:
+    """Erro de conteúdo (esquema ausente, corrupção) deixa o conhecimento parcial; erro de ambiente propaga."""
+    if _codigo_primario(exc) not in (_SQLITE_ERROR, _SQLITE_CORRUPT, _SQLITE_NOTADB):
+        _e_corrupcao(exc)                              # BUSY/LOCKED -> DestinoEmUso; demais -> DestinoNaoVerificavel
+
+
+def _conhecimento_historico(con: sqlite3.Connection) -> Conhecimento:
+    """O que o banco sabe da sua própria história: ids registrados, ids descartados, incertezas e pendência. Leitura
+    tolerante: o que não puder ser lido por conteúdo inválido marca o resultado como parcial."""
+    ops, pendente, incertezas, descartados, parcial = frozenset(), False, frozenset(), frozenset(), False
+    try:
+        ops = frozenset(linha[0] for linha in con.execute("SELECT operation_id FROM operacao_registrada"))
+    except sqlite3.Error as exc:
+        _so_erro_de_conteudo(exc)
+        parcial = True
+    try:
+        pendente, incertezas, descartados = resumo_recuperacao(con)
+    except sqlite3.Error as exc:
+        _so_erro_de_conteudo(exc)
+        parcial = True
+    except CadeiaInvalida:
+        parcial = True
+    return Conhecimento(ops, descartados, incertezas, pendente, parcial)
+
+
+def _analisar_historia_do_destino(destino: Path, *, existe: bool, abre: bool, lido, marco, testemunha_corrompida: bool):
+    """(motivos, conhecimento do destino). ``motivos`` vazio: a história do que será descartado é conhecida. Qualquer
+    motivo a torna INDETERMINADA: destino ilegível ou que não é da V2, cadeia ou Ledger inválidos, destino ausente com
+    testemunha (válida ou corrompida: testemunha corrompida não é instalação nova), destino atrás da testemunha ou
+    testemunha de outra instalação. Só 'sem destino e sem arquivo de testemunha' é instalação nova."""
+    motivos: list[str] = []
+    conhecimento = None
+    if existe:
+        if not abre:
+            motivos.append("destino_ilegivel")
+        elif lido is None:
+            motivos.append("destino_nao_v2")
+        else:
+            try:
+                _inspecionar(destino)                  # integrity_check, chave estrangeira, cadeia e Ledger
+            except BackupInvalido:
+                motivos.append("destino_invalido")
+            con = _conectar(destino, somente_leitura=True)
+            try:
+                conhecimento = _conhecimento_historico(con)
+            finally:
+                con.close()
+            if conhecimento.parcial and "destino_invalido" not in motivos:
+                motivos.append("destino_invalido")
+            if marco is not None:
+                if marco.installation_id != lido.installation_id:
+                    motivos.append("testemunha_de_outra_instalacao")
+                elif (marco.geracao, marco.revisao) > (lido.geracao, lido.revisao):
+                    motivos.append("destino_atras_da_testemunha")
+    elif marco is not None:
+        motivos.append("destino_ausente_com_testemunha")
+    elif testemunha_corrompida:
+        motivos.append("testemunha_corrompida_sem_banco")
+    return motivos, conhecimento
+
+
 _GERACAO_MAX = 2 ** 31 - 1
 
 
@@ -379,8 +463,15 @@ def _proxima_geracao(*conhecidas) -> int:
     return max(validas) + 1
 
 
-def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=agora_utc, ganchos=None):
+def restaurar_backup(manifesto, destino, *, autorizado: bool = False, aceita_historia_indeterminada: bool = False,
+                     relogio=agora_utc, ganchos=None):
     """Restaura ``manifesto`` em ``destino`` (que não pode estar aberto por outro processo). Devolve o novo estado.
+
+    História (B0.3): o evento de restauração grava, cumulativamente, os ``operation_id`` confirmados no destino e ausentes
+    do backup (nunca mais reutilizáveis), as incertezas e a pendência. Se a história do destino é INDETERMINADA (destino
+    ilegível, cadeia inválida, destino ausente com testemunha, testemunha corrompida sem banco...), a restauração exige
+    ``autorizado=True`` E ``aceita_historia_indeterminada=True`` (senão ``HistoriaIndeterminadaNaoAceita``, antes de
+    copiar ou substituir qualquer coisa) e deixa o banco com pendência: operações financeiras bloqueadas até a liberação.
 
     Ordem: verifica o backup; confere uso e WAL do destino; exige autorização; preserva uma cópia verificada do banco
     anterior em ``anteriores/``; monta e VALIDA o candidato ao lado do destino; confere que o destino não mudou; faz a
@@ -399,16 +490,23 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
     geracao_destino = None                             # só de um destino que abriu e foi lido como banco da V2
     lido = None
     existe = destino.exists()
-    if existe and _consolidar_destino(destino):
+    abre = bool(existe and _consolidar_destino(destino))
+    # O estado do destino que será analisado (história, ids, testemunha) é o deste SHA-256. A cópia anterior tem de ter
+    # o mesmo: se o destino mudar entre a análise e a cópia, a restauração aborta em vez de descartar ids que a análise
+    # não viu.
+    sha_inicial = _sha256(destino) if existe else None
+    if abre:
         lido = _ler_destino(destino)
         if lido is not None:
             descartado = {"installation_id": lido.installation_id, "geracao": lido.geracao, "revisao": lido.revisao,
                           "cabeca": lido.cabeca}
             geracao_destino = lido.geracao
+    testemunha_corrompida = False
     try:
         marco = testemunha.ler(destino)
     except testemunha.TestemunhaInvalida:
         marco = None
+        testemunha_corrompida = True
     if descartado is None and marco is not None:
         descartado = {"installation_id": marco.installation_id, "geracao": marco.geracao, "revisao": marco.revisao,
                       "cabeca": marco.cabeca}
@@ -418,6 +516,12 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
         m.installation_id, m.geracao, m.revisao, m.cabeca)
     if (existe or marco is not None) and not mesmo and not autorizado:
         raise RestauracaoNaoAutorizada("restaurar estado diferente do atual exige autorizacao explicita")
+    motivos, conhecimento_destino = _analisar_historia_do_destino(
+        destino, existe=existe, abre=abre, lido=lido, marco=marco, testemunha_corrompida=testemunha_corrompida)
+    if motivos and not autorizado:
+        raise RestauracaoNaoAutorizada("historia do destino indeterminada: exige autorizacao explicita")
+    if motivos and not aceita_historia_indeterminada:
+        raise HistoriaIndeterminadaNaoAceita(motivos)
     gancho("destino_verificado")
 
     # Cópia verificada do banco anterior: o destino só é substituído depois que ela existe e confere.
@@ -430,6 +534,11 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
     if existe:
         copia = pasta / f"{marca}-{destino.name}"
         sha_copia = _copiar_verificado(destino, copia)      # tamanho e SHA-256 iguais aos do original
+        if sha_copia != sha_inicial:
+            raise RepositorioError("o destino mudou entre a analise da historia e a copia: nada foi substituido")
+        if abre:                                           # escrita que ficou so no WAL nao muda o SHA do principal
+            _conferir_sem_wal(destino, "o destino recebeu escrita depois da analise da historia (WAL com dados): "
+                                       "nada foi substituido")
     gancho("copia_anterior_feita")
 
     candidato = destino.with_name(destino.name + ".restauracao.tmp")
@@ -447,8 +556,23 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
                 # A geração nunca repete nem regride: parte do maior valor confiável entre o backup, o destino lido e
                 # a testemunha válida. Destino ilegível ou testemunha inválida não entram como valor confiável.
                 nova_ger = _proxima_geracao(ger, geracao_destino, marco.geracao if marco is not None else None)
+                # Histórico cumulativo: o que o destino registrou e o backup não tem fica descartado para sempre.
+                do_backup = _conhecimento_historico(con)
+                if do_backup.parcial:
+                    raise BackupInvalido("historia do backup ilegivel")
+                do_destino = conhecimento_destino
+                descartados = sorted(((do_destino.ops | do_destino.descartados) if do_destino else frozenset())
+                                     - do_backup.ops - do_backup.descartados)
+                incertezas = set(do_destino.incertezas) if do_destino else set()
+                incertezas |= {(nova_ger, motivo) for motivo in motivos}
+                pendente = bool(motivos) or bool(do_destino and do_destino.pendente) or do_backup.pendente
                 detalhe = json.dumps({"backup": {"geracao": m.geracao, "revisao": m.revisao, "cabeca": m.cabeca},
-                                      "descartado": descartado, "autorizado": bool(autorizado)}, sort_keys=True)
+                                      "descartado": descartado, "autorizado": bool(autorizado),
+                                      "descartados": descartados, "historia_completa": not motivos,
+                                      "aceita_historia_indeterminada": bool(aceita_historia_indeterminada),
+                                      "pendente": pendente,
+                                      "incertezas": [{"geracao": g, "motivo": mt} for g, mt in sorted(incertezas)]},
+                                     sort_keys=True)
                 h = _acrescentar_auditoria(con, revisao=nova_rev, geracao=nova_ger, tipo="restauracao",
                                            operation_id=None, request_hash=None, detalhe=detalhe,
                                            criado_em=relogio(), anterior=cab)
@@ -476,6 +600,8 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
 
         if sha_copia is not None and _sha256(destino) != sha_copia:
             raise RepositorioError("o destino mudou depois da copia do banco anterior: nada foi substituido")
+        if abre:
+            _conferir_sem_wal(destino, "o destino recebeu escrita antes da troca (WAL com dados): nada foi substituido")
         gancho("antes_substituir")
         movidos = _preservar_auxiliares(destino, pasta, marca)
         try:

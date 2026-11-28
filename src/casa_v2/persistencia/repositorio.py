@@ -23,6 +23,18 @@ from .mapeamento import carregar_ledger, diferencas, linha_de, nomes_colunas
 ZERO = "0" * 64
 _CABECA = re.compile(r"[0-9a-f]{64}", re.ASCII)
 
+# Classificação dos tipos de operação para o bloqueio por pendência de história (DEV-01B0.3). Só os tipos CADASTRAIS
+# seguem permitidos enquanto há pendência; todo tipo fora dessa lista (inclusive os novos) é bloqueado por padrão. A
+# liberação é cadastral porque é ela que encerra a pendência, e só pode ser usada sem alterar o Ledger.
+TIPO_LIBERACAO = "liberar_historia_indeterminada"
+TIPOS_CADASTRAIS = frozenset({"cadastrar_funcionario", "renomear_funcionario", "alterar_situacao_funcionario",
+                              TIPO_LIBERACAO})
+TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento"})
+# Durante a pendência, um tipo cadastral só pode alterar estas tabelas. A classificação por tipo é um NOME informado por
+# quem chama: sem esta conferência, um serviço financeiro poderia gravar obrigações e pagamentos sob um tipo cadastral.
+TABELAS_CADASTRAIS = frozenset({"funcionario"})
+TIPO_RESTAURACAO = "restauracao"
+
 
 class RepositorioError(Exception):
     pass
@@ -46,6 +58,18 @@ class RollbackSuspeito(RepositorioError):
 
 class CadeiaInvalida(RepositorioError):
     pass
+
+
+class OperacaoDescartada(RepositorioError):
+    """O operation_id foi confirmado num banco que uma restauração descartou: não pode ser reutilizado."""
+
+
+class HistoriaPendente(RepositorioError):
+    """Há pendência de história indeterminada: operações financeiras ficam bloqueadas até a liberação."""
+
+
+class SemPendencia(RepositorioError):
+    """Não há pendência de história a liberar."""
 
 
 @dataclass(frozen=True)
@@ -156,6 +180,98 @@ def verificar_testemunha(con: sqlite3.Connection, banco: Path, estado: Estado) -
     raise RollbackSuspeito("banco mais antigo ou ramificado em relacao a testemunha")
 
 
+@dataclass(frozen=True)
+class EventoRestauracao:
+    descartados: frozenset       # operation_ids confirmados e descartados (cumulativo, como o evento os guardou)
+    incertezas: frozenset        # (geracao, motivo)
+    pendente: bool
+    legado: bool                 # escrito antes do B0.3: não registrou os ids nem a pendência
+
+
+_CAMPOS_B03 = ("descartados", "pendente", "incertezas")
+_CAMPOS_OPCIONAIS_B03 = ("historia_completa", "aceita_historia_indeterminada")
+MAX_MOTIVO = 80
+
+
+def _evento_invalido(causa: str) -> CadeiaInvalida:
+    return CadeiaInvalida(f"evento de restauracao com conteudo invalido ({causa})")
+
+
+def analisar_evento_restauracao(detalhe: str, geracao: int) -> EventoRestauracao:
+    """Lê o ``detalhe`` de um evento ``restauracao``. É a ÚNICA interpretação semântica dos eventos: a escrita
+    (``executar``), a situação de recuperação e a restauração usam esta função e, portanto, a mesma regra, para TODOS os
+    eventos da cadeia. A cadeia de hashes só prova que o texto não mudou; aqui se valida o que ele diz.
+
+    - Evento LEGADO (nenhum campo do B0.3): os ids que ele descartou são desconhecidos; conta como incerteza e como
+      pendência (falha fechado, nunca valor assumido).
+    - Campos do B0.3 presentes, mas incompletos, ou de tipo inesperado, lista de ids com item que não é ``operation_id``
+      canônico ou repetido, incerteza fora do formato: CadeiaInvalida. A mensagem diz a causa, nunca o conteúdo.
+    """
+    try:
+        d = json.loads(detalhe)
+    except (ValueError, TypeError) as exc:
+        raise _evento_invalido("json") from exc
+    if not isinstance(d, dict):
+        raise _evento_invalido("detalhe nao e objeto")
+    if not any(k in d for k in (*_CAMPOS_B03, *_CAMPOS_OPCIONAIS_B03)):
+        return EventoRestauracao(frozenset(), frozenset({(geracao, "evento_legado")}), True, True)
+    if not all(k in d for k in _CAMPOS_B03):
+        raise _evento_invalido("campos parciais")
+    ids, itens, pendente = d["descartados"], d["incertezas"], d["pendente"]
+    if not isinstance(ids, list):
+        raise _evento_invalido("descartados nao e lista")
+    for i in ids:
+        try:
+            if not isinstance(i, str):
+                raise domain.ValidationError("tipo")
+            domain.validate_id(i)
+        except domain.ValidationError as exc:
+            raise _evento_invalido("descartados com item que nao e operation_id") from exc
+    if len(set(ids)) != len(ids):
+        raise _evento_invalido("descartados com item repetido")
+    if type(pendente) is not bool:
+        raise _evento_invalido("pendente nao e booleano")
+    if not isinstance(itens, list):
+        raise _evento_invalido("incertezas nao e lista")
+    incertezas = set()
+    for it in itens:
+        if not (isinstance(it, dict) and set(it) == {"geracao", "motivo"} and type(it["geracao"]) is int
+                and it["geracao"] >= 1 and isinstance(it["motivo"], str) and 0 < len(it["motivo"]) <= MAX_MOTIVO):
+            raise _evento_invalido("incerteza fora do formato")
+        incertezas.add((it["geracao"], it["motivo"]))
+    for k in _CAMPOS_OPCIONAIS_B03:
+        if k in d and type(d[k]) is not bool:
+            raise _evento_invalido(f"{k} nao e booleano")
+    return EventoRestauracao(frozenset(ids), frozenset(incertezas), pendente, False)
+
+
+def resumo_recuperacao(con: sqlite3.Connection) -> tuple[bool, frozenset, frozenset]:
+    """(pendente, incertezas, descartados) da cadeia inteira. Lê e valida TODOS os eventos de restauração e de liberação,
+    em ordem: os conjuntos são a união; a pendência é a do último evento (a restauração grava o valor acumulado: destino,
+    backup e a incerteza dela; a liberação a encerra). É o que ``executar`` usa a cada escrita, na própria transação."""
+    pendente, incertezas, descartados = False, set(), set()
+    for tipo, geracao, detalhe in con.execute("SELECT tipo, geracao, detalhe FROM auditoria WHERE tipo IN (?, ?) "
+                                              "ORDER BY seq", (TIPO_RESTAURACAO, TIPO_LIBERACAO)):
+        if tipo == TIPO_LIBERACAO:
+            pendente = False
+            continue
+        ev = analisar_evento_restauracao(detalhe, geracao)
+        pendente = ev.pendente
+        incertezas |= ev.incertezas
+        descartados |= ev.descartados
+    return pendente, frozenset(incertezas), frozenset(descartados)
+
+
+@dataclass(frozen=True)
+class SituacaoRecuperacao:
+    pendente: bool
+    incertezas: tuple            # ((geracao, motivo), ...): todas as conhecidas, mesmo depois de liberada a pendência
+    descartados: int             # quantos operation_ids descartados são conhecidos
+    geracao: int
+    revisao: int
+    cabeca: str                  # com a revisão, é a prévia a passar à liberação
+
+
 class RepositorioSqlite:
     def __init__(self, caminho: Path, con: sqlite3.Connection, *, relogio: Callable[[], str] = agora_utc,
                  ganchos: Callable[[str], None] | None = None):
@@ -238,6 +354,18 @@ class RepositorioSqlite:
     def carregar(self) -> Estado:
         return ler_estado(self._con)
 
+    def situacao_recuperacao(self) -> SituacaoRecuperacao:
+        """Pendência, incertezas e descartados conhecidos, com a revisão e a cabeça do mesmo instantâneo. Sempre lido do
+        banco, sem cache: consultas e operações cadastrais continuam disponíveis durante a pendência."""
+        con = self._con
+        con.execute("BEGIN")
+        try:
+            rev, ger, cab = con.execute("SELECT revisao, geracao, cabeca_cadeia FROM meta WHERE id = 1").fetchone()
+            pendente, incertezas, descartados = resumo_recuperacao(con)
+        finally:
+            con.execute("COMMIT")
+        return SituacaoRecuperacao(pendente, tuple(sorted(incertezas)), len(descartados), ger, rev, cab)
+
     def verificar_integridade(self) -> dict:
         con = self._con
         integ = [r[0] for r in con.execute("PRAGMA integrity_check")]
@@ -266,6 +394,8 @@ class RepositorioSqlite:
                                              or not isinstance(esperado_cabeca, str)
                                              or not _CABECA.fullmatch(esperado_cabeca)):
             raise RepositorioError("precondicao invalida: revisao inteira nao negativa e cabeca de 64 hex minusculos")
+        if tipo == TIPO_LIBERACAO and esperado_revisao is None:
+            raise RepositorioError("liberacao exige esperado_revisao e esperado_cabeca")
         con = self._con
         con.execute("BEGIN IMMEDIATE")
         try:
@@ -277,14 +407,29 @@ class RepositorioSqlite:
                     raise IdempotenciaConflito("operation_id ja usado com outro pedido")
                 con.execute("ROLLBACK")
                 return Resultado(operation_id, True, ja[1], json.loads(ja[2]))
+            # Ordem: replay (acima), id descartado, pendência. UMA leitura de todos os eventos, pela regra semântica única
+            # (analisar_evento_restauracao), nesta transação: sem cache, sem janela, sem erro bruto do SQLite.
+            pendente, _, descartados = resumo_recuperacao(con)
+            if operation_id in descartados:
+                raise OperacaoDescartada("operation_id descartado por uma restauracao: nao pode ser reutilizado")
+            if pendente and tipo not in TIPOS_CADASTRAIS:
+                raise HistoriaPendente("historia indeterminada pendente: operacao financeira bloqueada ate a liberacao")
+            if tipo == TIPO_LIBERACAO and not pendente:
+                raise SemPendencia("nao ha pendencia de historia a liberar")
             inst, corte, rev, ger, cab = con.execute(
                 "SELECT installation_id, data_corte, revisao, geracao, cabeca_cadeia FROM meta WHERE id = 1").fetchone()
             if esperado_revisao is not None and (esperado_revisao != rev or esperado_cabeca != cab):
                 raise RevisaoDesatualizada("revisao ou cabeca mudou desde a leitura")
             antigo = carregar_ledger(con, corte)
             novo, dados = transformar(antigo)
+            if tipo == TIPO_LIBERACAO and novo != antigo:
+                raise RepositorioError("a liberacao nao pode alterar o Ledger")
             domain.validate_ledger(novo)
             inserir, atualizar = diferencas(antigo, novo)
+            if pendente and tipo in TIPOS_CADASTRAIS and (set(inserir) | set(atualizar)) - TABELAS_CADASTRAIS:
+                # Antes de qualquer gravação: nada de Ledger, auditoria, revisão ou operation_id consumido.
+                raise HistoriaPendente("historia indeterminada pendente: operacao cadastral nao pode alterar dados "
+                                       "financeiros")
             self._gancho("antes_gravar")
             for t in TABELAS:
                 cols = nomes_colunas(t)

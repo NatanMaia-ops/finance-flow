@@ -111,7 +111,7 @@ def test_geracao_vem_da_testemunha_quando_o_banco_de_destino_sumiu(repo, banco, 
     for sufixo in ("", "-wal", "-shm"):
         (banco.parent / (banco.name + sufixo)).unlink(missing_ok=True)       # banco perdido; a testemunha ficou
     assert testemunha.ler(banco).geracao == 3
-    novo = bk.restaurar_backup(m_g1, banco, autorizado=True, relogio=relogio)
+    novo = bk.restaurar_backup(m_g1, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert novo.geracao == 4
 
 
@@ -128,7 +128,7 @@ def test_geracao_vem_da_testemunha_quando_o_destino_nao_e_um_banco_v2(repo, banc
     con.execute("CREATE TABLE intruso (a)")
     con.commit()
     con.close()
-    novo = bk.restaurar_backup(m_g1, banco, autorizado=True, relogio=relogio)
+    novo = bk.restaurar_backup(m_g1, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert novo.geracao == 4                                                 # o destino ilegivel nao conta; a testemunha sim
 
 
@@ -143,7 +143,7 @@ def test_sem_testemunha_e_com_destino_nao_v2_a_geracao_vem_so_do_backup(repo, ba
     con.execute("CREATE TABLE intruso (a)")
     con.commit()
     con.close()
-    novo = bk.restaurar_backup(m_g1, banco, autorizado=True, relogio=relogio)
+    novo = bk.restaurar_backup(m_g1, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert novo.geracao == 2                                                 # nada confiavel alem do backup (g1) + 1
 
 

@@ -142,7 +142,7 @@ def test_recuperacao_de_desastre_banco_perdido_com_testemunha(repo2, banco, tmp_
         (banco.parent / (banco.name + sufixo)).unlink(missing_ok=True)       # simula perda do banco
     with pytest.raises(bk.RestauracaoNaoAutorizada):          # a testemunha sabe que o backup é mais antigo
         bk.restaurar_backup(m, banco)
-    estado = bk.restaurar_backup(m, banco, autorizado=True)
+    estado = bk.restaurar_backup(m, banco, autorizado=True, aceita_historia_indeterminada=True)
     assert len(estado.ledger.obrigacoes) == 40
 
 

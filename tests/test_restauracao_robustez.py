@@ -112,7 +112,7 @@ def test_destino_corrompido_com_autorizacao_preserva_os_bytes_e_os_auxiliares(re
     banco.write_bytes(lixo)
     banco.with_name(banco.name + "-wal").write_bytes(lixo_wal)
     banco.with_name(banco.name + "-shm").write_bytes(lixo_shm)
-    estado = bk.restaurar_backup(m0, banco, autorizado=True, relogio=relogio)
+    estado = bk.restaurar_backup(m0, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert [f.nome for f in estado.ledger.funcionarios] == ["Base"]
     preservados = {p.name.split(banco.name)[1]: p.read_bytes() for p in _copias(banco)}
     assert preservados == {"": lixo, "-wal": lixo_wal, "-shm": lixo_shm}           # nada perdido, para diagnostico
@@ -449,7 +449,7 @@ def test_auxiliar_movido_volta_ao_lugar_se_a_troca_falha(repo, banco, tmp_path, 
     journal.write_bytes(b"journal-de-diagnostico" * 25)
     _falhar_a_troca(monkeypatch, banco, vezes=99)
     with pytest.raises(bk.DestinoEmUso):
-        bk.restaurar_backup(m0, banco, autorizado=True, relogio=relogio)
+        bk.restaurar_backup(m0, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert journal.exists() and journal.read_bytes() == b"journal-de-diagnostico" * 25      # voltou ao lugar
 
 
@@ -525,7 +525,7 @@ def test_recusa_de_banco_corrompido_com_wal_nao_toca_no_principal_nem_no_wal(rep
 def test_banco_corrompido_com_wal_valido_preserva_o_principal_e_o_wal_brutos(repo, banco, tmp_path, relogio):
     m0 = _banco_corrompido_com_wal(repo, banco, tmp_path, relogio)
     antes = _bytes_brutos(banco)
-    estado = bk.restaurar_backup(m0, banco, autorizado=True, relogio=relogio)
+    estado = bk.restaurar_backup(m0, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert [f.nome for f in estado.ledger.funcionarios] == ["Base"]
     guardados = {p.name.split(banco.name)[1]: p for p in _copias(banco)}
     assert set(guardados) == {"", "-wal", "-shm"}
@@ -700,7 +700,7 @@ def test_falha_no_segundo_auxiliar_devolve_o_primeiro_ao_lugar(repo, banco, tmp_
 
     monkeypatch.setattr(bk.os, "replace", replace)
     with pytest.raises(bk.DestinoEmUso):
-        bk.restaurar_backup(m0, banco, autorizado=True, relogio=relogio)
+        bk.restaurar_backup(m0, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     for sufixo, conteudo in conteudos.items():                                      # nenhum auxiliar se perdeu ou sumiu
         assert banco.with_name(banco.name + sufixo).read_bytes() == conteudo
     assert not [p for p in _copias(banco) if p.name.endswith(("-wal", "-shm", "-journal"))]
@@ -723,7 +723,7 @@ def test_reversao_que_falha_nao_e_escondida_e_os_auxiliares_ficam_preservados(re
     monkeypatch.setattr(bk.os, "replace", replace)
     monkeypatch.setattr(bk, "_ESPERA_SUBSTITUICAO_S", 0.0)
     with pytest.raises(bk.AuxiliaresNaoRestaurados) as exc:
-        bk.restaurar_backup(m0, banco, autorizado=True, relogio=relogio)
+        bk.restaurar_backup(m0, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert isinstance(exc.value.__cause__, bk.DestinoEmUso)                         # a causa original continua visivel
     assert len(exc.value.preservados) == 3
     assert all(n.endswith(("-wal", "-shm", "-journal")) for n in exc.value.preservados)
@@ -746,7 +746,7 @@ def test_reversao_incompleta_dentro_da_preservacao_tambem_e_informada(repo, banc
 
     monkeypatch.setattr(bk.os, "replace", replace)
     with pytest.raises(bk.AuxiliaresNaoRestaurados) as exc:
-        bk.restaurar_backup(m0, banco, autorizado=True, relogio=relogio)
+        bk.restaurar_backup(m0, banco, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
     assert [n.endswith("-wal") for n in exc.value.preservados] == [True]
     assert any(p.name.endswith("-wal") for p in _copias(banco))                     # o que nao voltou esta preservado
 
