@@ -3,7 +3,9 @@ restaura o arquivo e confere que o teste voltou a passar. Só mexe em src/casa_v
 
 Uso: CDL_ENGINE_ROOT=<raiz antiga> python -B tests/medidas/mutacao.py [saida.txt]
 """
+import hashlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -45,34 +47,113 @@ MUTACOES = [
 ]
 
 
+F = RAIZ / "src" / "casa_v2" / "aplicacao" / "funcionarios.py"
+ALVOS_F = ["tests/test_funcionarios_cadastro.py", "tests/test_funcionarios_robustez.py"]
+ALVOS_F_RAPIDOS = [*ALVOS_F, "-m", "not lento"]
+
+# Regras novas do cadastro de funcionários (DEV-01B1). Uso: ... mutacao.py --funcionarios [saida.txt]
+MUTACOES_FUNCIONARIOS = [
+    ("F1 limite de 200 sobre o texto aparado", F,
+     "if len(nome) > MAX_NOME:", "if len(nome.strip()) > MAX_NOME:", ALVOS_F_RAPIDOS),
+    ("F2 id derivado de outro nome", F,
+     'uuid5(UUID(operation_id), "funcionario")', 'uuid5(UUID(operation_id), "funcionario2")', ALVOS_F_RAPIDOS),
+    ("F3 pedido do cadastro sem aparar o nome", F,
+     'pedido = {"nome": novo.nome}', 'pedido = {"nome": nome}', ALVOS_F_RAPIDOS),
+    ("F4 revisao esperada entra no request_hash da renomeacao", F,
+     'pedido = {"funcionario_id": funcionario_id, "nome": validado.nome}',
+     'pedido = {"funcionario_id": funcionario_id, "nome": validado.nome, "r": esperado}', ALVOS_F_RAPIDOS),
+    ("F5 renomear sem conferir a revisao esperada", F,
+     'hash_pedido("renomear_funcionario", pedido), transformar=transformar,\n'
+     '                                  esperado_revisao=esperado)',
+     'hash_pedido("renomear_funcionario", pedido), transformar=transformar)', ALVOS_F_RAPIDOS),
+    ("F6 situacao igual a atual deixa de ser recusada", F,
+     "if antigo.ativo is ativo:", "if False:", ALVOS_F_RAPIDOS),
+    ("F7 renomear para o mesmo nome passa a ser recusado", F,
+     "            novo = replace(antigo, nome=validado.nome)\n",
+     '            if antigo.nome == validado.nome:\n'
+     '                raise domain.ValidationError("funcionario: nome igual")\n'
+     "            novo = replace(antigo, nome=validado.nome)\n", ALVOS_F_RAPIDOS),
+    ("F8 renomear muda a posicao no cadastro", F,
+     "tuple(novo if f.id == novo.id else f for f in ledger.funcionarios)",
+     "tuple(f for f in ledger.funcionarios if f.id != novo.id) + (novo,)", ALVOS_F_RAPIDOS),
+    ("F9 revisao esperada aceita booleano", F,
+     "if type(valor) is not int or valor < 0:", "if not isinstance(valor, int) or valor < 0:", ALVOS_F_RAPIDOS),
+    ("F10 operation_id nao validado no cadastro", F,
+     "        domain.validate_id(operation_id)\n        _conferir_nome(nome)\n        funcionario_id",
+     "        _conferir_nome(nome)\n        funcionario_id", ALVOS_F_RAPIDOS),
+]
+
+
 def rodar(alvos):
+    """Roda os alvos e devolve (codigo de saida, ultima linha, testes que falharam, erros de coleta/ambiente)."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    p = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-x", *alvos], cwd=RAIZ, env=env,
+    p = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-x", "-rfE", *alvos], cwd=RAIZ, env=env,
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1500)
-    ultima = [ln for ln in p.stdout.strip().splitlines() if ln.strip()][-1]
-    return p.returncode, ultima
+    linhas = [ln for ln in p.stdout.strip().splitlines() if ln.strip()]
+    ultima = linhas[-1] if linhas else "(sem saida)"
+    falhas = [m.group(1) for ln in linhas if (m := re.match(r"FAILED (\S+?)::", ln))]
+    erros = [ln for ln in linhas if ln.startswith("ERROR ")]
+    return p.returncode, ultima, falhas, erros
+
+
+def classificar(rc, falhas, erros, alvos):
+    """MORTO só com saída 1, ao menos um teste dos alvos falhando e nenhum erro de coleta/ambiente.
+    Saída 0 sobrevive; 2-5 (interrompido, uso, nenhum teste) e qualquer outro valor são execução inválida."""
+    if rc == 0:
+        return "SOBREVIVEU"
+    if rc != 1:
+        return f"INVALIDO (pytest saiu com {rc}; nao conta como morto)"
+    arquivos = {a for a in alvos if a.endswith(".py")}
+    if erros:
+        return "INVALIDO (erro de coleta ou de ambiente; nao conta como morto)"
+    if not any(f in arquivos for f in falhas):
+        return "INVALIDO (saida 1 sem falha de teste dos alvos; nao conta como morto)"
+    return "MORTO (teste dos alvos falhou)"
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()[:12]
 
 
 def main():
+    args = sys.argv[1:]
+    mutacoes = MUTACOES
+    if args[:1] == ["--funcionarios"]:
+        mutacoes, args = MUTACOES_FUNCIONARIOS, args[1:]
+    saida = args[0] if args else None
+    # A suite original tem de passar antes de qualquer mutacao; senao "falhou" nao prova nada.
+    for alvos in {tuple(m[4]) for m in mutacoes}:
+        rc, resumo, _, _ = rodar(list(alvos))
+        if rc != 0:
+            raise SystemExit(f"suite original nao passa sem mutacao ({resumo}); nada foi mutado")
     linhas = []
-    for nome, arquivo, de, para, alvos in MUTACOES:
+    for nome, arquivo, de, para, alvos in mutacoes:
         bruto = arquivo.read_bytes()          # bytes originais: a restauracao nao pode mudar fins de linha
+        antes = sha(bruto)
         original = bruto.decode("utf-8")
         eol = "\r\n" if "\r\n" in original else "\n"
         de, para = de.replace("\n", eol), para.replace("\n", eol)
         assert original.count(de) == 1, f"{nome}: trecho nao encontrado exatamente uma vez"
+        mutado = original.replace(de, para).encode("utf-8")
+        assert mutado != bruto, f"{nome}: a mutacao nao alterou o arquivo"
         try:
-            arquivo.write_bytes(original.replace(de, para).encode("utf-8"))
-            rc, resumo = rodar(alvos)
+            arquivo.write_bytes(mutado)
+            rc, resumo, falhas, erros = rodar(alvos)
+            veredito = classificar(rc, falhas, erros, alvos)
+        except BaseException as exc:          # timeout, Ctrl+C, falha do subprocesso: nunca vira "morto"
+            veredito, resumo = f"INVALIDO ({type(exc).__name__})", "sem resultado"
         finally:
-            arquivo.write_bytes(bruto)
+            arquivo.write_bytes(bruto)        # roda em todos os caminhos, inclusive excecao
+        depois = sha(arquivo.read_bytes())
         assert arquivo.read_bytes() == bruto, f"{nome}: arquivo nao voltou byte a byte"
-        rc2, resumo2 = rodar(alvos)
-        linhas.append(f"{nome}: mutante {'MORTO (teste falhou)' if rc != 0 else 'SOBREVIVEU'} [{resumo}] | restaurado: {resumo2}")
+        rc2, resumo2, _, _ = rodar(alvos)
+        linhas.append(f"{nome}: {veredito} [{resumo}] | sha256 antes={antes} depois={depois} | restaurado: {resumo2}")
         print(linhas[-1], flush=True)
         assert rc2 == 0, "restauracao nao voltou a passar"
-    if len(sys.argv) > 1:
-        Path(sys.argv[1]).write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    if saida:
+        Path(saida).write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    if any(": MORTO" not in ln for ln in linhas):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
