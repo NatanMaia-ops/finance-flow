@@ -1,8 +1,8 @@
 # Regras de negócio aprovadas: pagamento de funcionários
 
 Registro de 28/11/2026. Este documento guarda **só as regras de negócio já aprovadas** para os pagamentos e estornos de
-funcionários. Não descreve implementação e não cria regra nova. Funcionalidade implementada hoje: apenas cadastro,
-renomeação e situação (`docs/FUNCIONARIOS.md`).
+funcionários. Não descreve implementação e não cria regra nova. Implementado hoje: cadastro, renomeação e situação
+(`docs/FUNCIONARIOS.md`) e os **pagamentos** P1 a P6 (`docs/PAGAMENTOS_FUNCIONARIOS.md`, DEV-01B2). Estornos não existem.
 
 ## 1. Regras aprovadas
 
@@ -29,13 +29,16 @@ renomeação e situação (`docs/FUNCIONARIOS.md`).
 
 ## 2. Aprovado versus implementado
 
-Nenhuma das regras acima tem caso de uso implementado na V2: pagamentos, estornos e interface de funcionários não existem
-(`docs/FUNCIONARIOS.md`, seção 8). O domínio e o banco já aceitam a natureza `pagamento_avulso_funcionario`, e a tabela de
-estornos existe, mas as regras de negócio de pagamento e estorno de funcionários ainda não estão ligadas a um serviço
-(`docs/GARANTIAS.md`, seção 3, item 9).
+| Regras | Estado |
+|---|---|
+| P1 a P6 (pagamento) | **implementadas** no DEV-01B2: `ServicoPagamentosFuncionarios`, testadas em `tests/test_pagamentos_funcionarios.py` |
+| E1 a E5 (estorno) | **não implementadas**: DEV-01B3. A tabela de estornos e a validação do domínio existem, sem caso de uso |
+| Interface | não existe (DEV-01B4) |
 
-Quem revisa não deve tratar uma regra daqui como implementada nem como testada sem conferir o código e os testes
-reais. Antes de habilitar pagamentos, a recuperação segura do banco (DEV-01B0) deve estar concluída.
+Quem revisa não deve tratar uma regra daqui como implementada nem como testada sem conferir o código e os testes reais.
+O que o B2 decidiu fora das regras aprovadas (cadastros inativos recusados, saldo avaliado por conta, limite técnico da
+observação, dia que muda)
+está em `docs/PAGAMENTOS_FUNCIONARIOS.md`, seções 3 e 7, e aguarda confirmação.
 
 ## 3. O que este documento não define
 

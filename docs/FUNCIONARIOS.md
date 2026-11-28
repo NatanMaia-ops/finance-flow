@@ -112,8 +112,8 @@ Esta lista foi montada a partir do código da V2 e dos testes; não houve nova c
 
 ## 8. Limitações
 
-- Pagamentos de funcionários, estornos e interface **não** estão implementados. O domínio e o banco já aceitam a
-  natureza `pagamento_avulso_funcionario`; os testes só a usam para provar que renomear e inativar preservam o histórico.
+- Pagamentos de funcionários estão implementados no DEV-01B2 (`docs/PAGAMENTOS_FUNCIONARIOS.md`). Estornos, correção de
+  pagamento, histórico por funcionário e interface **não** estão implementados (DEV-01B3 e DEV-01B4).
 - Não há política de acesso, de lote nem de importação.
 - A interrupção real dos testes usa `os._exit`: não prova perda de energia nem falha de disco (ver `docs/GARANTIAS.md`).
 

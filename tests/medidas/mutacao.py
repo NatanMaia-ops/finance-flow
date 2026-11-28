@@ -311,6 +311,82 @@ MUTACOES_B03 = [
      ALVOS_B03),
 ]
 
+PF = RAIZ / "src" / "casa_v2" / "aplicacao" / "pagamentos_funcionarios.py"
+ALVOS_B2 = ["tests/test_pagamentos_funcionarios.py"]
+
+# Pagamentos de funcionarios (DEV-01B2). Uso: ... mutacao.py --b2 [saida.txt]
+MUTACOES_B2 = [
+    ("M1 data futura e aceita", PF,
+     '    if data > hoje:\n        raise domain.ValidationError("pagamento funcionario: data futura")\n', "", ALVOS_B2),
+    ("M2 pagamento anterior a abertura da conta e aceito na previa", PF,
+     '    if data < conta.data_abertura:\n        raise domain.ValidationError("pagamento funcionario: anterior a abertura da conta")\n',
+     "", ALVOS_B2),
+    ("M3 saldo projetado zero passa a exigir confirmacao", PF,
+     "return self.projetado_hoje < 0", "return self.projetado_hoje <= 0", ALVOS_B2),
+    ("M4 a referencia principal do saldo e a data do pagamento e nao hoje", PF,
+     "saldo_hoje = calc.saldo_real(ledger, conta.id, hoje, **kw)", "saldo_hoje = calc.saldo_real(ledger, conta.id, data, **kw)",
+     ALVOS_B2),
+    ("M5 a projecao nao desconta o valor do pagamento", PF,
+     "return _Analise(saldo_hoje, saldo_data, cheques, saldo_hoje - valor, saldo_data - valor)",
+     "return _Analise(saldo_hoje, saldo_data, cheques, saldo_hoje, saldo_data - valor)", ALVOS_B2),
+    ("M6 cheques a compensar nao sao apresentados", PF,
+     "cheques = calc.cheques_a_compensar(ledger, conta.id, hoje, **kw)", 'cheques = Decimal("0.00")', ALVOS_B2),
+    ("M7 o token nao amarra o pedido", PF, '{"pedido": pedido, "referencia"', '{"pedido": {}, "referencia"', ALVOS_B2),
+    ("M8 qualquer token confirma o saldo negativo", PF,
+     "if confirmacao is None or not hmac.compare_digest(confirmacao, esperado):", "if confirmacao is None:", ALVOS_B2),
+    ("M9 a confirmacao de saldo negativo nao e exigida", PF,
+     "            if a.exige_confirmacao:\n", "            if False:\n", ALVOS_B2),
+    ("M10 o dia que muda entre a previa e a confirmacao nao e conferido", PF,
+     '            if hoje != previa.referencia:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")\n',
+     "", ALVOS_B2),
+    ("M11 meio de cheque e aceito", PF,
+     '    if meio.id in domain.meios_com_indicio_de_cheque(ledger):\n        raise domain.ValidationError("pagamento funcionario: cheque proibido")\n',
+     "", ALVOS_B2),
+    ("M12 cadastros inativos sao aceitos", PF,
+     "    if not (func.ativo and conta.ativo and meio.ativo and categoria.ativo):", "    if False:", ALVOS_B2),
+    ("M13 meio exclusivo de entrada e aceito", PF, '    if meio.natureza == "entrada":', "    if False:", ALVOS_B2),
+    ("M14 entidade inexistente nao e recusada", PF,
+     "    if func is None or conta is None or meio is None or categoria is None:", "    if False:", ALVOS_B2),
+    ("M15 valor booleano ou nao inteiro e aceito", PF,
+     "if type(valor_centavos) is not int or not 0 < valor_centavos <= MAX_CENTAVOS:",
+     "if not 0 < valor_centavos <= MAX_CENTAVOS:", ALVOS_B2),
+    ("M16 datetime e aceito como data", PF, "if type(data) is not date:", "if not isinstance(data, date):", ALVOS_B2),
+    ("M17 observacao sem limite", PF,
+     "if not isinstance(observacao, str) or len(observacao) > MAX_OBSERVACAO:", "if not isinstance(observacao, str):",
+     ALVOS_B2),
+    ("M18 a precondicao de revisao e cabeca nao e passada ao repositorio", PF,
+     "                                  esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)", "                                  )",
+     ALVOS_B2),
+    ("M19 o tipo deixa de estar classificado como financeiro", R,
+     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "registrar_pagamento_funcionario"})',
+     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento"})', ALVOS_B2),
+    ("M20 o tipo passa a ser cadastral (nao bloqueado na pendencia)", R,
+     '"alterar_situacao_funcionario",', '"alterar_situacao_funcionario", "registrar_pagamento_funcionario",', ALVOS_B2),
+    ("M21 a confirmacao entra no request_hash", PF,
+     'request_hash = hash_pedido("registrar_pagamento_funcionario", pedido)',
+     'request_hash = hash_pedido("registrar_pagamento_funcionario", {**pedido, "c": confirmacao})', ALVOS_B2),
+    ("M22 a identidade da previa nao e validada", PF,
+     "if (type(previa.referencia) is not date or type(previa.revisao) is not int",
+     "if (False or type(previa.revisao) is not int", ALVOS_B2),
+    ("M23 o formato do token de confirmacao nao e validado", PF,
+     "if confirmacao is not None and (not isinstance(confirmacao, str) or not _HEX64.fullmatch(confirmacao)):",
+     "if False:", ALVOS_B2),
+    ("M24 o estado da prévia nao entra na recomputacao do token (usa zero)", PF,
+     "_centavos(a.projetado_hoje), previa.revisao, previa.cabeca)", "_centavos(a.projetado_hoje), 0, previa.cabeca)",
+     ALVOS_B2),
+    ("M25 revisao negativa da previa e aceita pelo servico", PF,
+     "type(previa.revisao) is not int or previa.revisao < 0", "type(previa.revisao) is not int", ALVOS_B2),
+    ("M26 os ids do pagamento deixam de ser derivados do operation_id como esperado", PF,
+     '("obrigacao", "pagamento", "operacao")', '("obrigacao", "pagamento2", "operacao")', ALVOS_B2),
+    ("M27 o valor maximo em centavos e recusado", PF,
+     "not 0 < valor_centavos <= MAX_CENTAVOS", "not 0 < valor_centavos < MAX_CENTAVOS", ALVOS_B2),
+    ("M28 o valor acima do maximo passa do limite do servico", PF,
+     "not 0 < valor_centavos <= MAX_CENTAVOS", "not 0 < valor_centavos <= MAX_CENTAVOS + 1", ALVOS_B2),
+    ("M29 o saldo de hoje passa a ser o consolidado das contas e nao o da conta escolhida", PF,
+     "saldo_hoje = calc.saldo_real(ledger, conta.id, hoje, **kw)",
+     "saldo_hoje = calc.saldo_real_consolidado(ledger, hoje, **kw)", ALVOS_B2),
+]
+
 
 def rodar(alvos):
     """Roda os alvos e devolve (codigo de saida, ultima linha, testes que falharam, erros de coleta/ambiente)."""
@@ -347,7 +423,7 @@ def main():
     args = sys.argv[1:]
     mutacoes = MUTACOES
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
-                 "--b03": MUTACOES_B03}
+                 "--b03": MUTACOES_B03, "--b2": MUTACOES_B2}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     saida = args[0] if args else None
