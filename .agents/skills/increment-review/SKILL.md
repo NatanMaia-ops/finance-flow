@@ -1,0 +1,35 @@
+---
+name: increment-review
+description: Fazer revisao independente de incrementos do Casa do Leite V2 antes de testes, commits ou passagem de etapa. Use para avaliar DEV-01B1/B0/B2/B3/B4, diffs, criterios de aceite e prontidao para aprovacao.
+---
+
+# Revisão de incremento — Casa do Leite V2
+
+## Objetivo
+Revisar um incremento com parecer verificável, estritamente limitado ao escopo, separando defeitos bloqueantes de melhorias opcionais. **Por padrão, análise somente leitura.**
+
+## Entrada esperada
+Escopo autorizado, HEAD esperado, código/arquivos afetados, critérios de aceite, testes e relatório de execução se houver. Se algum item não estiver disponível, assinalar lacuna em vez de inventá-lo.
+
+## Procedimento
+1. Confirmar workspace `C:\Projetos\Casa-do-Leite-V2`, branch, HEAD e `git status`. Se estiver na janela do Excel ou houver divergência relevante, interromper operações de escrita.
+2. Ler `CLAUDE.md` e `AGENTS.md` se existentes. Nenhuma skill substitui instruções locais ou autorizações expressas.
+3. Inventariar diffs rastreados, arquivos não rastreados e eventuais mudanças existentes antes da tarefa. **Nunca apagar, substituir, resetar ou limpar arquivos alheios ao incremento.**
+4. Inspecionar interfaces e fluxo dos arquivos envolvidos; verificar critérios de aceite reais contra código e testes (não apenas nomes de testes).
+5. Identificar possíveis regressões, entrada inválida, idempotência, tratamento de falhas, consultas SQLite, atomicidade, documentação e compatibilidade quando relevantes. Chamar `financial-regression-review` ou `sqlite-integrity-review` conceitualmente se a tarefa exigir, mas não delegar nem executar automaticamente.
+6. Classificar achados: BLOQUEANTE (corrigir antes de aceitar), RELEVANTE (recomendado no incremento) e OPCIONAL (adiar). Evitar refatorações, frameworks ou camadas genéricas não necessários.
+7. Não executar testes nem editar arquivos se a tarefa for só inspeção. Se testes forem autorizados, rodar os específicos e depois a suíte aplicável, sem instalar dependências e usando apenas ambientes e dados sintéticos autorizados.
+8. Verificar que domínio e schema protegidos não mudaram, ou que toda mudança necessária tem aprovação específica. Não usar métricas de teste antigas como resultado atual.
+9. Nunca realizar commit/push/merge/rebase/tag, configurar remoto, apagar evidências nem acessar `%LOCALAPPDATA%\Casa do Leite` sem permissão específica (o caminho protegido não deve sequer ser listado).
+
+## Formato do parecer
+1. **Decisão:** APROVADO / APROVADO COM RESSALVAS / NÃO APROVADO / NÃO VERIFICÁVEL.
+2. **Escopo realmente inspecionado** e evidências com localização.
+3. **Tabela de critérios:** requisito, cobertura, resultado, lacuna.
+4. **Problemas:** prioridade, impacto, localização, correção mínima.
+5. **Testes:** executados versus não executados, números e falhas, sem inferir resultados.
+6. **Integridade:** hashes, banco, estado Git, legado preservado.
+7. **Próxima ação delimitada:** o menor passo seguro e o que necessita de autorização.
+
+## Atenção
+Não confundir aprovação técnica em relatório com permissão para executar uma mudança. Ao avaliar algo ainda não testado, dizer "inspeção estática favorável" e solicitar validação antes de recomendar commit.
