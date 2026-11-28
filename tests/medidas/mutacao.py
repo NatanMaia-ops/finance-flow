@@ -120,6 +120,77 @@ MUTACOES_B01 = [
 ]
 
 
+ALVOS_B02 = ["tests/test_restauracao_robustez.py"]
+
+# Robustez da restauracao SQLite (DEV-01B0.2). Uso: ... mutacao.py --b02 [saida.txt]
+MUTACOES_B02 = [
+    ("W1 checkpoint ocupado e ignorado", B,
+     'if con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]:', "if False:", ALVOS_B02),
+    ("W2 abre com o SQLite arquivo sem a assinatura (consome os auxiliares)", B,
+     "    if assinatura != _ASSINATURA_SQLITE:\n        return False\n", "", ALVOS_B02),
+    ("W3 WAL nao vazio depois do checkpoint e ignorado", B,
+     "if wal.exists() and wal.stat().st_size > 0:", "if False:", ALVOS_B02),
+    ("W4 travamento do SQLite (BUSY e LOCKED) deixa de ser 'em uso'", B,
+     "if codigo in (_SQLITE_BUSY, _SQLITE_LOCKED):", "if False:", ALVOS_B02),
+    ("C1 copia anterior sem conferir tamanho e SHA-256", B,
+     "if parcial.stat().st_size != origem.stat().st_size or _sha256(parcial) != sha:", "if False:", ALVOS_B02),
+    ("C2 copia anterior sobrescreve", B,
+     '        if final.exists():\n            raise RepositorioError("copia anterior ja existe: nunca sobrescrever")\n', "",
+     ALVOS_B02),
+    ("C3 candidato sem validacao completa", B,
+     "estado_c, _ = _inspecionar(candidato)",
+     "estado_c = type('E', (), {'geracao': nova_ger, 'revisao': nova_rev, 'cabeca': h})()", ALVOS_B02),
+    ("C4 candidato validado mas sem conferir o estado montado", B,
+     "if (estado_c.geracao, estado_c.revisao, estado_c.cabeca) != (nova_ger, nova_rev, h):", "if False:", ALVOS_B02),
+    ("C5 sobras do candidato nao sao limpas antes da tentativa", B,
+     "        _limpar_candidato(candidato)                   # sobras de uma tentativa interrompida\n",
+     "        pass\n", ALVOS_B02),
+    ("C6 candidato nao e removido quando a restauracao falha", B,
+     "    except BaseException:\n        _limpar_candidato(candidato)\n        raise\n",
+     "    except BaseException:\n        raise\n", ALVOS_B02),
+    ("S1 destino nao e reconferido antes da troca", B,
+     "if sha_copia is not None and _sha256(destino) != sha_copia:", "if False:", ALVOS_B02),
+    ("S2 auxiliares do destino nao sao preservados", B,
+     "        movidos = _preservar_auxiliares(destino, pasta, marca)\n", "        movidos = []\n", ALVOS_B02),
+    ("S3 auxiliares movidos nao voltam se a troca falha", B,
+     "            nao_voltaram = _desfazer_movimentos(movidos)\n", "            nao_voltaram = []\n", ALVOS_B02),
+    ("S4 arquivo preso na troca nao vira DestinoEmUso", B,
+     "        except PermissionError as exc:\n            if tentativa", "        except ZeroDivisionError as exc:\n            if tentativa",
+     ALVOS_B02),
+    ("S5 sem retentativa na troca", B, "_TENTATIVAS_SUBSTITUICAO = 3", "_TENTATIVAS_SUBSTITUICAO = 1", ALVOS_B02),
+    ("S6 retentativa sem limite razoavel", B, "_TENTATIVAS_SUBSTITUICAO = 3", "_TENTATIVAS_SUBSTITUICAO = 50",
+     ALVOS_B02),
+    ("S7 reversao que falha na troca e escondida", B,
+     "raise AuxiliaresNaoRestaurados(nao_voltaram) from falha", "raise falha", ALVOS_B02),
+    ("S8 falha no 2o auxiliar nao devolve o 1o", B,
+     "        falhas = _desfazer_movimentos(movidos)\n", "        falhas = []\n", ALVOS_B02),
+    ("S9 reversao que falha dentro da preservacao e escondida", B,
+     "        if falhas:\n            raise AuxiliaresNaoRestaurados(falhas) from exc\n", "", ALVOS_B02),
+    ("S10 devolucao que falha conta como bem-sucedida", B,
+     "            nao_voltaram.append(alvo.name)", "            pass", ALVOS_B02),
+    ("X1 banco corrompido passa pelo checkpoint (sem pre-verificacao somente leitura)", B,
+     '        if resultado != ["ok"]:\n            return False\n', "", ALVOS_B02),
+    ("X2 qualquer erro do SQLite conta como corrupcao", B,
+     "if codigo in (_SQLITE_NOTADB, _SQLITE_CORRUPT):", "if True:", ALVOS_B02),
+    ("X3 codigo estendido nao e reduzido ao primario", B,
+     "return codigo & 0xFF if type(codigo) is int else None", "return codigo if type(codigo) is int else None",
+     ALVOS_B02),
+    ("X4 codigo nao inteiro e aceito como confiavel", B,
+     "return codigo & 0xFF if type(codigo) is int else None", "return codigo & 0xFF if codigo is not None else None",
+     ALVOS_B02),
+    ("X5 leitura do estado trata qualquer erro do SQLite como 'nao e V2'", B,
+     "if _codigo_primario(exc) in (_SQLITE_ERROR, _SQLITE_CORRUPT, _SQLITE_NOTADB):", "if True:", ALVOS_B02),
+    ("X6 leitura do estado engole erro desconhecido", B,
+     "except (RepositorioError, ValueError, KeyError, TypeError, ArithmeticError):", "except Exception:", ALVOS_B02),
+    ("X7 erro de arquivo na assinatura vira 'ilegivel'", B,
+     '    except OSError as exc:\n        raise DestinoNaoVerificavel("nao foi possivel ler o banco de destino") from exc\n',
+     "    except OSError:\n        return False\n", ALVOS_B02),
+    ("X8 arquivo preso na assinatura nao vira DestinoEmUso", B,
+     '    except PermissionError as exc:\n        raise DestinoEmUso("banco de destino nao pode ser lido',
+     '    except ZeroDivisionError as exc:\n        raise DestinoEmUso("banco de destino nao pode ser lido', ALVOS_B02),
+]
+
+
 def rodar(alvos):
     """Roda os alvos e devolve (codigo de saida, ultima linha, testes que falharam, erros de coleta/ambiente)."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
@@ -154,7 +225,7 @@ def sha(b):
 def main():
     args = sys.argv[1:]
     mutacoes = MUTACOES
-    conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01}
+    conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     saida = args[0] if args else None
