@@ -10,12 +10,12 @@ Só dados sintéticos. Sem interface.
 |---|---|---|
 | Listar | `listar_funcionarios(incluir_inativos=True)` | não |
 | Cadastrar | `cadastrar_funcionario(operation_id, nome)` | sim |
-| Renomear | `renomear_funcionario(operation_id, funcionario_id, nome, esperado_revisao)` | sim |
-| Ativar ou inativar | `alterar_situacao_funcionario(operation_id, funcionario_id, ativo, esperado_revisao)` | sim |
+| Renomear | `renomear_funcionario(operation_id, funcionario_id, nome, esperado_revisao, esperado_cabeca)` | sim |
+| Ativar ou inativar | `alterar_situacao_funcionario(operation_id, funcionario_id, ativo, esperado_revisao, esperado_cabeca)` | sim |
 
-`listar_funcionarios` devolve `ListaFuncionarios(revisao, funcionarios)`. A `revisao` é a do mesmo instantâneo da lista
-e é o valor a passar como `esperado_revisao` ao renomear ou mudar a situação. Cada item traz `id`, `nome`, `ativo` e
-`rotulo`.
+`listar_funcionarios` devolve `ListaFuncionarios(revisao, cabeca, funcionarios)`. A `revisao` e a `cabeca` (cabeça da cadeia
+de auditoria) são as do mesmo instantâneo da lista e são os valores a passar, juntos, como `esperado_revisao` e
+`esperado_cabeca` ao renomear ou mudar a situação. Cada item traz `id`, `nome`, `ativo` e `rotulo`.
 
 Cada escrita é uma operação do repositório: uma transação (`BEGIN IMMEDIATE`), `validate_ledger` antes do COMMIT, uma
 linha em `operacao_registrada`, um elo na cadeia de auditoria e a revisão avança de 1.
@@ -44,6 +44,8 @@ linha em `operacao_registrada`, um elo na cadeia de auditoria e a revisão avan�
 - `funcionario_id`: UUID canônico e existente. Inexistente levanta `ValidationError`.
 - `ativo`: exige `bool` (`1`, `0`, `"sim"`, `None` são recusados).
 - `esperado_revisao`: `int` não negativo; `bool`, `float`, `str` e `None` são recusados.
+- `esperado_cabeca`: `str` com 64 hexadecimais minúsculos; qualquer outro valor (inclusive `None`, maiúsculas e
+  tamanho diferente) é recusado com `ValidationError`, sem escrever. Os dois valores vêm sempre juntos.
 - Toda recusa de validação ocorre sem escrever e sem consumir o `operation_id`: o mesmo id ainda vale depois.
 
 ## 4. Renomear para o mesmo nome
@@ -67,17 +69,27 @@ Repetir o mesmo `operation_id` com o mesmo pedido devolve o resultado anterior s
   linha de auditoria.
 - Mesmo `operation_id` com outro pedido (outro nome, outro funcionário, outra situação ou outro tipo de operação):
   `IdempotenciaConflito`.
-- A consulta de repetição vem **antes** da conferência da revisão. Por isso repetir uma renomeação ou mudança de
-  situação com uma `esperado_revisao` já velha devolve o replay em vez de `RevisaoDesatualizada`.
+- Ordem das conferências de uma renomeação ou mudança de situação:
+  1. O formato e o pareamento da precondição (`esperado_revisao` e `esperado_cabeca`, sempre juntos) são validados
+     **antes** de qualquer consulta. Precondição incompleta ou malformada é recusada, inclusive numa repetição
+     (`ValidationError` no serviço; `RepositorioError` se chegar ao repositório), sem escrever.
+  2. Depois vem a consulta de repetição. Uma operação já confirmada, com precondição válida mas obsoleta, devolve o
+     replay em vez de `RevisaoDesatualizada`.
+  3. Só para operação nova, a revisão e a cabeça são comparadas com as atuais, dentro da transação.
 - Resultado incerto (falha depois do COMMIT): a operação vale. Repetir o mesmo pedido, na mesma conexão ou depois de
   reabrir o banco, devolve replay.
 
 ## 6. Revisão obsoleta
 
-Renomear e mudar a situação exigem a `revisao` que a pessoa viu. Se o banco avançou (nesta ou em outra conexão), a
-operação levanta `RevisaoDesatualizada` e não escreve; o `operation_id` não é consumido. Depois de reler a lista, a
-mesma operação com a revisão nova passa. A `esperado_revisao` é pré-condição e **não** entra no `request_hash`.
-O cadastro não exige revisão.
+Renomear e mudar a situação exigem o estado que a pessoa viu: a `revisao` e a `cabeca` da cadeia de auditoria, conferidas
+juntas dentro da transação. Se o banco avançou (nesta ou em outra conexão), a operação levanta `RevisaoDesatualizada` e
+não escreve; o `operation_id` não é consumido. Depois de reler a lista, a mesma operação com a prévia nova passa.
+`esperado_revisao` e `esperado_cabeca` são pré-condição e **não** entram no `request_hash`. O cadastro não exige prévia.
+
+A revisão sozinha não identifica um estado: depois de restaurar um backup, a revisão volta a um número já usado, com
+outro conteúdo (a restauração faz `revisao = revisao do backup + 1`). A cabeça é o hash do histórico inteiro e muda, então
+uma prévia anterior à restauração é recusada mesmo quando a revisão coincide
+(`tests/test_restauracao_identidade.py`).
 
 ## 7. Compatibilidade e diferenças intencionais em relação à V1
 
@@ -108,3 +120,5 @@ Esta lista foi montada a partir do código da V2 e dos testes; não houve nova c
   `tests/test_funcionarios_robustez.py`.
 - Prova por mutação das regras novas: `python -B tests\medidas\mutacao.py --funcionarios` (10 mutantes, preserva os bytes
   originais do arquivo e confere a restauração).
+- Precondição por revisão e cabeça, geração monotônica e nomes de backup (DEV-01B0.1):
+  `tests/test_restauracao_identidade.py` e `python -B tests\medidas\mutacao.py --b01` (12 mutantes).

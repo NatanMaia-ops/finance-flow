@@ -13,6 +13,7 @@ sys.path[:0] = [str(RAIZ / "src"), str(RAIZ)]
 from casa_v2.aplicacao.funcionarios import ServicoFuncionarios  # noqa: E402
 from casa_v2.persistencia.repositorio import RepositorioSqlite  # noqa: E402
 from tests.apoio import gerador as g  # noqa: E402
+from tests.apoio.previa import previa  # noqa: E402
 
 N_ESCRITAS = 4
 TIPOS = ["cadastrar_funcionario", "renomear_funcionario", "alterar_situacao_funcionario", "renomear_funcionario"]
@@ -21,11 +22,11 @@ TIPOS = ["cadastrar_funcionario", "renomear_funcionario", "alterar_situacao_func
 def escritas(svc: ServicoFuncionarios) -> None:
     fid = svc.cadastrar_funcionario(operation_id=g.uid("filho-f-cad"), nome="Ana").dados["funcionario_id"]
     svc.renomear_funcionario(operation_id=g.uid("filho-f-ren"), funcionario_id=fid, nome="Ana Souza",
-                             esperado_revisao=svc.listar_funcionarios().revisao)
+                             **previa(svc))
     svc.alterar_situacao_funcionario(operation_id=g.uid("filho-f-sit"), funcionario_id=fid, ativo=False,
-                                     esperado_revisao=svc.listar_funcionarios().revisao)
+                                     **previa(svc))
     svc.renomear_funcionario(operation_id=g.uid("filho-f-mesmo"), funcionario_id=fid, nome="Ana Souza",
-                             esperado_revisao=svc.listar_funcionarios().revisao)
+                             **previa(svc))
 
 
 if __name__ == "__main__":

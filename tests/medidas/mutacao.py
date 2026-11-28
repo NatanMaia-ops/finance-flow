@@ -64,7 +64,7 @@ MUTACOES_FUNCIONARIOS = [
      'pedido = {"funcionario_id": funcionario_id, "nome": validado.nome, "r": esperado}', ALVOS_F_RAPIDOS),
     ("F5 renomear sem conferir a revisao esperada", F,
      'hash_pedido("renomear_funcionario", pedido), transformar=transformar,\n'
-     '                                  esperado_revisao=esperado)',
+     '                                  esperado_revisao=esperado, esperado_cabeca=cabeca)',
      'hash_pedido("renomear_funcionario", pedido), transformar=transformar)', ALVOS_F_RAPIDOS),
     ("F6 situacao igual a atual deixa de ser recusada", F,
      "if antigo.ativo is ativo:", "if False:", ALVOS_F_RAPIDOS),
@@ -81,6 +81,42 @@ MUTACOES_FUNCIONARIOS = [
     ("F10 operation_id nao validado no cadastro", F,
      "        domain.validate_id(operation_id)\n        _conferir_nome(nome)\n        funcionario_id",
      "        _conferir_nome(nome)\n        funcionario_id", ALVOS_F_RAPIDOS),
+]
+
+
+R = RAIZ / "src" / "casa_v2" / "persistencia" / "repositorio.py"
+B = RAIZ / "src" / "casa_v2" / "persistencia" / "backup.py"
+ALVOS_B01 = ["tests/test_restauracao_identidade.py"]
+
+# Identidade do estado depois de restauracoes (DEV-01B0.1). Uso: ... mutacao.py --b01 [saida.txt]
+MUTACOES_B01 = [
+    ("G1 geracao nova so do backup (ignora destino e testemunha)", B,
+     "nova_ger = _proxima_geracao(ger, geracao_destino, marco.geracao if marco is not None else None)",
+     "nova_ger = ger + 1", ALVOS_B01),
+    ("G2 geracao nova ignora o destino lido", B,
+     "_proxima_geracao(ger, geracao_destino, marco.geracao", "_proxima_geracao(ger, None, marco.geracao", ALVOS_B01),
+    ("G3 geracao nova ignora a testemunha", B,
+     "_proxima_geracao(ger, geracao_destino, marco.geracao if marco is not None else None)",
+     "_proxima_geracao(ger, geracao_destino, None)", ALVOS_B01),
+    ("G4 geracao nova ignora a geracao do backup", B,
+     "_proxima_geracao(ger, geracao_destino,", "_proxima_geracao(None, geracao_destino,", ALVOS_B01),
+    ("G5 geracao aceita booleano e fora da faixa", B,
+     "type(g) is int and 1 <= g <= _GERACAO_MAX", "isinstance(g, int)", ALVOS_B01),
+    ("N1 nome do backup sem a cabeca", B,
+     "-{estado.cabeca[:12]}.sqlite", ".sqlite", ALVOS_B01),
+    ("P1 cabeca esperada nao e comparada", R,
+     "(esperado_revisao != rev or esperado_cabeca != cab)", "(esperado_revisao != rev)", ALVOS_B01),
+    ("P2 precondicao incompleta aceita", R,
+     '        if (esperado_revisao is None) != (esperado_cabeca is None):\n'
+     '            raise RepositorioError("esperado_revisao e esperado_cabeca devem vir juntos")\n', "", ALVOS_B01),
+    ("P3 cabeca esperada aceita maiuscula", R,
+     'r"[0-9a-f]{64}", re.ASCII)', 'r"[0-9a-fA-F]{64}", re.ASCII)', ALVOS_B01),
+    ("P4 revisao esperada aceita booleano", R,
+     "type(esperado_revisao) is not int or esperado_revisao < 0", "esperado_revisao < 0", ALVOS_B01),
+    ("P5 lista de funcionarios nao expoe a cabeca do instantaneo", F,
+     "ListaFuncionarios(estado.revisao, estado.cabeca,", 'ListaFuncionarios(estado.revisao, "0" * 64,', ALVOS_B01),
+    ("P6 funcionarios aceitam cabeca esperada malformada", F,
+     "not _CABECA.fullmatch(valor)", "False", ALVOS_B01),
 ]
 
 
@@ -118,8 +154,9 @@ def sha(b):
 def main():
     args = sys.argv[1:]
     mutacoes = MUTACOES
-    if args[:1] == ["--funcionarios"]:
-        mutacoes, args = MUTACOES_FUNCIONARIOS, args[1:]
+    conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01}
+    if args[:1] and args[0] in conjuntos:
+        mutacoes, args = conjuntos[args[0]], args[1:]
     saida = args[0] if args else None
     # A suite original tem de passar antes de qualquer mutacao; senao "falhou" nao prova nada.
     for alvos in {tuple(m[4]) for m in mutacoes}:

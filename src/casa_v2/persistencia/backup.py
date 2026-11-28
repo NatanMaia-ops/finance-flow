@@ -128,7 +128,9 @@ def criar_backup(repo: RepositorioSqlite, pasta, *, relogio=agora_utc) -> Path:
             c.close()
         estado, digest = _inspecionar(tmp)
         _fsync(tmp)
-        nome = f"backup-g{estado.geracao:03d}-r{estado.revisao:08d}.sqlite"
+        # A cabeça distingue estados divergentes que repetem (geração, revisão). Backups no formato anterior (sem a
+        # cabeça no nome) continuam válidos: quem manda é o ``arquivo`` do manifesto.
+        nome = f"backup-g{estado.geracao:03d}-r{estado.revisao:08d}-{estado.cabeca[:12]}.sqlite"
         final = pasta / nome
         if final.exists() or final.with_suffix(".json").exists():
             raise RepositorioError("backup com esse estado ja existe: nunca sobrescrever")
@@ -169,6 +171,18 @@ def _mover_para_anteriores(destino: Path, estado_txt: str) -> Path:
     return pasta
 
 
+_GERACAO_MAX = 2 ** 31 - 1
+
+
+def _proxima_geracao(*conhecidas) -> int:
+    """Maior geração conhecida e confiável, mais um. Valor ausente, não inteiro, booleano ou fora de [1, 2**31-1] é
+    ignorado: não vira ponto de partida da numeração."""
+    validas = [g for g in conhecidas if type(g) is int and 1 <= g <= _GERACAO_MAX]
+    if not validas:
+        raise RepositorioError("nenhuma geracao confiavel para numerar a restauracao")
+    return max(validas) + 1
+
+
 def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=agora_utc):
     """Restaura ``manifesto`` em ``destino`` (que não pode estar aberto por outro processo). Devolve o novo estado."""
     destino = Path(destino)
@@ -176,6 +190,7 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
     origem = Path(manifesto).with_name(m.arquivo)
 
     descartado = None
+    geracao_destino = None                             # só de um destino que abriu e foi lido como banco da V2
     existe = destino.exists()
     if existe:
         try:
@@ -193,6 +208,7 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
                 e = ler_estado(con)
                 descartado = {"installation_id": e.installation_id, "geracao": e.geracao, "revisao": e.revisao,
                               "cabeca": e.cabeca}
+                geracao_destino = e.geracao
             finally:
                 con.close()
         except Exception:                              # destino corrompido: o estado descartado vem da testemunha
@@ -220,7 +236,10 @@ def restaurar_backup(manifesto, destino, *, autorizado: bool = False, relogio=ag
         con.execute("BEGIN IMMEDIATE")
         try:
             rev, ger, cab = con.execute("SELECT revisao, geracao, cabeca_cadeia FROM meta WHERE id = 1").fetchone()
-            nova_rev, nova_ger = rev + 1, ger + 1
+            nova_rev = rev + 1
+            # A geração nunca repete nem regride: parte do maior valor confiável entre o backup, o destino lido e a
+            # testemunha válida. Destino ilegível ou testemunha inválida não entram como valor confiável.
+            nova_ger = _proxima_geracao(ger, geracao_destino, marco.geracao if marco is not None else None)
             detalhe = json.dumps({"backup": {"geracao": m.geracao, "revisao": m.revisao, "cabeca": m.cabeca},
                                   "descartado": descartado, "autorizado": bool(autorizado)}, sort_keys=True)
             h = _acrescentar_auditoria(con, revisao=nova_rev, geracao=nova_ger, tipo="restauracao",

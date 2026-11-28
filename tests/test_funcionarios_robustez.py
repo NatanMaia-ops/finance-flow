@@ -14,6 +14,7 @@ from casa_v2.aplicacao.funcionarios import ServicoFuncionarios
 from casa_v2.persistencia.canonico import digest_ledger
 from casa_v2.persistencia.repositorio import RepositorioSqlite
 from tests.apoio import filho_funcionarios as filho, gerador as g
+from tests.apoio.previa import previa
 from tests.conftest import op
 from tests.test_atomicidade import ANTES_DO_COMMIT, DEPOIS_DO_COMMIT, Falha, _falhar_em
 
@@ -21,16 +22,16 @@ FILHO = Path(filho.__file__)
 GANCHOS_POR_OP = 18        # apos_begin, antes_gravar, 13 tabelas, antes_commit, apos_commit, apos_testemunha
 
 ESCRITAS = {
-    "cadastro": (lambda svc, fid, rev: svc.cadastrar_funcionario(operation_id=op(9), nome="Bia"),
+    "cadastro": (lambda svc, fid, vista: svc.cadastrar_funcionario(operation_id=op(9), nome="Bia"),
                  [("Ana", True), ("Bia", True)], "cadastrar_funcionario"),
-    "renomear": (lambda svc, fid, rev: svc.renomear_funcionario(operation_id=op(9), funcionario_id=fid,
-                                                                nome="Ana Souza", esperado_revisao=rev),
+    "renomear": (lambda svc, fid, vista: svc.renomear_funcionario(operation_id=op(9), funcionario_id=fid,
+                                                                nome="Ana Souza", **vista),
                  [("Ana Souza", True)], "renomear_funcionario"),
-    "mesmo_nome": (lambda svc, fid, rev: svc.renomear_funcionario(operation_id=op(9), funcionario_id=fid,
-                                                                  nome="Ana", esperado_revisao=rev),
+    "mesmo_nome": (lambda svc, fid, vista: svc.renomear_funcionario(operation_id=op(9), funcionario_id=fid,
+                                                                  nome="Ana", **vista),
                    [("Ana", True)], "renomear_funcionario"),
-    "situacao": (lambda svc, fid, rev: svc.alterar_situacao_funcionario(operation_id=op(9), funcionario_id=fid,
-                                                                        ativo=False, esperado_revisao=rev),
+    "situacao": (lambda svc, fid, vista: svc.alterar_situacao_funcionario(operation_id=op(9), funcionario_id=fid,
+                                                                        ativo=False, **vista),
                  [("Ana", False)], "alterar_situacao_funcionario"),
 }
 
@@ -68,7 +69,7 @@ def _integro(repo):
 
 def _com_uma_pessoa(svc):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    return fid, svc.listar_funcionarios().revisao
+    return fid, previa(svc)
 
 
 # ------------------------------------------------------------------ falha antes do COMMIT
@@ -77,20 +78,21 @@ def _com_uma_pessoa(svc):
 @pytest.mark.parametrize("ponto", ANTES_DO_COMMIT)
 def test_falha_antes_do_commit_nao_deixa_rastro_e_a_repeticao_aplica_uma_vez(svc, repo, escrita, ponto):
     fazer, esperado, tipo = ESCRITAS[escrita]
-    fid, rev = _com_uma_pessoa(svc)
+    fid, vista = _com_uma_pessoa(svc)
+    rev = vista["esperado_revisao"]
     antes, historico = _instantaneo(repo), _auditoria(repo)
     _falhar_em(repo, ponto)
     with pytest.raises(Falha):
-        fazer(svc, fid, rev)
+        fazer(svc, fid, vista)
     assert _instantaneo(repo) == antes and _auditoria(repo) == historico and _registradas(repo, op(9)) == 0
     _integro(repo)
     repo._gancho = lambda nome: None
-    r = fazer(svc, fid, rev)                              # o operation_id não foi consumido
+    r = fazer(svc, fid, vista)                              # o operation_id não foi consumido
     assert not r.replay and r.revisao == rev + 1 and _situacao(svc) == esperado
     depois = _auditoria(repo)
     assert depois[:len(historico)] == historico and len(depois) == len(historico) + 1   # histórico preservado
     assert (depois[-1][1], depois[-1][2], depois[-1][3]) == (rev + 1, tipo, op(9))
-    assert fazer(svc, fid, rev).replay and _auditoria(repo) == depois
+    assert fazer(svc, fid, vista).replay and _auditoria(repo) == depois
     _integro(repo)
 
 
@@ -100,20 +102,21 @@ def test_falha_antes_do_commit_nao_deixa_rastro_e_a_repeticao_aplica_uma_vez(svc
 @pytest.mark.parametrize("ponto", DEPOIS_DO_COMMIT)
 def test_falha_depois_do_commit_a_operacao_vale_e_repetir_e_seguro(svc, repo, banco, escrita, ponto):
     fazer, esperado, tipo = ESCRITAS[escrita]
-    fid, rev = _com_uma_pessoa(svc)
+    fid, vista = _com_uma_pessoa(svc)
+    rev = vista["esperado_revisao"]
     historico = _auditoria(repo)
     _falhar_em(repo, ponto)
     with pytest.raises(Falha):
-        fazer(svc, fid, rev)
+        fazer(svc, fid, vista)
     repo._gancho = lambda nome: None
     assert repo.carregar().revisao == rev + 1 and _situacao(svc) == esperado        # o commit valeu
     depois = _auditoria(repo)
     assert depois[:len(historico)] == historico and len(depois) == len(historico) + 1
-    b = fazer(svc, fid, rev)                              # mesma conexão, revisão esperada já velha: replay
+    b = fazer(svc, fid, vista)                              # mesma conexão, revisão esperada já velha: replay
     assert b.replay and b.revisao == rev + 1 and _auditoria(repo) == depois
     repo.fechar()
     with RepositorioSqlite.abrir(banco) as r2:           # e depois de reabrir, sem autorização
-        c = fazer(ServicoFuncionarios(r2), fid, rev)
+        c = fazer(ServicoFuncionarios(r2), fid, vista)
         assert c.replay and _auditoria(r2) == depois and _situacao(ServicoFuncionarios(r2)) == esperado
         _integro(r2)
 
@@ -122,19 +125,20 @@ def test_falha_depois_do_commit_a_operacao_vale_e_repetir_e_seguro(svc, repo, ba
 
 @pytest.mark.parametrize("recusa", ["nome_invalido", "inexistente", "situacao_igual", "revisao_velha"])
 def test_recusa_de_cada_escrita_nao_escreve_nada(svc, repo, recusa):
-    fid, rev = _com_uma_pessoa(svc)
+    fid, vista = _com_uma_pessoa(svc)
+    rev = vista["esperado_revisao"]
     svc.cadastrar_funcionario(operation_id=op(2), nome="Bia")                          # a revisão avança
     antes, historico = _instantaneo(repo), _auditoria(repo)
-    atual = svc.listar_funcionarios().revisao
+    atual = previa(svc)
     chamadas = {
         "nome_invalido": lambda: svc.renomear_funcionario(operation_id=op(9), funcionario_id=fid, nome=" ",
-                                                          esperado_revisao=atual),
+                                                          **atual),
         "inexistente": lambda: svc.alterar_situacao_funcionario(operation_id=op(9), funcionario_id=g.uid("x"),
-                                                                ativo=False, esperado_revisao=atual),
+                                                                ativo=False, **atual),
         "situacao_igual": lambda: svc.alterar_situacao_funcionario(operation_id=op(9), funcionario_id=fid,
-                                                                   ativo=True, esperado_revisao=atual),
+                                                                   ativo=True, **atual),
         "revisao_velha": lambda: svc.renomear_funcionario(operation_id=op(9), funcionario_id=fid, nome="Z",
-                                                          esperado_revisao=rev),
+                                                          **vista),
     }
     with pytest.raises(Exception):
         chamadas[recusa]()

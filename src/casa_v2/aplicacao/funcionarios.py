@@ -2,12 +2,13 @@
 
 Cada escrita é uma operação do repositório (uma transação, idempotente por ``operation_id``). A validação do nome é
 a do domínio (``domain.Funcionario``); aqui só entram o limite do contrato de entrada e a identidade derivada.
-Renomear e mudar a situação exigem a revisão que a pessoa viu (``esperado_revisao``): se o banco avançou, a operação
-é recusada sem escrever (prévia obsoleta). A revisão esperada é pré-condição, não faz parte do pedido, então não
-entra no ``request_hash``.
+Renomear e mudar a situação exigem o estado que a pessoa viu: revisão e cabeça da cadeia (``esperado_revisao`` e
+``esperado_cabeca``, sempre juntos). Se o banco avançou, ou foi restaurado e a revisão voltou a coincidir, a operação
+é recusada sem escrever (prévia obsoleta). A precondição não faz parte do pedido, então não entra no ``request_hash``.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from uuid import UUID, uuid5
 
@@ -16,6 +17,7 @@ from ..persistencia.repositorio import RepositorioSqlite, Resultado
 from .servicos import hash_pedido
 
 MAX_NOME = 200  # contrato de entrada da V1, conferido sobre o texto recebido (antes de aparar)
+_CABECA = re.compile(r"[0-9a-f]{64}", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,7 @@ class FuncionarioVisao:
 @dataclass(frozen=True)
 class ListaFuncionarios:
     revisao: int  # a revisão a passar como ``esperado_revisao`` ao renomear ou mudar a situação
+    cabeca: str  # a cabeça da cadeia do mesmo instantâneo: ``esperado_cabeca`` (a revisão sozinha não basta)
     funcionarios: tuple[FuncionarioVisao, ...]
 
 
@@ -42,6 +45,12 @@ def _conferir_nome(nome) -> None:
 def _conferir_revisao(valor) -> int:
     if type(valor) is not int or valor < 0:
         raise domain.ValidationError("esperado_revisao: inteiro nao negativo obrigatorio")
+    return valor
+
+
+def _conferir_cabeca(valor) -> str:
+    if not isinstance(valor, str) or not _CABECA.fullmatch(valor):
+        raise domain.ValidationError("esperado_cabeca: 64 hexadecimais minusculos obrigatorios")
     return valor
 
 
@@ -64,7 +73,7 @@ class ServicoFuncionarios:
         """Na ordem do cadastro (a do Ledger). ``revisao`` é a do mesmo instantâneo."""
         estado = self.repo.carregar()
         selecionados = [f for f in estado.ledger.funcionarios if incluir_inativos or f.ativo]
-        return ListaFuncionarios(estado.revisao, _rotular(selecionados))
+        return ListaFuncionarios(estado.revisao, estado.cabeca, _rotular(selecionados))
 
     def cadastrar_funcionario(self, *, operation_id: str, nome: str) -> Resultado:
         domain.validate_id(operation_id)
@@ -80,10 +89,11 @@ class ServicoFuncionarios:
                                   request_hash=hash_pedido("cadastrar_funcionario", pedido), transformar=transformar)
 
     def renomear_funcionario(self, *, operation_id: str, funcionario_id: str, nome: str,
-                             esperado_revisao: int) -> Resultado:
+                             esperado_revisao: int, esperado_cabeca: str) -> Resultado:
         domain.validate_id(operation_id)
         _conferir_nome(nome)
         esperado = _conferir_revisao(esperado_revisao)
+        cabeca = _conferir_cabeca(esperado_cabeca)
         validado = domain.Funcionario(funcionario_id, nome)  # id canônico e nome válido, como no domínio
         pedido = {"funcionario_id": funcionario_id, "nome": validado.nome}
 
@@ -94,12 +104,13 @@ class ServicoFuncionarios:
 
         return self.repo.executar(operation_id=operation_id, tipo="renomear_funcionario",
                                   request_hash=hash_pedido("renomear_funcionario", pedido), transformar=transformar,
-                                  esperado_revisao=esperado)
+                                  esperado_revisao=esperado, esperado_cabeca=cabeca)
 
     def alterar_situacao_funcionario(self, *, operation_id: str, funcionario_id: str, ativo: bool,
-                                     esperado_revisao: int) -> Resultado:
+                                     esperado_revisao: int, esperado_cabeca: str) -> Resultado:
         domain.validate_id(operation_id)
         esperado = _conferir_revisao(esperado_revisao)
+        cabeca = _conferir_cabeca(esperado_cabeca)
         domain.Funcionario(funcionario_id, "x", ativo)  # só para o domínio conferir o id e o tipo booleano
         pedido = {"funcionario_id": funcionario_id, "ativo": ativo}
 
@@ -112,7 +123,7 @@ class ServicoFuncionarios:
 
         return self.repo.executar(operation_id=operation_id, tipo="alterar_situacao_funcionario",
                                   request_hash=hash_pedido("alterar_situacao_funcionario", pedido),
-                                  transformar=transformar, esperado_revisao=esperado)
+                                  transformar=transformar, esperado_revisao=esperado, esperado_cabeca=cabeca)
 
     @staticmethod
     def _achar(ledger, funcionario_id):

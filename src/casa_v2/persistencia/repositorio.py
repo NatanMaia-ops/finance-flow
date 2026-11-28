@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import uuid
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from .esquema import APPLICATION_ID, MIGRACOES, TABELAS, VERSAO_ESQUEMA
 from .mapeamento import carregar_ledger, diferencas, linha_de, nomes_colunas
 
 ZERO = "0" * 64
+_CABECA = re.compile(r"[0-9a-f]{64}", re.ASCII)
 
 
 class RepositorioError(Exception):
@@ -248,11 +250,22 @@ class RepositorioSqlite:
     # ------------------------------------------------------------------ escrita
     def executar(self, *, operation_id: str, tipo: str, request_hash: str,
                  transformar: Callable[[domain.Ledger], tuple[domain.Ledger, dict]],
-                 esperado_revisao: int | None = None) -> Resultado:
-        """Aplica ``transformar`` numa única transação. Repetir o mesmo operation_id devolve o resultado guardado."""
+                 esperado_revisao: int | None = None, esperado_cabeca: str | None = None) -> Resultado:
+        """Aplica ``transformar`` numa única transação. Repetir o mesmo operation_id devolve o resultado guardado.
+
+        Precondição opcional: ``esperado_revisao`` e ``esperado_cabeca`` (cabeça da cadeia de auditoria) vêm sempre
+        juntos e são conferidos dentro da transação. A revisão sozinha não identifica um estado: depois de uma
+        restauração o mesmo número volta com outro conteúdo; a cabeça (hash do histórico inteiro) identifica.
+        """
         domain.validate_id(operation_id)
         if len(request_hash) != 64:
             raise RepositorioError("request_hash invalido")
+        if (esperado_revisao is None) != (esperado_cabeca is None):
+            raise RepositorioError("esperado_revisao e esperado_cabeca devem vir juntos")
+        if esperado_revisao is not None and (type(esperado_revisao) is not int or esperado_revisao < 0
+                                             or not isinstance(esperado_cabeca, str)
+                                             or not _CABECA.fullmatch(esperado_cabeca)):
+            raise RepositorioError("precondicao invalida: revisao inteira nao negativa e cabeca de 64 hex minusculos")
         con = self._con
         con.execute("BEGIN IMMEDIATE")
         try:
@@ -266,8 +279,8 @@ class RepositorioSqlite:
                 return Resultado(operation_id, True, ja[1], json.loads(ja[2]))
             inst, corte, rev, ger, cab = con.execute(
                 "SELECT installation_id, data_corte, revisao, geracao, cabeca_cadeia FROM meta WHERE id = 1").fetchone()
-            if esperado_revisao is not None and esperado_revisao != rev:
-                raise RevisaoDesatualizada("revisao mudou desde a leitura")
+            if esperado_revisao is not None and (esperado_revisao != rev or esperado_cabeca != cab):
+                raise RevisaoDesatualizada("revisao ou cabeca mudou desde a leitura")
             antigo = carregar_ledger(con, corte)
             novo, dados = transformar(antigo)
             domain.validate_ledger(novo)

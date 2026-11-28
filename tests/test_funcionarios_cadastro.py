@@ -14,6 +14,7 @@ from casa_v2.persistencia.repositorio import (
     IdempotenciaConflito, RepositorioSqlite, RevisaoDesatualizada,
 )
 from tests.apoio import gerador as g
+from tests.apoio.previa import previa, previa_do_repo
 from tests.conftest import op, semear
 
 
@@ -93,10 +94,10 @@ def test_listagem_vazia_e_com_revisao(svc, repo):
 def test_listagem_mantem_a_ordem_do_cadastro_apos_renomear_e_inativar(svc):
     ids = [svc.cadastrar_funcionario(operation_id=op(i), nome=n).dados["funcionario_id"]
            for i, n in ((1, "Zeca"), (2, "Ana"), (3, "Maria"))]
-    rev = svc.listar_funcionarios().revisao
-    svc.renomear_funcionario(operation_id=op(10), funcionario_id=ids[0], nome="Zeca Silva", esperado_revisao=rev)
-    rev = svc.listar_funcionarios().revisao
-    svc.alterar_situacao_funcionario(operation_id=op(11), funcionario_id=ids[1], ativo=False, esperado_revisao=rev)
+    vista = previa(svc)
+    svc.renomear_funcionario(operation_id=op(10), funcionario_id=ids[0], nome="Zeca Silva", **vista)
+    vista = previa(svc)
+    svc.alterar_situacao_funcionario(operation_id=op(11), funcionario_id=ids[1], ativo=False, **vista)
     todos = svc.listar_funcionarios().funcionarios
     assert [f.id for f in todos] == ids                          # nem por nome nem por situação: ordem do cadastro
     assert [f.nome for f in todos] == ["Zeca Silva", "Ana", "Maria"]
@@ -106,8 +107,8 @@ def test_listagem_mantem_a_ordem_do_cadastro_apos_renomear_e_inativar(svc):
 def test_listagem_sem_inativos(svc):
     svc.cadastrar_funcionario(operation_id=op(1), nome="Ana")
     b = svc.cadastrar_funcionario(operation_id=op(2), nome="Bia").dados["funcionario_id"]
-    rev = svc.listar_funcionarios().revisao
-    svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=b, ativo=False, esperado_revisao=rev)
+    vista = previa(svc)
+    svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=b, ativo=False, **vista)
     assert _nomes(svc, incluir_inativos=False) == ["Ana"]
     assert _nomes(svc, incluir_inativos=True) == ["Ana", "Bia"]
     assert _nomes(svc) == ["Ana", "Bia"]
@@ -118,8 +119,9 @@ def test_listagem_sem_inativos(svc):
 def test_renomear_preserva_id_posicao_e_situacao(svc):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana Silva").dados["funcionario_id"]
     svc.cadastrar_funcionario(operation_id=op(2), nome="Bia")
-    rev = svc.listar_funcionarios().revisao
-    r = svc.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="  Ana Souza ", esperado_revisao=rev)
+    vista = previa(svc)
+    rev = vista["esperado_revisao"]
+    r = svc.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="  Ana Souza ", **vista)
     assert r.dados == {"funcionario_id": fid, "nome": "Ana Souza"} and r.revisao == rev + 1
     lista = svc.listar_funcionarios().funcionarios
     assert [(f.id, f.nome, f.ativo) for f in lista][0] == (fid, "Ana Souza", True)
@@ -129,49 +131,49 @@ def test_renomear_preserva_id_posicao_e_situacao(svc):
 @pytest.mark.parametrize("nome", ["", "  ", "x" * (MAX_NOME + 1), 5])
 def test_renomear_para_nome_invalido_e_recusado_sem_escrever(svc, repo, nome):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    antes, rev = _instantaneo(repo), repo.carregar().revisao
+    antes, vista = _instantaneo(repo), previa_do_repo(repo)
     with pytest.raises(domain.ValidationError):
-        svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome=nome, esperado_revisao=rev)
+        svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome=nome, **vista)
     assert _instantaneo(repo) == antes
 
 
 def test_renomear_ou_alterar_funcionario_inexistente_ou_id_invalido_e_recusado(svc, repo):
     svc.cadastrar_funcionario(operation_id=op(1), nome="Ana")
-    antes, rev = _instantaneo(repo), repo.carregar().revisao
+    antes, vista = _instantaneo(repo), previa_do_repo(repo)
     for fid in (g.uid("nao-existe"), "nao-e-uuid", "", None):
         with pytest.raises(domain.ValidationError):
-            svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="X", esperado_revisao=rev)
+            svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="X", **vista)
         with pytest.raises(domain.ValidationError):
             svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=False,
-                                             esperado_revisao=rev)
+                                             **vista)
     assert _instantaneo(repo) == antes
 
 
 def test_inativar_e_reativar(svc):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
     r = svc.alterar_situacao_funcionario(operation_id=op(2), funcionario_id=fid, ativo=False,
-                                         esperado_revisao=svc.listar_funcionarios().revisao)
+                                         **previa(svc))
     assert r.dados == {"funcionario_id": fid, "ativo": False}
     assert svc.listar_funcionarios().funcionarios[0].ativo is False
     svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=True,
-                                     esperado_revisao=svc.listar_funcionarios().revisao)
+                                     **previa(svc))
     assert svc.listar_funcionarios().funcionarios[0].ativo is True
 
 
 def test_situacao_igual_a_atual_e_recusada_sem_escrever_como_previa_obsoleta_da_v1(svc, repo):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    antes, rev = _instantaneo(repo), repo.carregar().revisao
+    antes, vista = _instantaneo(repo), previa_do_repo(repo)
     with pytest.raises(domain.ValidationError):
-        svc.alterar_situacao_funcionario(operation_id=op(2), funcionario_id=fid, ativo=True, esperado_revisao=rev)
+        svc.alterar_situacao_funcionario(operation_id=op(2), funcionario_id=fid, ativo=True, **vista)
     assert _instantaneo(repo) == antes
 
 
 @pytest.mark.parametrize("ativo", [1, 0, "sim", None])
 def test_situacao_exige_booleano(svc, repo, ativo):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    antes, rev = _instantaneo(repo), repo.carregar().revisao
+    antes, vista = _instantaneo(repo), previa_do_repo(repo)
     with pytest.raises(domain.ValidationError):
-        svc.alterar_situacao_funcionario(operation_id=op(2), funcionario_id=fid, ativo=ativo, esperado_revisao=rev)
+        svc.alterar_situacao_funcionario(operation_id=op(2), funcionario_id=fid, ativo=ativo, **vista)
     assert _instantaneo(repo) == antes
 
 
@@ -179,27 +181,30 @@ def test_situacao_exige_booleano(svc, repo, ativo):
 
 def test_revisao_obsoleta_e_recusada_sem_escrever_e_a_nova_leitura_funciona(svc, repo):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    vista = svc.listar_funcionarios().revisao
+    vista = previa(svc)
     svc.cadastrar_funcionario(operation_id=op(2), nome="Bia")                 # o banco avança depois da prévia
     antes = _instantaneo(repo)
     with pytest.raises(RevisaoDesatualizada):
-        svc.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="Ana Nova", esperado_revisao=vista)
+        svc.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="Ana Nova", **vista)
     with pytest.raises(RevisaoDesatualizada):
-        svc.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=fid, ativo=False, esperado_revisao=vista)
+        svc.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=fid, ativo=False, **vista)
     assert _instantaneo(repo) == antes and _nomes(svc) == ["Ana", "Bia"]
-    nova = svc.listar_funcionarios().revisao
-    svc.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="Ana Nova", esperado_revisao=nova)  # id não foi consumido
+    nova = previa(svc)
+    svc.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="Ana Nova", **nova)  # id não foi consumido
     assert _nomes(svc) == ["Ana Nova", "Bia"]
 
 
 @pytest.mark.parametrize("valor", [-1, True, False, "1", 1.0, None])
 def test_revisao_esperada_invalida_e_recusada(svc, repo, valor):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
+    cabeca = svc.listar_funcionarios().cabeca
     antes = _instantaneo(repo)
     with pytest.raises(domain.ValidationError):
-        svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="X", esperado_revisao=valor)
+        svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="X", esperado_revisao=valor,
+                                 esperado_cabeca=cabeca)
     with pytest.raises(domain.ValidationError):
-        svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=False, esperado_revisao=valor)
+        svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=False,
+                                         esperado_revisao=valor, esperado_cabeca=cabeca)
     assert _instantaneo(repo) == antes
 
 
@@ -223,13 +228,14 @@ def test_o_pedido_e_comparado_aparado_e_o_conflito_e_explicito(svc):
 
 def test_renomear_e_situacao_repetem_sem_efeito_mesmo_com_a_revisao_ja_avancada(svc, repo):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    rev = svc.listar_funcionarios().revisao
-    a = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana B", esperado_revisao=rev)
+    vista = previa(svc)
+    a = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana B", **vista)
     c = svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=False,
-                                         esperado_revisao=svc.listar_funcionarios().revisao)
+                                         **previa(svc))
     antes = _instantaneo(repo)
-    b = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana B", esperado_revisao=rev)   # revisão velha
-    d = svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=False, esperado_revisao=0)
+    b = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana B", **vista)   # revisão velha
+    d = svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=False, esperado_revisao=0,
+                                         esperado_cabeca="0" * 64)
     assert b.replay and b.dados == a.dados and d.replay and d.dados == c.dados
     assert _instantaneo(repo) == antes
 
@@ -237,19 +243,19 @@ def test_renomear_e_situacao_repetem_sem_efeito_mesmo_com_a_revisao_ja_avancada(
 def test_reutilizar_o_id_com_pedido_divergente_e_conflito_em_cada_operacao(svc):
     a = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
     b = svc.cadastrar_funcionario(operation_id=op(2), nome="Bia").dados["funcionario_id"]
-    rev = svc.listar_funcionarios().revisao
-    svc.renomear_funcionario(operation_id=op(3), funcionario_id=a, nome="Ana B", esperado_revisao=rev)
-    rev = svc.listar_funcionarios().revisao
-    svc.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=a, ativo=False, esperado_revisao=rev)
-    rev = svc.listar_funcionarios().revisao
+    vista = previa(svc)
+    svc.renomear_funcionario(operation_id=op(3), funcionario_id=a, nome="Ana B", **vista)
+    vista = previa(svc)
+    svc.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=a, ativo=False, **vista)
+    vista = previa(svc)
     with pytest.raises(IdempotenciaConflito):                                    # outro nome
-        svc.renomear_funcionario(operation_id=op(3), funcionario_id=a, nome="Outro", esperado_revisao=rev)
+        svc.renomear_funcionario(operation_id=op(3), funcionario_id=a, nome="Outro", **vista)
     with pytest.raises(IdempotenciaConflito):                                    # outro funcionário, mesmo nome
-        svc.renomear_funcionario(operation_id=op(3), funcionario_id=b, nome="Ana B", esperado_revisao=rev)
+        svc.renomear_funcionario(operation_id=op(3), funcionario_id=b, nome="Ana B", **vista)
     with pytest.raises(IdempotenciaConflito):                                    # outra situação
-        svc.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=a, ativo=True, esperado_revisao=rev)
+        svc.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=a, ativo=True, **vista)
     with pytest.raises(IdempotenciaConflito):                                    # operação de outro tipo
-        svc.renomear_funcionario(operation_id=op(4), funcionario_id=a, nome="Ana B", esperado_revisao=rev)
+        svc.renomear_funcionario(operation_id=op(4), funcionario_id=a, nome="Ana B", **vista)
     assert _nomes(svc) == ["Ana B", "Bia"]
 
 
@@ -280,10 +286,10 @@ def test_renomear_e_inativar_preservam_o_historico_financeiro(svc, repo):
     fid = g.uid("func-historico")
     semear(repo, _ledger_com_pagamento_de_funcionario(fid))
     antes = repo.carregar().ledger
-    rev = svc.listar_funcionarios().revisao
-    svc.renomear_funcionario(operation_id=op(1), funcionario_id=fid, nome="Ana Souza", esperado_revisao=rev)
+    vista = previa(svc)
+    svc.renomear_funcionario(operation_id=op(1), funcionario_id=fid, nome="Ana Souza", **vista)
     svc.alterar_situacao_funcionario(operation_id=op(2), funcionario_id=fid, ativo=False,
-                                     esperado_revisao=svc.listar_funcionarios().revisao)
+                                     **previa(svc))
     depois = repo.carregar().ledger
     for grupo in ("obrigacoes", "pagamentos", "operacoes", "estornos", "entradas", "contas", "meios", "categorias"):
         assert getattr(depois, grupo) == getattr(antes, grupo), grupo
@@ -318,9 +324,10 @@ def _integro(repo):
 @pytest.mark.parametrize("nome", ["Ana", "  Ana  "])
 def test_renomear_para_o_mesmo_nome_e_permitido_audita_e_avanca_a_revisao(svc, repo, nome):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    rev = svc.listar_funcionarios().revisao
+    vista = previa(svc)
+    rev = vista["esperado_revisao"]
     antes, cabeca, historico = repo.carregar(), repo.carregar().cabeca, _auditoria(repo)
-    r = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome=nome, esperado_revisao=rev)
+    r = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome=nome, **vista)
     assert not r.replay and r.revisao == rev + 1 and r.dados == {"funcionario_id": fid, "nome": "Ana"}
     depois = repo.carregar()
     assert depois.revisao == rev + 1 and depois.cabeca != cabeca                       # commit válido, cadeia avançou
@@ -333,23 +340,23 @@ def test_renomear_para_o_mesmo_nome_e_permitido_audita_e_avanca_a_revisao(svc, r
 
 def test_repetir_o_renomear_para_o_mesmo_nome_nao_escreve_de_novo(svc, repo):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    rev = svc.listar_funcionarios().revisao
-    a = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana", esperado_revisao=rev)
+    velha = previa(svc)
+    a = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana", **velha)
     antes, historico = _instantaneo(repo), _auditoria(repo)
-    for esperado in (rev, a.revisao):                                  # revisão velha ou atual: tanto faz no replay
-        b = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana", esperado_revisao=esperado)
+    for esperado in (velha, previa(svc)):                              # prévia velha ou atual: tanto faz no replay
+        b = svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana", **esperado)
         assert b.replay and b.dados == a.dados and b.revisao == a.revisao
     assert _instantaneo(repo) == antes and _auditoria(repo) == historico
     with pytest.raises(IdempotenciaConflito):                          # o mesmo id com outro pedido continua conflito
-        svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana B", esperado_revisao=a.revisao)
+        svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana B", **previa(svc))
 
 
 def test_renomear_e_situacao_persistem_apos_reabrir(svc, repo, banco):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
     svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana Souza",
-                             esperado_revisao=svc.listar_funcionarios().revisao)
+                             **previa(svc))
     svc.alterar_situacao_funcionario(operation_id=op(3), funcionario_id=fid, ativo=False,
-                                     esperado_revisao=svc.listar_funcionarios().revisao)
+                                     **previa(svc))
     esperado = _instantaneo(repo)
     repo.fechar()
     with RepositorioSqlite.abrir(banco) as r2:
@@ -362,14 +369,14 @@ def test_renomear_e_situacao_persistem_apos_reabrir(svc, repo, banco):
 @pytest.mark.parametrize("operation_id", ["", "nao-e-uuid", "x" * 500, None, 5, b"abc"])
 def test_operation_id_invalido_e_recusado_nas_tres_escritas_sem_escrever(svc, repo, operation_id):
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
-    antes, historico, rev = _instantaneo(repo), _auditoria(repo), repo.carregar().revisao
+    antes, historico, vista = _instantaneo(repo), _auditoria(repo), previa_do_repo(repo)
     with pytest.raises(domain.ValidationError):
         svc.cadastrar_funcionario(operation_id=operation_id, nome="Bia")
     with pytest.raises(domain.ValidationError):
-        svc.renomear_funcionario(operation_id=operation_id, funcionario_id=fid, nome="Bia", esperado_revisao=rev)
+        svc.renomear_funcionario(operation_id=operation_id, funcionario_id=fid, nome="Bia", **vista)
     with pytest.raises(domain.ValidationError):
         svc.alterar_situacao_funcionario(operation_id=operation_id, funcionario_id=fid, ativo=False,
-                                         esperado_revisao=rev)
+                                         **vista)
     assert _instantaneo(repo) == antes and _auditoria(repo) == historico
 
 
@@ -377,9 +384,9 @@ def test_renomear_para_nome_de_outro_funcionario_e_permitido_como_na_v1(svc, rep
     a = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
     b = svc.cadastrar_funcionario(operation_id=op(2), nome="Bia").dados["funcionario_id"]
     svc.renomear_funcionario(operation_id=op(3), funcionario_id=b, nome=" ana ",
-                             esperado_revisao=svc.listar_funcionarios().revisao)    # o nome só é aparado, não unificado
+                             **previa(svc))    # o nome só é aparado, não unificado
     svc.renomear_funcionario(operation_id=op(4), funcionario_id=b, nome="Ana",
-                             esperado_revisao=svc.listar_funcionarios().revisao)
+                             **previa(svc))
     lista = svc.listar_funcionarios().funcionarios
     assert [(f.id, f.nome) for f in lista] == [(a, "Ana"), (b, "Ana")]
     assert [f.rotulo for f in lista] == ["Ana · Ativo (1)", "Ana · Ativo (2)"]       # homônimos distinguíveis, ids intactos
@@ -390,18 +397,18 @@ def test_revisao_obsoleta_em_outra_conexao_e_recusada_sem_escrever(svc, repo, ba
     fid = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
     with RepositorioSqlite.abrir(banco) as outra:
         svc2 = ServicoFuncionarios(outra)
-        vista = svc2.listar_funcionarios().revisao                   # a outra conexão leu...
+        vista = previa(svc2)                                         # a outra conexão leu...
         svc.renomear_funcionario(operation_id=op(2), funcionario_id=fid, nome="Ana Souza",
-                                 esperado_revisao=svc.listar_funcionarios().revisao)   # ...e esta escreveu depois
+                                 **previa(svc))   # ...e esta escreveu depois
         antes, historico = _instantaneo(repo), _auditoria(repo)
         with pytest.raises(RevisaoDesatualizada):
-            svc2.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="Outro", esperado_revisao=vista)
+            svc2.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="Outro", **vista)
         with pytest.raises(RevisaoDesatualizada):
             svc2.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=fid, ativo=False,
-                                              esperado_revisao=vista)
+                                              **vista)
         assert _instantaneo(repo) == antes and _auditoria(repo) == historico and _nomes(svc) == ["Ana Souza"]
         svc2.renomear_funcionario(operation_id=op(3), funcionario_id=fid, nome="Outro",   # relido: passa
-                                  esperado_revisao=svc2.listar_funcionarios().revisao)
+                                  **previa(svc2))
     assert _nomes(svc) == ["Outro"]
     _integro(repo)
 
@@ -410,9 +417,9 @@ def test_integridade_depois_de_uma_sequencia_das_tres_escritas(svc, repo):
     a = svc.cadastrar_funcionario(operation_id=op(1), nome="Ana").dados["funcionario_id"]
     svc.cadastrar_funcionario(operation_id=op(2), nome="Bia")
     svc.renomear_funcionario(operation_id=op(3), funcionario_id=a, nome="Ana B",
-                             esperado_revisao=svc.listar_funcionarios().revisao)
+                             **previa(svc))
     svc.alterar_situacao_funcionario(operation_id=op(4), funcionario_id=a, ativo=False,
-                                     esperado_revisao=svc.listar_funcionarios().revisao)
+                                     **previa(svc))
     svc.cadastrar_funcionario(operation_id=op(1), nome="Ana")                                 # replay
     rel = _integro(repo)
     assert rel["revisao"] == 4

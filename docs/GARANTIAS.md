@@ -20,7 +20,7 @@ Esta POC não está pronta para produção. Tudo abaixo vale para dados sintéti
 | Fatos imutáveis | triggers abortam UPDATE/DELETE em pagamento, estorno, entrada, transferência, cheque_evento, operacao, auditoria e operacao_registrada | `test_esquema` |
 | Trilha de auditoria encadeada | cada operação acrescenta um elo `hash = SHA256(anterior, revisão, ...)`; `verificar_cadeia` recalcula tudo | `test_backup_restauracao` |
 | Backup verificado | `VACUUM INTO`, arquivo único, `integrity_check`, `foreign_key_check`, cadeia, `validate_ledger`, digest do Ledger, SHA-256 e manifesto selado; manifesto por último | `test_backup_restauracao` |
-| Restauração sem perda silenciosa | nunca apaga: o banco substituído vai para `anteriores/`; estado diferente do conhecido exige `autorizado=True`; a auditoria registra o estado descartado; a geração sobe | `test_backup_restauracao` |
+| Restauração sem perda silenciosa | nunca apaga: o banco substituído vai para `anteriores/`; estado diferente do conhecido exige `autorizado=True`; a auditoria registra o estado descartado; a geração nunca repete nem regride (maior valor confiável entre backup, destino lido e testemunha, mais um); o nome do backup inclui a cabeça da cadeia, então estados divergentes não colidem | `test_backup_restauracao` |
 | Detecção de rollback (parcial) | testemunha externa (`<banco>.testemunha.json`) com instalação, geração, revisão e cabeça da cadeia, conferida na abertura | `test_backup_restauracao` |
 
 ## 3. Garantias que o SQLite NÃO fornece e que a POC NÃO resolve

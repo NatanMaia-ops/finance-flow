@@ -5,7 +5,9 @@ import pytest
 
 from casa_v2.aplicacao.servicos import ServicoFinanceiro
 from casa_v2.dominio.domain import ValidationError
-from casa_v2.persistencia.repositorio import IdempotenciaConflito, RepositorioSqlite, RevisaoDesatualizada
+from casa_v2.persistencia.repositorio import (
+    IdempotenciaConflito, RepositorioError, RepositorioSqlite, RevisaoDesatualizada,
+)
 from tests.apoio import gerador as g
 from tests.conftest import op, semear
 
@@ -58,7 +60,40 @@ def test_revisao_esperada_desatualizada_e_recusada(repo):
     semear(repo, g.base())
     with pytest.raises(RevisaoDesatualizada):
         repo.executar(operation_id=op(9), tipo="x", request_hash="a" * 64, transformar=lambda l: (l, {}),
-                      esperado_revisao=0)
+                      esperado_revisao=0, esperado_cabeca="a" * 64)
+
+
+def _marcas(repo, operation_id):
+    con = repo._con
+    e = repo.carregar()
+    return (e.revisao, e.cabeca,
+            con.execute("SELECT COUNT(*) FROM operacao_registrada").fetchone()[0],
+            con.execute("SELECT COUNT(*) FROM operacao_registrada WHERE operation_id = ?", (operation_id,)).fetchone()[0],
+            con.execute("SELECT COUNT(*) FROM auditoria").fetchone()[0])
+
+
+@pytest.mark.parametrize("rev, cab", [
+    (1, None), (None, "a" * 64),                                   # incompleta
+    (1, ""), (1, "abc"), (1, "A" * 64), (1, "g" * 64), (1, "a" * 63), (1, 5), (1, b"a" * 64),   # cabeca malformada
+    (-1, "a" * 64), (True, "a" * 64), (1.0, "a" * 64), ("1", "a" * 64),                         # revisao malformada
+])
+def test_replay_com_precondicao_incompleta_ou_malformada_e_recusado_sem_escrever(repo, rev, cab):
+    """O formato e o pareamento vêm antes da consulta de repetição; a operação original não é tocada."""
+    semear(repo, g.base())
+    vista = repo.carregar()
+    pedido = dict(operation_id=op(9), tipo="x", request_hash="a" * 64, transformar=lambda l: (l, {"v": 1}))
+    original = repo.executar(**pedido, esperado_revisao=vista.revisao, esperado_cabeca=vista.cabeca)
+    assert not original.replay
+    antes = _marcas(repo, op(9))
+    assert antes[3] == 1                                            # a operação original está registrada
+    with pytest.raises(RepositorioError) as exc:
+        repo.executar(**pedido, esperado_revisao=rev, esperado_cabeca=cab)
+    assert type(exc.value) is RepositorioError                      # recusa de formato, nao replay nem 'previa velha'
+    assert _marcas(repo, op(9)) == antes                            # nenhuma escrita, revisão ou elo novo
+    # continua valendo o replay com precondicao valida, ainda que obsoleta (a revisão já avançou)
+    obsoleta = repo.executar(**pedido, esperado_revisao=vista.revisao, esperado_cabeca=vista.cabeca)
+    assert obsoleta.replay and obsoleta.revisao == original.revisao and obsoleta.dados == original.dados
+    assert _marcas(repo, op(9)) == antes
 
 
 def test_operation_id_invalido_e_recusado(repo):
