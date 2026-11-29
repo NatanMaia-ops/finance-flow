@@ -1,0 +1,108 @@
+"""Tradução das exceções dos serviços em mensagens para o usuário (DEV-01C1). Sem Flet.
+
+Nada do que o serviço levanta é repetido na tela: nem traceback, nem a mensagem técnica, nem identificadores, hashes ou
+dados da auditoria. Cada exceção vira um texto fixo. ``definitivo`` diz se a operação certamente NÃO foi gravada (o
+``operation_id`` pode ser trocado) ou se o resultado é incerto (o mesmo ``operation_id`` deve ser repetido: se a operação
+chegou a ser gravada, a repetição devolve o resultado em vez de duplicar).
+"""
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Callable
+
+from ..aplicacao.pagamentos_funcionarios import ConfirmacaoDeSaldoNegativoInvalida
+from ..dominio import domain
+from ..persistencia import repositorio as rp
+from .formatacao import EntradaInvalida
+
+
+@dataclass(frozen=True)
+class Traducao:
+    mensagem: str
+    definitivo: bool = True          # False: resultado incerto; repetir com o MESMO operation_id
+    previa_obsoleta: bool = False    # a tela deve descartar a prévia e pedir outra
+    recarregar: bool = False         # a tela deve recarregar a lista ou o histórico
+
+
+# Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
+_REGRAS_NEGOCIO = (
+    ("data futura (E1)", "A data do estorno não pode ser futura."),
+    ("anterior a data do pagamento (E4)", "A data do estorno não pode ser anterior à data do pagamento."),
+    ("pagamento ja estornado", "Este pagamento já foi estornado."),
+    ("nao pertence a este funcionario", "Este pagamento não pertence ao funcionário selecionado."),
+    ("pagamento inexistente", "Pagamento não encontrado. Atualize o histórico."),
+    ("motivo", "Informe o motivo do estorno (até 500 caracteres)."),
+    ("data futura", "A data do pagamento não pode ser futura."),
+    ("anterior a abertura da conta", "A data é anterior à abertura da conta."),
+    ("cadastro inativo", "Funcionário, conta, meio ou categoria inativo."),
+    ("inativo", "Funcionário, conta, meio ou categoria inativo."),
+    ("cheque proibido", "Pagamento em cheque não é permitido nesta tela."),
+    ("meio exclusivo de entrada", "Este meio de pagamento só vale para entradas."),
+    ("inexistente", "Cadastro não encontrado. Atualize a tela."),
+    ("valor_centavos", "Valor inválido: informe um valor maior que zero e dentro do limite."),
+    ("observacao", "Observação inválida: use até 500 caracteres."),
+    ("situacao ja e a solicitada", "O funcionário já está nessa situação."),
+    ("funcionario.nome", "Nome inválido: informe de 1 a 200 caracteres."),
+    ("nome", "Nome inválido: informe de 1 a 200 caracteres."),
+)
+_RECARREGAR = frozenset({"pagamento ja estornado", "nao pertence a este funcionario", "pagamento inexistente"})
+_GENERICA = "Os dados informados não puderam ser aceitos. Confira o preenchimento."
+_ESTADO_ANTIGO = "Os dados mudaram desde que a tela foi carregada. Atualize e tente de novo."
+
+
+def traduzir(exc: BaseException) -> Traducao:
+    if isinstance(exc, EntradaInvalida):
+        return Traducao(str(exc))
+    if isinstance(exc, ConfirmacaoDeSaldoNegativoInvalida):
+        return Traducao("A confirmação do saldo negativo não vale mais. Gere uma nova prévia.", previa_obsoleta=True)
+    if isinstance(exc, rp.RevisaoDesatualizada):
+        return Traducao(_ESTADO_ANTIGO + " Gere uma nova prévia.", previa_obsoleta=True, recarregar=True)
+    if isinstance(exc, rp.IdempotenciaConflito):
+        return Traducao("Esta operação já foi registrada com dados diferentes. Abra o formulário de novo e refaça.",
+                        previa_obsoleta=True, recarregar=True)
+    if isinstance(exc, rp.OperacaoDescartada):
+        return Traducao("Esta operação pertence a um banco que foi restaurado e não pode ser repetida. "
+                        "Abra o formulário de novo e refaça.", previa_obsoleta=True, recarregar=True)
+    if isinstance(exc, rp.HistoriaPendente):
+        return Traducao("Operações financeiras estão bloqueadas: a história do banco ficou indeterminada depois de "
+                        "uma restauração. A liberação é feita fora desta tela. Consultas continuam disponíveis.")
+    if isinstance(exc, (rp.CadeiaInvalida, rp.RollbackSuspeito, rp.EsquemaInvalido)):
+        return Traducao("O banco de dados não está em um estado confiável. Nenhuma alteração foi feita. "
+                        "Procure o responsável.")
+    if isinstance(exc, domain.ValidationError):
+        texto = str(exc)
+        for trecho, mensagem in _REGRAS_NEGOCIO:
+            if trecho in texto:
+                # o historico mostrado esta desatualizado: a tela deve recarregar
+                return Traducao(mensagem, previa_obsoleta=trecho in _RECARREGAR, recarregar=trecho in _RECARREGAR)
+        return Traducao(_GENERICA)
+    if isinstance(exc, (sqlite3.Error, OSError, rp.RepositorioError)):
+        return Traducao("Não foi possível confirmar se a operação foi gravada. Atualize a tela e confira; repetir é "
+                        "seguro e não duplica.", definitivo=False, recarregar=True)
+    return Traducao("Ocorreu um erro inesperado. Atualize a tela e confira antes de repetir.", definitivo=False,
+                    recarregar=True)
+
+
+@dataclass(frozen=True)
+class Desfecho:
+    """O que a tela mostra depois de uma ação: sucesso, erro ou aviso, e o que ela deve fazer a seguir."""
+    ok: bool
+    nivel: str                       # "sucesso", "erro" ou "aviso"
+    mensagem: str
+    previa_obsoleta: bool = False    # descartar a prévia e pedir outra
+    recarregar: bool = False         # recarregar lista ou histórico
+    dados: dict = field(default_factory=dict)
+
+
+def desfecho_de_erro(exc: BaseException) -> Desfecho:
+    t = traduzir(exc)
+    return Desfecho(False, "erro", t.mensagem, t.previa_obsoleta, t.recarregar)
+
+
+def ler_seguro(consulta: Callable[[], object]):
+    """Roda uma consulta (somente leitura). Devolve ``(valor, None)`` ou ``(None, Desfecho de erro)``."""
+    try:
+        return consulta(), None
+    except Exception as exc:                       # a tela nunca recebe traceback
+        return None, desfecho_de_erro(exc)

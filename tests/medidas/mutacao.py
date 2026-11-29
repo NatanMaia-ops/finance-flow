@@ -458,6 +458,62 @@ MUTACOES_B3 = [
     ("H8 o historico usa a conta errada", HF, "p.conta_id, contas[p.conta_id],", "p.conta_id, meios[p.meio_id],", ALVOS_B3),
 ]
 
+UI = RAIZ / "src" / "casa_v2" / "interface"
+ALVOS_C1 = ["tests/test_interface_formatacao.py", "tests/test_interface_fluxos.py"]
+
+# Camada da interface sem Flet (DEV-01C1). Uso: ... mutacao.py --c1 [saida.txt]
+MUTACOES_C1 = [
+    ("U1 agrupamento ambiguo de milhar e aceito (1.23)", UI / "formatacao.py",
+     r"(\d{1,3}(?:\.\d{3})+|\d+)", r"(\d{1,3}(?:\.\d{1,3})+|\d+)", ALVOS_C1),
+    ("U2 valor acima do limite e aceito", UI / "formatacao.py", "    if centavos > MAX_CENTAVOS:", "    if False:", ALVOS_C1),
+    ("U3 valor negativo perde o sinal", UI / "formatacao.py",
+     'sinal = "-" if centavos < 0 else ""', 'sinal = ""', ALVOS_C1),
+    ("U4 bool e aceito como centavos", UI / "formatacao.py",
+     "    if type(centavos) is not int:", "    if not isinstance(centavos, int):", ALVOS_C1),
+    ("U5 digitos nao ASCII sao aceitos na data", UI / "formatacao.py",
+     r'(\d{2})/(\d{2})/(\d{4})", re.ASCII)', r'(\d{2})/(\d{2})/(\d{4})", 0)', ALVOS_C1),
+    ("U6 o operation_id e trocado depois de um sucesso", UI / "submissao.py",
+     "            self.concluida = True ", "            self._id = None\n            self.concluida = True ", ALVOS_C1),
+    ("U7 falha incerta troca o operation_id", UI / "submissao.py",
+     "                if traduzir(exc).definitivo:", "                if True:", ALVOS_C1),
+    ("U8 clique repetido nao e barrado no envio", UI / "submissao.py",
+     '            raise SubmissaoEmAndamento("envio em andamento")\n        try:\n            try:',
+     '            pass\n        try:\n            try:', ALVOS_C1),
+    ("U9 saldo negativo e enviado sem a confirmacao do usuario", UI / "fluxos.py",
+     "        if previa.exige_confirmacao and confirmou_saldo_negativo is not True:", "        if False:", ALVOS_C1),
+    ("U10 previa obsoleta de pagamento nao e descartada", UI / "fluxos.py",
+     "        if d.ok or d.previa_obsoleta:\n            self.invalidar()\n        return d\n\n\n# ------------------------------------------------------------------ estorno",
+     "        if d.ok:\n            self.invalidar()\n        return d\n\n\n# ------------------------------------------------------------------ estorno", ALVOS_C1),
+    ("U11 o estorno nao exige a confirmacao explicita", UI / "fluxos.py",
+     "        if confirmou is not True:", "        if False:", ALVOS_C1),
+    ("U12 a previa do estorno e descartada em falha incerta", UI / "fluxos.py",
+     'registrado.")\n        if d.ok or d.previa_obsoleta:', 'registrado.")\n        if True:', ALVOS_C1),
+    ("U13 historia indeterminada deixa de ter mensagem propria", UI / "mensagens.py",
+     "isinstance(exc, rp.HistoriaPendente)", "isinstance(exc, rp.CadeiaInvalida)", ALVOS_C1),
+    ("U14 confirmacao de saldo negativo invalida nao descarta a previa", UI / "mensagens.py",
+     "    if isinstance(exc, ConfirmacaoDeSaldoNegativoInvalida):", "    if False:", ALVOS_C1),
+    ("U15 falha de banco passa a ser definitiva", UI / "mensagens.py",
+     '"seguro e não duplica.", definitivo=False, recarregar=True)', '"seguro e não duplica.", definitivo=True, recarregar=True)',
+     ALVOS_C1),
+    ("U16 estorno duplicado nao pede recarregar", UI / "mensagens.py",
+     "previa_obsoleta=trecho in _RECARREGAR, recarregar=trecho in _RECARREGAR)", "previa_obsoleta=False, recarregar=False)",
+     ALVOS_C1),
+    ("U17 a lista vista usa uma cabeca fixa", UI / "adaptadores.py",
+     "self._visao = (lista.revisao, lista.cabeca)", 'self._visao = (lista.revisao, "0" * 64)', ALVOS_C1),
+    ("U18 meios exclusivos de entrada sao oferecidos", UI / "adaptadores.py",
+     'm.natureza != "entrada" and ', "", ALVOS_C1),
+    ("U19 meios de cheque sao oferecidos", UI / "adaptadores.py", " and m.id not in cheques)", ")", ALVOS_C1),
+    ("U20 todo pagamento do historico pode ser estornado", UI / "adaptadores.py",
+     "i.estorno_operacao_id, i.situacao != ESTORNADO) for i in h.itens)", "i.estorno_operacao_id, True) for i in h.itens)",
+     ALVOS_C1),
+    ("U21 o total pago inclui pagamentos estornados", UI / "adaptadores.py",
+     "pago = sum(i.valor_centavos for i in h.itens if i.situacao != ESTORNADO)", "pago = sum(i.valor_centavos for i in h.itens)",
+     ALVOS_C1),
+    ("U22 o aviso de saldo negativo some da previa", UI / "fluxos.py",
+     "        if previa.exige_confirmacao:\n            aviso_texto", "        if False:\n            aviso_texto", ALVOS_C1),
+]
+
+
 def rodar(alvos):
     """Roda os alvos e devolve (codigo de saida, ultima linha, testes que falharam, erros de coleta/ambiente)."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
@@ -493,7 +549,8 @@ def main():
     args = sys.argv[1:]
     mutacoes = MUTACOES
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
-                 "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3}
+                 "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
+                 "--c1": MUTACOES_C1}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     saida = args[0] if args else None

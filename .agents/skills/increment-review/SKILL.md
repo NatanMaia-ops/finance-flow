@@ -20,7 +20,7 @@ Escopo autorizado, HEAD esperado, código/arquivos afetados, critérios de aceit
 6. Classificar achados: BLOQUEANTE (corrigir antes de aceitar), RELEVANTE (recomendado no incremento) e OPCIONAL (adiar). Evitar refatorações, frameworks ou camadas genéricas não necessários.
 7. Não executar testes nem editar arquivos se a tarefa for só inspeção. Se testes forem autorizados, rodar os específicos e depois a suíte aplicável, sem instalar dependências e usando apenas ambientes e dados sintéticos autorizados.
 8. Verificar que domínio e schema protegidos não mudaram, ou que toda mudança necessária tem aprovação específica. Não usar métricas de teste antigas como resultado atual.
-9. Nunca realizar commit/push/merge/rebase/tag, configurar remoto, apagar evidências nem acessar `%LOCALAPPDATA%\Casa do Leite` sem permissão específica (o caminho protegido não deve sequer ser listado).
+9. Nunca realizar commit/push/merge/rebase/tag, configurar remoto nem apagar evidências sem permissão específica. Nunca acessar, abrir, listar, inspecionar, modificar ou realizar qualquer operação em `%LOCALAPPDATA%\Casa do Leite`. Essa restrição é absoluta no escopo deste projeto.
 
 ## Formato do parecer
 1. **Decisão:** APROVADO / APROVADO COM RESSALVAS / NÃO APROVADO / NÃO VERIFICÁVEL.
