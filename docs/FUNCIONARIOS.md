@@ -112,8 +112,9 @@ Esta lista foi montada a partir do código da V2 e dos testes; não houve nova c
 
 ## 8. Limitações
 
-- Pagamentos de funcionários estão implementados no DEV-01B2 (`docs/PAGAMENTOS_FUNCIONARIOS.md`). Estornos, correção de
-  pagamento, histórico por funcionário e interface **não** estão implementados (DEV-01B3 e DEV-01B4).
+- Pagamentos de funcionários estão implementados no DEV-01B2 (`docs/PAGAMENTOS_FUNCIONARIOS.md`); estornos e histórico por
+  funcionário, no DEV-01B3 (`docs/ESTORNOS_FUNCIONARIOS.md`). Correção de pagamento e interface **não** estão implementados
+  (a interface é do DEV-01B4).
 - Não há política de acesso, de lote nem de importação.
 - A interrupção real dos testes usa `os._exit`: não prova perda de energia nem falha de disco (ver `docs/GARANTIAS.md`).
 

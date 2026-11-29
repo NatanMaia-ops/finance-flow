@@ -2,8 +2,8 @@
 
 Implementação das regras P1 a P6 de `docs/REGRAS_FUNCIONARIOS.md`. Código: `src/casa_v2/aplicacao/pagamentos_funcionarios.py`
 (`ServicoPagamentosFuncionarios`). Testes: `tests/test_pagamentos_funcionarios.py`. Prova por mutação:
-`python -B tests\medidas\mutacao.py --b2` (29 mutantes). Só dados sintéticos. **Estorno (E1 a E5), histórico e interface não
-existem**: são do B3 e do B4.
+`python -B tests\medidas\mutacao.py --b2` (29 mutantes). Só dados sintéticos. Estorno (E1 a E5) e histórico existem desde o
+DEV-01B3 (`docs/ESTORNOS_FUNCIONARIOS.md`); a interface não existe (B4).
 
 ## 1. Fluxo
 
@@ -97,7 +97,7 @@ Um pagamento avulso de funcionário, na estrutura que o domínio já valida: uma
 - Saldo por conta, não consolidado (seção 4), a confirmar com o negócio.
 - Limite técnico de 500 caracteres na observação e invalidação da prévia quando o dia muda: decisões provisórias.
 - Se o dia muda entre a prévia e a confirmação, a prévia é obsoleta (mesmo sem saldo negativo): é preciso gerar outra.
-- Estorno, correção de pagamento (`correcao_pagamento_funcionario` existe no domínio, sem caso de uso), histórico por
-  funcionário, listagens e interface não existem. Pendências do B3 e do B4.
+- Correção de pagamento (`correcao_pagamento_funcionario` existe no domínio, sem caso de uso), listagens e interface não
+  existem. Estorno e histórico por funcionário são do B3 (`docs/ESTORNOS_FUNCIONARIOS.md`); a interface é do B4.
 - O custo de cada escrita inclui a leitura de recuperação do B0 (`docs/GARANTIAS.md`, seção 5) e o recálculo de saldo com o
   Ledger inteiro; nenhum dos dois foi medido para o volume do B2.

@@ -2,7 +2,8 @@
 
 Registro de 28/11/2026. Este documento guarda **só as regras de negócio já aprovadas** para os pagamentos e estornos de
 funcionários. Não descreve implementação e não cria regra nova. Implementado hoje: cadastro, renomeação e situação
-(`docs/FUNCIONARIOS.md`) e os **pagamentos** P1 a P6 (`docs/PAGAMENTOS_FUNCIONARIOS.md`, DEV-01B2). Estornos não existem.
+(`docs/FUNCIONARIOS.md`), os **pagamentos** P1 a P6 (`docs/PAGAMENTOS_FUNCIONARIOS.md`, DEV-01B2) e os **estornos** E1 a E5 com o
+histórico por funcionário (`docs/ESTORNOS_FUNCIONARIOS.md`, DEV-01B3).
 
 ## 1. Regras aprovadas
 
@@ -32,7 +33,7 @@ funcionários. Não descreve implementação e não cria regra nova. Implementad
 | Regras | Estado |
 |---|---|
 | P1 a P6 (pagamento) | **implementadas** no DEV-01B2: `ServicoPagamentosFuncionarios`, testadas em `tests/test_pagamentos_funcionarios.py` |
-| E1 a E5 (estorno) | **não implementadas**: DEV-01B3. A tabela de estornos e a validação do domínio existem, sem caso de uso |
+| E1 a E5 (estorno) | **implementadas** no DEV-01B3: `ServicoEstornosFuncionarios`, testadas em `tests/test_estornos_funcionarios.py` |
 | Interface | não existe (DEV-01B4) |
 
 Quem revisa não deve tratar uma regra daqui como implementada nem como testada sem conferir o código e os testes reais.

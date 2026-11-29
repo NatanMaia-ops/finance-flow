@@ -48,6 +48,8 @@ Esta POC não está pronta para produção. Tudo abaixo vale para dados sintéti
    (`DATA_FUTURA`), limites de lote, cheque, estorno, transferência (as tabelas existem e o Ledger as persiste, mas não há caso de uso), tokens de prévia.
    Exceção desde o DEV-01B2: o serviço de pagamentos de funcionários recusa data futura e exige a confirmação de saldo negativo
    (`docs/PAGAMENTOS_FUNCIONARIOS.md`); o domínio em si continua sem a regra de data futura, e os outros fluxos também.
+   Desde o DEV-01B3, o serviço de estornos de funcionários também recusa data futura e data anterior ao pagamento
+   (`docs/ESTORNOS_FUNCIONARIOS.md`); o estorno de pagamento de fornecedor continua sem caso de uso.
 10. **Migração de esquema:** só existe a versão 1; versão diferente é recusada. O mecanismo de migração numerada não foi exercitado.
 11. **Dados reais:** nenhum foi usado nem importado. O importador xlsx -> SQLite não existe.
 12. **Interface, concorrência real entre processos de escrita e carga de produção:** não testadas.

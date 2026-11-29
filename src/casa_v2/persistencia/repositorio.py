@@ -29,7 +29,8 @@ _CABECA = re.compile(r"[0-9a-f]{64}", re.ASCII)
 TIPO_LIBERACAO = "liberar_historia_indeterminada"
 TIPOS_CADASTRAIS = frozenset({"cadastrar_funcionario", "renomear_funcionario", "alterar_situacao_funcionario",
                               TIPO_LIBERACAO})
-TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "registrar_pagamento_funcionario"})
+TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "registrar_pagamento_funcionario",
+                               "estornar_pagamento_funcionario"})
 # Durante a pendência, um tipo cadastral só pode alterar estas tabelas. A classificação por tipo é um NOME informado por
 # quem chama: sem esta conferência, um serviço financeiro poderia gravar obrigações e pagamentos sob um tipo cadastral.
 TABELAS_CADASTRAIS = frozenset({"funcionario"})

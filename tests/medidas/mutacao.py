@@ -358,8 +358,8 @@ MUTACOES_B2 = [
      "                                  esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)", "                                  )",
      ALVOS_B2),
     ("M19 o tipo deixa de estar classificado como financeiro", R,
-     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "registrar_pagamento_funcionario"})',
-     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento"})', ALVOS_B2),
+     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "registrar_pagamento_funcionario",\n                               "estornar_pagamento_funcionario"})',
+     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "estornar_pagamento_funcionario"})', ALVOS_B2),
     ("M20 o tipo passa a ser cadastral (nao bloqueado na pendencia)", R,
      '"alterar_situacao_funcionario",', '"alterar_situacao_funcionario", "registrar_pagamento_funcionario",', ALVOS_B2),
     ("M21 a confirmacao entra no request_hash", PF,
@@ -387,6 +387,76 @@ MUTACOES_B2 = [
      "saldo_hoje = calc.saldo_real_consolidado(ledger, hoje, **kw)", ALVOS_B2),
 ]
 
+
+EF = RAIZ / "src" / "casa_v2" / "aplicacao" / "estornos_funcionarios.py"
+HF = RAIZ / "src" / "casa_v2" / "aplicacao" / "historico_funcionarios.py"
+ALVOS_B3 = ["tests/test_estornos_funcionarios.py"]
+
+# Mutantes EQUIVALENTES, deliberadamente fora da lista (nao ha teste que os mate, e nao deve haver): remover a conferencia
+# "obrigacao.natureza != NATUREZA", a do vinculo com a Operacao (estornos_funcionarios.py) ou o filtro "o.natureza == NATUREZA" do
+# historico nao muda comportamento algum, porque o dominio ja garante, em validate_ledger (domain.py, linhas 436 a 441 e
+# 705 a 730), que a obrigacao de fornecedor tem funcionario_id nulo e que toda obrigacao tecnica tem Operacao vinculada.
+# Sao defesas redundantes, mantidas para falhar fechado se esse contrato do dominio um dia mudar.
+# Estornos e historico de funcionarios (DEV-01B3). Uso: ... mutacao.py --b3 [saida.txt]
+MUTACOES_B3 = [
+    ("E1 data futura do estorno e aceita", EF,
+     '    if data > hoje:\n        raise domain.ValidationError("estorno funcionario: data futura (E1)")\n', "", ALVOS_B3),
+    ("E2 a fronteira de hoje passa a ser recusada", EF, "    if data > hoje:", "    if data >= hoje:", ALVOS_B3),
+    ("E3 estorno anterior ao pagamento e aceito", EF,
+     '    if data < pagamento.data:\n        raise domain.ValidationError("estorno funcionario: anterior a data do pagamento (E4)")\n',
+     "", ALVOS_B3),
+    ("E4 estorno no proprio dia do pagamento passa a ser recusado", EF,
+     "    if data < pagamento.data:", "    if data <= pagamento.data:", ALVOS_B3),
+    ("E5 motivo vazio ou em branco e aceito", EF,
+     '    if not aparado:\n        raise domain.ValidationError("motivo: obrigatorio (E3)")\n', "", ALVOS_B3),
+    ("E6 motivo sem limite de tamanho", EF, "    if len(motivo) > MAX_MOTIVO:", "    if False:", ALVOS_B3),
+    ("E7 o motivo gravado nao e aparado", EF, '"motivo": aparado}', '"motivo": motivo}', ALVOS_B3),
+    ("E8 motivo que nao e texto nao e recusado como erro de validacao", EF,
+     "    if not isinstance(motivo, str):", "    if False:", ALVOS_B3),
+    ("E9 funcionario inativo passa a ser recusado (E5 de negocio)", EF,
+     '    if not any(f.id == pedido["funcionario_id"] for f in ledger.funcionarios):',
+     '    if not any(f.id == pedido["funcionario_id"] and f.ativo for f in ledger.funcionarios):', ALVOS_B3),
+    ("E10 o segundo estorno do mesmo pagamento nao e detectado pelo servico", EF,
+     "    if any(e.pagamento_id == pagamento.id for e in ledger.estornos):", "    if False:", ALVOS_B3),
+    ("E11 o vinculo pagamento-funcionario nao e conferido", EF,
+     ' or obrigacao.funcionario_id != pedido["funcionario_id"]', "", ALVOS_B3),
+    ("E14 funcionario inexistente nao e recusado", EF,
+     '    if not any(f.id == pedido["funcionario_id"] for f in ledger.funcionarios):', "    if False:", ALVOS_B3),
+    ("E15 pagamento inexistente nao e recusado", EF, "    if pagamento is None:", "    if False:", ALVOS_B3),
+    ("E16 a precondicao de revisao e cabeca nao e passada ao repositorio", EF,
+     "transformar=transformar, esperado_revisao=previa.revisao,\n                                  esperado_cabeca=previa.cabeca)",
+     "transformar=transformar)", ALVOS_B3),
+    ("E17 o dia que muda entre a previa e a confirmacao nao e conferido", EF,
+     '            if hoje != previa.referencia:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")\n',
+     "", ALVOS_B3),
+    ("E18 o tipo deixa de estar classificado como financeiro", R,
+     '\n                               "estornar_pagamento_funcionario"})', '})', ALVOS_B3),
+    ("E19 o tipo passa a ser cadastral (nao bloqueado na pendencia)", R,
+     '"alterar_situacao_funcionario",', '"alterar_situacao_funcionario", "estornar_pagamento_funcionario",', ALVOS_B3),
+    ("E20 o motivo nao entra no request_hash", EF,
+     '"data": data.isoformat(), "motivo": aparado}', '"data": data.isoformat(), "motivo": ""}', ALVOS_B3),
+    ("E21 o id do estorno deixa de ser o operation_id", EF,
+     "a = _analisar(ledger, pedido, hoje, operation_id)",
+     'a = _analisar(ledger, pedido, hoje, str(uuid5(UUID(operation_id), "estorno")))', ALVOS_B3),
+    ("E22 a previa mostra o saldo apos o estorno sem aplicar o estorno", EF,
+     "depois = calc.saldo_real(novo, pagamento.conta_id", "depois = calc.saldo_real(ledger, pagamento.conta_id", ALVOS_B3),
+    ("E23 a identidade da previa nao e validada", EF,
+     "if (type(previa.referencia) is not date or type(previa.revisao) is not int",
+     "if (False or type(previa.revisao) is not int", ALVOS_B3),
+    ("E24 datetime e aceito como data do estorno", EF, "    if type(data) is not date:",
+     "    if not isinstance(data, date):", ALVOS_B3),
+    ("E25 o resultado devolve a operacao original errada", EF,
+     '"operacao_original_id": a.pagamento.operacao_id,', '"operacao_original_id": operation_id,', ALVOS_B3),
+    ("H1 o historico mostra todo pagamento como ativo", HF, "ESTORNADO if e else ATIVO", "ATIVO", ALVOS_B3),
+    ("H2 o historico nao filtra por funcionario", HF, " and o.funcionario_id == func.id}", "}", ALVOS_B3),
+    ("H4 o historico nao informa a operacao da reversao", HF,
+     "e.motivo if e else None, e.id if e else None", "e.motivo if e else None, None", ALVOS_B3),
+    ("H5 o historico nao informa o motivo do estorno", HF,
+     "e.data if e else None, e.motivo if e else None", "e.data if e else None, None", ALVOS_B3),
+    ("H6 o historico nao e ordenado por data", HF, "        itens.sort(key=lambda i: i.data)", "        pass", ALVOS_B3),
+    ("H7 o historico aceita funcionario inexistente", HF, "        if func is None:", "        if False:", ALVOS_B3),
+    ("H8 o historico usa a conta errada", HF, "p.conta_id, contas[p.conta_id],", "p.conta_id, meios[p.meio_id],", ALVOS_B3),
+]
 
 def rodar(alvos):
     """Roda os alvos e devolve (codigo de saida, ultima linha, testes que falharam, erros de coleta/ambiente)."""
@@ -423,7 +493,7 @@ def main():
     args = sys.argv[1:]
     mutacoes = MUTACOES
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
-                 "--b03": MUTACOES_B03, "--b2": MUTACOES_B2}
+                 "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     saida = args[0] if args else None
