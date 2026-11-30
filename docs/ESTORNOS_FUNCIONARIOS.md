@@ -4,7 +4,8 @@ Implementação das regras E1 a E5 de `docs/REGRAS_FUNCIONARIOS.md` e da consult
 `src/casa_v2/aplicacao/estornos_funcionarios.py` (`ServicoEstornosFuncionarios`) e
 `src/casa_v2/aplicacao/historico_funcionarios.py` (`ServicoHistoricoFuncionarios`). Testes: `tests/test_estornos_funcionarios.py`.
 Prova por mutação: `python -B tests\medidas\mutacao.py --b3` (30 mutantes). Só dados sintéticos. **Não existem**: edição de
-pagamento, estorno parcial, correção de pagamento (`correcao_pagamento_funcionario`), estorno em lote e interface.
+pagamento, estorno parcial, correção de pagamento (`correcao_pagamento_funcionario`) e estorno em lote. A interface de
+funcionários foi implementada no DEV-01C1 (`docs/INTERFACE_FUNCIONARIOS.md`).
 
 ## 1. O que foi reaproveitado (nada de domínio ou esquema novo)
 
@@ -91,4 +92,4 @@ durante a pendência de história indeterminada (é consulta).
   Ficam como defesa redundante.
 - Desempenho não foi medido: cada prévia e cada escrita recalculam o saldo com o Ledger inteiro, como no B2.
 - Correção de pagamento (estorno seguido de novo pagamento ligado por `corrige_id`) não existe: é caso de uso à parte.
-- Interface (DEV-01B4) não existe.
+- Interface de funcionários implementada no DEV-01C1 (`docs/INTERFACE_FUNCIONARIOS.md`); consultas financeiras centralizadas e navegação compartilhada implementadas no DEV-01C2 (`docs/CONSULTAS_FINANCEIRAS.md`).

@@ -1,10 +1,11 @@
 # Casa do Leite V2 — POC SQLite (experimental)
 
 POC isolada para validar a viabilidade de uma futura V2. **Não é produto, não está pronta para produção** e não usa dados reais.
-Sem interface, sem API, sem rede, sem exportação Excel. Python + `sqlite3` da biblioteca padrão.
+Sem API, sem rede, sem exportação Excel. O núcleo usa Python + `sqlite3` da biblioteca padrão; a interface Flet Desktop opcional (`requirements-ui.txt`) cobre Funcionários (DEV-01C1) e Consultas Financeiras / Navegação (DEV-01C2).
 
 Documentos: `docs/RELATORIO-POC.md` (resultado e recomendação), `docs/INVENTARIO.md`, `docs/ESQUEMA.md` (gerado do código),
-`docs/GARANTIAS.md` (o que o SQLite não dá), `docs/COMPARACAO.md`, `docs/FUNCIONARIOS.md` (cadastro de funcionários, DEV-01B1), `evidence/`.
+`docs/GARANTIAS.md` (o que o SQLite não dá), `docs/COMPARACAO.md`, `docs/FUNCIONARIOS.md` (cadastro de funcionários, DEV-01B1),
+`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `evidence/`.
 
 ## Preparar o ambiente (uma vez)
 
@@ -20,9 +21,9 @@ py -3.14 -m venv .venv      # ou o caminho de qualquer Python 3.14.7, por exempl
 ## Rodar
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m pytest -q tests                      # sem o oráculo: 397 passam, 4 puladas
+.\.venv\Scripts\python.exe -B -m pytest -q tests                      # sem o oráculo: 1136 passam, 4 puladas (1132 antes da rodada final + 4 testes)
 $env:CDL_ENGINE_ROOT = 'C:\Projetos\Casa-do-Leite-Excel'              # exemplo: raiz do motor antigo na sua máquina, usada só para leitura
-.\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: 401 passam (alguns minutos)
+.\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: não executado após o C2 (expectativa ainda não verificada: 1140)
 .\.venv\Scripts\python.exe -B tests\medidas\medir.py                  # medidas de desempenho -> evidence\medidas.json
 ```
 
@@ -34,7 +35,10 @@ O oráculo roda em processo separado, com o mesmo interpretador da `.venv`, e s�
 src/casa_v2/dominio/       domain.py e calculations.py: cópia literal do motor antigo (SHA-256 fixado)
 src/casa_v2/persistencia/  esquema (DDL gerado de uma especificação), mapeamento, repositorio, backup, testemunha
 src/casa_v2/aplicacao/     servicos.py: criar obrigação, registrar pagamento, consultar posição;
-                           funcionarios.py: cadastro e manutenção de funcionários (docs/FUNCIONARIOS.md)
+                           funcionarios.py, pagamentos_funcionarios.py, estornos_funcionarios.py, historico_funcionarios.py;
+                           consultas_financeiras.py: posição, pendências, histórico unificado e cadastros (DEV-01C2)
+src/casa_v2/interface/     adaptadores, fluxos, consultas, formatação, mensagens, submissão e tema (sem Flet e sem SQL)
+src/casa_v2/               navegacao.py, tela_financeiro.py (DEV-01C2) e tela_funcionarios.py (DEV-01C1)
 tests/                     testes; apoio/ (gerador, processo filho), oraculo/ (motor antigo, somente leitura),
                            medidas/ (medir.py: desempenho; mutacao.py: prova por mutação)
 evidence/                  saídas pequenas da POC (texto e JSON)

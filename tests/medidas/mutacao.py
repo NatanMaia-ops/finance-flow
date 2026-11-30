@@ -513,6 +513,140 @@ MUTACOES_C1 = [
      "        if previa.exige_confirmacao:\n            aviso_texto", "        if False:\n            aviso_texto", ALVOS_C1),
 ]
 
+CF = RAIZ / "src" / "casa_v2" / "aplicacao" / "consultas_financeiras.py"
+UIC = UI / "consultas.py"
+ALVOS_C2 = ["tests/test_consultas_financeiras.py", "tests/test_interface_consultas.py"]
+
+# Consultas financeiras centralizadas e adaptadores puros (DEV-01C2). Uso: ... mutacao.py --c2 [saida.txt]
+MUTACOES_C2 = [
+    ("C2_1 saldo apos cheques soma em vez de subtrair cheques emitidos", CF,
+     "apos_cheques = real_conta - cheques_conta", "apos_cheques = real_conta + cheques_conta", ALVOS_C2),
+    ("C2_2 conta aberta depois da referencia nao e filtrada", CF,
+     "if c.data_abertura > ref:\n                continue", "if False:\n                continue", ALVOS_C2),
+    ("C2_3 obrigacao tecnica de funcionario vaza para pendencias", CF,
+     "if not calc.obrigacao_de_fornecedor(o):\n                continue", "if False:\n                continue", ALVOS_C2),
+    ("C2_4 obrigacao futura aparece antes da data de origem", CF,
+     "if o.data_origem > ref:\n                continue", "if False:\n                continue", ALVOS_C2),
+    ("C2_5 obrigacao quitada ou em compensacao ganha janela de vencimento", CF,
+     "janelas = calc.janela_vencimento(o.vencimento, ref) if em_aberto else ()",
+     "janelas = calc.janela_vencimento(o.vencimento, ref)", ALVOS_C2),
+    ("C2_6 filtro de fornecedor nas pendencias e ignorado", CF,
+     "if forn_id is not None and o.fornecedor_id != forn_id:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+    ("C2_7 filtro de janela nas pendencias e ignorado", CF,
+     "if janela != JANELA_TODAS and janela not in janelas:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+    ("C2_8 filtro de situacao nas pendencias e ignorado", CF,
+     "if situacao != SITUACAO_TODAS and estado_atual != situacao:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+    ("C2_9 obrigacao tecnica vira divida vinculada no historico de funcionario", CF,
+     "ob_id, ob_desc, ob_venc = None, None, None",
+     "ob_id, ob_desc, ob_venc = ob.id, ob.descricao, ob.vencimento", ALVOS_C2),
+    ("C2_10 pagamento comum estornado aparece como ativo no historico", CF,
+     "situacao = SITUACAO_PAGAMENTO_ESTORNADO if est is not None else SITUACAO_PAGAMENTO_ATIVO",
+     "situacao = SITUACAO_PAGAMENTO_ATIVO", ALVOS_C2),
+    ("C2_11 cheque ignora eventos e fica sempre como emitido no historico", CF,
+     "est_cheque = domain.estado_cheque_em_eventos(list(evs)).value",
+     'est_cheque = "EMITIDO"', ALVOS_C2),
+    ("C2_12 filtro por conta no historico e ignorado", CF,
+     "if cnt_id is not None and p.conta_id != cnt_id:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+    ("C2_13 historico nao ordena cronologicamente por data", CF,
+     "itens.sort(key=lambda i: i.data)", "pass", ALVOS_C2),
+    ("C2_14 adaptador nao marca alerta quando saldo apos cheques fica negativo", UIC,
+     "elif c.saldo_apos_cheques_centavos < 0:\n                obs_saldo, alerta = \"Saldo insuficiente após cheques emitidos\", True",
+     "elif c.saldo_apos_cheques_centavos < 0:\n                obs_saldo, alerta = \"Saldo insuficiente após cheques emitidos\", False",
+     ALVOS_C2),
+    ("C2_15 adaptador nao indica disponivel operacional negativo", UIC,
+     "disp_neg = pos.disponivel_operacional_centavos < 0", "disp_neg = False", ALVOS_C2),
+    ("C2_16 filtro de vencimento inicial nas pendencias e ignorado", CF,
+     "if vencimento_inicio is not None and o.vencimento < vencimento_inicio:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+    ("C2_17 filtro de vencimento final nas pendencias e ignorado", CF,
+     "if vencimento_fim is not None and o.vencimento > vencimento_fim:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+    ("C2_18 filtro de data inicial no historico e ignorado", CF,
+     "if data_inicio is not None and p.data < data_inicio:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+    ("C2_19 filtro de data final no historico e ignorado", CF,
+     "if data_fim is not None and p.data > data_fim:\n                continue",
+     "if False:\n                continue", ALVOS_C2),
+]
+
+TF = RAIZ / "src" / "casa_v2" / "tela_financeiro.py"
+TFU = RAIZ / "src" / "casa_v2" / "tela_funcionarios.py"
+NAV = RAIZ / "src" / "casa_v2" / "navegacao.py"
+ALVOS_C2_AJUSTES = ["tests/test_c2_ajustes_interface.py"]
+
+# Correções de interface pós-homologação visual do C2 (P1 a P5 e navegação). Uso: ... mutacao.py --c2-ajustes [saida.txt]
+MUTACOES_C2_AJUSTES = [
+    ("A1 P1 filtro de fornecedor volta a dividir a linha em colunas estreitas", TF,
+     "_campo_largo(self.filtro_fornecedor, COL_INTEIRA)",
+     '_campo_largo(self.filtro_fornecedor, {"xs": 12, "md": 4})', ALVOS_C2_AJUSTES),
+    ("A2 P2 formulario nao e limpo depois do pagamento registrado", TFU,
+     "            if d.ok:\n                self.limpar_formulario_pagamento()",
+     "            if False:\n                self.limpar_formulario_pagamento()", ALVOS_C2_AJUSTES),
+    ("A3 P2 formulario tambem e apagado quando a previa esta obsoleta", TFU,
+     "            if d.ok:\n                self.limpar_formulario_pagamento()",
+     "            if d.ok or d.previa_obsoleta:\n                self.limpar_formulario_pagamento()", ALVOS_C2_AJUSTES),
+    ("A4 P2 mensagem de sucesso nao some ao iniciar novo preenchimento", TFU,
+     "    async def mudar_pagamento(self, e):\n        self.encerrar_mensagem_de_pagamento_registrado()\n",
+     "    async def mudar_pagamento(self, e):\n", ALVOS_C2_AJUSTES),
+    ("A5 P2 previa e confirmacao nao sao reinicializadas depois do sucesso", TFU,
+     "            self.limpar_previa_pagamento()\n            if d.ok:\n                self.limpar_formulario_pagamento()",
+     "            if d.ok:\n                self.limpar_formulario_pagamento()", ALVOS_C2_AJUSTES),
+    ("A6 P3 erro da secao volta a repetir-se no topo da tela", TF,
+     '        msg = self._erro_geral or ""',
+     '        msg = self._erro_geral or self.erros_secao[self.indice_secao] or ""', ALVOS_C2_AJUSTES),
+    ("A7 P3 cartao de erro deixa de ocupar a largura da secao", TF,
+     'col={"xs": 12},\n        ),\n    ])',
+     'col={"xs": 6},\n        ),\n    ])', ALVOS_C2_AJUSTES),
+    ("A8 P4 faixa compacta volta a encolher ao tamanho do conteudo", NAV,
+     "spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)",
+     "spacing=0, horizontal_alignment=ft.CrossAxisAlignment.START)", ALVOS_C2_AJUSTES),
+    ("A9 P5 cartoes deixam de igualar a altura na linha", TF,
+     "intrinsic_height=len(grupo) > 1,", "intrinsic_height=False,", ALVOS_C2_AJUSTES),
+    ("A10 P5 cartoes ganham altura fixa", TF,
+     "        border_radius=10,\n        expand=1,\n    )",
+     "        border_radius=10,\n        expand=1,\n        height=120,\n    )", ALVOS_C2_AJUSTES),
+    ("A11 P5 grade de cartoes ignora o redimensionamento da janela", NAV,
+     "            ouvinte(atual if atual_valida else None)", "            pass", ALVOS_C2_AJUSTES),
+    ("A13 P1 dropdown deixa de ocupar a coluna e volta a cortar o valor selecionado", TF,
+     "    dropdown.expand = True\n    return ft.Row", "    return ft.Row", ALVOS_C2_AJUSTES),
+    ("A12 navegacao deixa de recarregar o financeiro ao voltar de Funcionarios", NAV,
+     "            self.financeiro.carregar()\n", "            pass\n", ALVOS_C2_AJUSTES),
+    ("A14 P1 secao de posicao deixa de esticar o painel consolidado em erro", TF,
+     "            painel(\n"
+     '                "Posição individual por conta financeira",\n'
+     "                [self.lista_contas_posicao],\n"
+     '                "O disponível operacional é exclusivamente consolidado e não representa saldo individual de cada conta.",\n'
+     "            ),\n"
+     "        ], spacing=16, visible=False, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)",
+     "            painel(\n"
+     '                "Posição individual por conta financeira",\n'
+     "                [self.lista_contas_posicao],\n"
+     '                "O disponível operacional é exclusivamente consolidado e não representa saldo individual de cada conta.",\n'
+     "            ),\n"
+     "        ], spacing=16, visible=False)",
+     ALVOS_C2_AJUSTES),
+    ("A15 P2 historico de funcionarios volta a quebrar data e valor em colunas estreitas", TFU,
+     "            ft.Row(\n"
+     "                [\n"
+     "                    ft.Text(i.data, no_wrap=True),\n"
+     "                    ft.Text(i.valor, weight=ft.FontWeight.BOLD, no_wrap=True),\n"
+     "                    ft.Text(i.situacao, color=tema.ALERTA if i.estornado else tema.SUCESSO, no_wrap=True),\n"
+     "                ],\n"
+     "                wrap=True,\n"
+     "                spacing=12,\n"
+     "                run_spacing=4,\n"
+     "            ),",
+     "            ft.ResponsiveRow([ft.Text(i.data, col={\"xs\": 4, \"sm\": 3}),\n"
+     "                              ft.Text(i.valor, col={\"xs\": 4, \"sm\": 3}, weight=ft.FontWeight.BOLD),\n"
+     "                              ft.Text(i.situacao, col={\"xs\": 4, \"sm\": 3},\n"
+     "                                      color=tema.ALERTA if i.estornado else tema.SUCESSO)], spacing=8),",
+     ALVOS_C2_AJUSTES),
+]
+
 
 def rodar(alvos):
     """Roda os alvos e devolve (codigo de saida, ultima linha, testes que falharam, erros de coleta/ambiente)."""
@@ -550,7 +684,7 @@ def main():
     mutacoes = MUTACOES
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
-                 "--c1": MUTACOES_C1}
+                 "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     saida = args[0] if args else None

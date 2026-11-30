@@ -27,6 +27,8 @@ class Traducao:
 
 # Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
 _REGRAS_NEGOCIO = (
+    ("anterior ao corte", "A data informada é anterior à data de corte do banco."),
+    ("inicio posterior ao fim", "A data inicial não pode ser posterior à data final."),
     ("data futura (E1)", "A data do estorno não pode ser futura."),
     ("anterior a data do pagamento (E4)", "A data do estorno não pode ser anterior à data do pagamento."),
     ("pagamento ja estornado", "Este pagamento já foi estornado."),

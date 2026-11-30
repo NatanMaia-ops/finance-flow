@@ -1,6 +1,9 @@
 """Tela Flet de funcionários. O repositório é fornecido pelo chamador."""
 from __future__ import annotations
 
+from datetime import date
+from typing import Callable
+
 import flet as ft
 
 from .interface.adaptadores import AdaptadorFuncionarios, AdaptadorHistorico, cadastros_de_pagamento
@@ -8,17 +11,26 @@ from .interface.fluxos import FluxoPagamento, FluxoEstorno
 from .interface.mensagens import ler_seguro
 from .interface.submissao import Intencao
 from .interface import tema
+from .navegacao import (
+    EstruturaNavegacao,
+    ItemNavegacao,
+    MODULO_FUNCIONARIOS,
+    configurar_pagina,
+    estilo_primario,
+    painel,
+)
 
 
 class TelaFuncionarios:
-    def __init__(self, page, repo):
+    def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today):
         self.page, self.repo = page, repo
         self.funcionarios = AdaptadorFuncionarios(repo)
         self.historico = AdaptadorHistorico(repo)
-        self.pagamento = FluxoPagamento(repo)
-        self.estorno = FluxoEstorno(repo)
+        self.pagamento = FluxoPagamento(repo, hoje=hoje)
+        self.estorno = FluxoEstorno(repo, hoje=hoje)
         self.cadastro_id, self.nome_id, self.situacao_id = Intencao(), Intencao(), Intencao()
         self.situacao_pedido = None
+        self._mensagem_de_pagamento_registrado = False
         self.itens = ()
         self.linhas_historico = ()
         self.status = ft.Text(color=tema.SECUNDARIO)
@@ -37,7 +49,10 @@ class TelaFuncionarios:
         self.previa_pag = ft.Text()
         self.aviso_saldo = ft.Text(color=tema.ALERTA, weight=ft.FontWeight.BOLD, visible=False)
         self.saldo_negativo = ft.Checkbox(label="Confirmo o saldo negativo", value=False, visible=False)
-        self.historico_lista = ft.Column([ft.Text("Selecione um funcionário para consultar os pagamentos.")])
+        self.historico_lista = ft.Column(
+            [ft.Text("Selecione um funcionário para consultar os pagamentos.")],
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        )
         self.pagamento_selecionado = ft.Dropdown(label="Pagamento para estornar", options=[], on_select=self.mudar_estorno)
         self.data_est = ft.TextField(label="Data do estorno (dd/mm/aaaa)", on_change=self.mudar_estorno)
         self.motivo = ft.TextField(label="Motivo", on_change=self.mudar_estorno)
@@ -68,6 +83,17 @@ class TelaFuncionarios:
         self.saldo_negativo.visible = False
         self.btn_confirmar_pagamento.disabled = True
 
+    def limpar_formulario_pagamento(self):
+        """Depois de um pagamento registrado: nada do que foi digitado pode servir a um novo lançamento sem querer."""
+        self.conta.value = self.meio.value = self.categoria.value = None
+        self.data_pag.value = self.valor.value = self.obs.value = ""
+
+    def encerrar_mensagem_de_pagamento_registrado(self):
+        if self._mensagem_de_pagamento_registrado:
+            self._mensagem_de_pagamento_registrado = False
+            self.status.value = ""
+            self.status.color = tema.SECUNDARIO
+
     def atualizar_confirmacao_pagamento(self):
         r = self.pagamento.resumo
         self.btn_confirmar_pagamento.disabled = not (self.pagamento.tem_previa and
@@ -92,6 +118,7 @@ class TelaFuncionarios:
         self.btn_previa_estorno.disabled = item is None
 
     def informar(self, desfecho):
+        self._mensagem_de_pagamento_registrado = False
         self.status.value = desfecho.mensagem
         self.status.color = tema.SUCESSO if desfecho.ok else tema.ALERTA
 
@@ -140,10 +167,16 @@ class TelaFuncionarios:
             return
         self.linhas_historico = h.linhas
         self.historico_lista.controls = [ft.Container(content=ft.Column([
-            ft.ResponsiveRow([ft.Text(i.data, col={"xs": 4, "sm": 3}),
-                              ft.Text(i.valor, col={"xs": 4, "sm": 3}, weight=ft.FontWeight.BOLD),
-                              ft.Text(i.situacao, col={"xs": 4, "sm": 3},
-                                      color=tema.ALERTA if i.estornado else tema.SUCESSO)], spacing=8),
+            ft.Row(
+                [
+                    ft.Text(i.data, no_wrap=True),
+                    ft.Text(i.valor, weight=ft.FontWeight.BOLD, no_wrap=True),
+                    ft.Text(i.situacao, color=tema.ALERTA if i.estornado else tema.SUCESSO, no_wrap=True),
+                ],
+                wrap=True,
+                spacing=12,
+                run_spacing=4,
+            ),
             ft.Text(f"{i.conta} · {i.meio}"),
             *([ft.Text(f"Estorno em {i.estorno_data}: {i.estorno_motivo}")] if i.estornado else []),
         ], spacing=4), padding=12, bgcolor=tema.HOVER, border_radius=8) for i in h.linhas] or [ft.Text("Este funcionário ainda não possui pagamentos registrados.")]
@@ -161,6 +194,7 @@ class TelaFuncionarios:
             self.nome_id.nova()
 
     async def selecionar(self, e):
+        self.encerrar_mensagem_de_pagamento_registrado()
         self.pagamento.invalidar()
         self.estorno.invalidar()
         self.limpar_previa_pagamento()
@@ -178,6 +212,7 @@ class TelaFuncionarios:
         self.page.update()
 
     async def mudar_pagamento(self, e):
+        self.encerrar_mensagem_de_pagamento_registrado()
         self.pagamento.invalidar()
         self.limpar_previa_pagamento()
         self.page.update()
@@ -241,8 +276,12 @@ class TelaFuncionarios:
         self.informar(d)
         if d.ok or d.previa_obsoleta:
             self.limpar_previa_pagamento()
+            if d.ok:
+                self.limpar_formulario_pagamento()
             self.carregar()
             self.atualizar_historico()
+            if d.ok:
+                self._mensagem_de_pagamento_registrado = True
         self.page.update()
 
     async def gerar_estorno(self, e):
@@ -284,27 +323,15 @@ class TelaFuncionarios:
             self.page.update()
         return escolher
 
-    def montar(self):
-        self.page.title = "Casa do Leite · Funcionários"
-        self.page.theme_mode = ft.ThemeMode.LIGHT
-        self.page.theme = ft.Theme(color_scheme_seed=tema.MARROM)
-        self.page.bgcolor = tema.FUNDO
-        self.page.padding = 0
+    def construir_conteudo(self):
         self.carregar()
         self.limpar_previa_pagamento()
         self.atualizar_selecao_pagamento()
         self.titulo_secao = ft.Text("Funcionários", size=28, weight=ft.FontWeight.BOLD, color=tema.TEXTO)
         self.descricao_secao = ft.Text("Cadastre e gerencie os funcionários do negócio.", color=tema.SECUNDARIO)
-        primario = ft.ButtonStyle(bgcolor=tema.MARROM, color=tema.BRANCO)
+        primario = estilo_primario()
         for botao in (self.btn_confirmar_pagamento, self.btn_previa_estorno, self.btn_confirmar_estorno):
             botao.style = primario
-
-        def painel(titulo, controles, subtitulo=None, col=None):
-            conteudo = [ft.Text(titulo, size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO)]
-            if subtitulo:
-                conteudo.append(ft.Text(subtitulo, color=tema.SECUNDARIO, size=13))
-            return ft.Container(content=ft.Column(conteudo + controles, spacing=12), padding=18,
-                                bgcolor=tema.BRANCO, border_radius=12, col=col or {"xs": 12})
 
         cadastro = painel("Cadastrar funcionário", [self.nome, ft.Button("Cadastrar funcionário", on_click=self.cadastrar, style=primario)],
                           "Informe o nome para cadastrar.", {"xs": 12, "md": 6})
@@ -330,20 +357,19 @@ class TelaFuncionarios:
         self.navegacao = [ft.Button(texto, on_click=self.navegar(i), color=tema.TEXTO,
                                     bgcolor=tema.DOURADO if i == 0 else tema.SUPERFICIE)
                           for i, texto in enumerate(("Cadastro", "Pagamento", "Histórico e estorno"))]
-        sidebar = ft.Container(width=190, bgcolor=tema.MARROM, padding=20, content=ft.Column([
-            ft.Icon(ft.Icons.AGRICULTURE, color=tema.DOURADO, size=34),
-            ft.Text("Casa do Leite", color=tema.BRANCO, size=20, weight=ft.FontWeight.BOLD),
-            ft.Text("Gestão Financeira Rural", color=tema.DOURADO, size=12),
-            ft.Divider(color=tema.DOURADO),
-            ft.Container(content=ft.Row([ft.Icon(ft.Icons.PEOPLE, color=tema.MARROM),
-                ft.Text("Funcionários", color=tema.MARROM, weight=ft.FontWeight.BOLD)]),
-                bgcolor=tema.DOURADO, padding=10, border_radius=8),
-        ], spacing=12))
-        conteudo = ft.Column([self.titulo_secao, self.descricao_secao, ft.Row(self.navegacao, wrap=True, spacing=8),
+        return ft.Column([self.titulo_secao, self.descricao_secao, ft.Row(self.navegacao, wrap=True, spacing=8),
             self.status, ft.Container(content=ft.ResponsiveRow([
                 ft.Container(content=self.selecionado, col={"xs": 12, "sm": 5}),
                 ft.Container(content=self.selecao, col={"xs": 12, "sm": 7})], spacing=12),
                 padding=14, bgcolor=tema.BRANCO, border_radius=10), *self.secoes],
             spacing=16, scroll=ft.ScrollMode.AUTO, expand=True)
-        self.page.add(ft.Row([sidebar, ft.Container(content=conteudo, expand=True, max_width=1200, padding=24,
-            bgcolor=tema.FUNDO)], expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH, spacing=0))
+
+    def montar(self):
+        configurar_pagina(self.page, "Casa do Leite · Funcionários")
+        conteudo = self.construir_conteudo()
+        estrutura = EstruturaNavegacao(
+            self.page,
+            itens=(ItemNavegacao(MODULO_FUNCIONARIOS, "Funcionários", ft.Icons.PEOPLE),),
+            ativo_inicial=MODULO_FUNCIONARIOS,
+        )
+        self.page.add(estrutura.montar(conteudo))
