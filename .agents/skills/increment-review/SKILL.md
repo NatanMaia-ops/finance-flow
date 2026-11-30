@@ -1,6 +1,6 @@
 ---
 name: increment-review
-description: Fazer revisao independente de incrementos do Casa do Leite V2 antes de testes, commits ou passagem de etapa. Use para avaliar DEV-01B1/B0/B2/B3/B4, diffs, criterios de aceite e prontidao para aprovacao.
+description: Fazer revisao independente de incrementos do Casa do Leite V2 (qualquer etapa: DEV-01, M1, M2...) antes de testes, commits ou passagem de etapa. Use para avaliar diffs, criterios de aceite e prontidao para aprovacao.
 ---
 
 # Revisão de incremento — Casa do Leite V2
@@ -34,4 +34,6 @@ Escopo autorizado, HEAD esperado, código/arquivos afetados, critérios de aceit
 ## Atenção
 Não confundir aprovação técnica em relatório com permissão para executar uma mudança. Ao avaliar algo ainda não testado, dizer "inspeção estática favorável" e solicitar validação antes de recomendar commit.
 
-Concorrência: antes de validar, confira processos concorrentes e o estado Git conforme `docs/PROTOCOLO_AGENTES.md`; revisor trabalha em modo somente leitura e não aceita resultado de execução com alteração externa inesperada.
+Concorrência: antes de validar, confira processos concorrentes e o estado Git conforme `docs/PROTOCOLO_AGENTES.md`; revisor trabalha em modo somente leitura e não aceita resultado de execução com alteração externa inesperada. Mutação, quando autorizada, só no harness isolado (`docs/MUTACAO.md`).
+
+Proporção (MVP, `casa-mvp-delivery`): revise contra os critérios de aceite da etapa e só levante o que é problema concreto de integridade, regressão ou escopo. Imperfeição arquitetural sem impacto é OPCIONAL e vai para o registro de dívidas, não reprova. Não abra novo ciclo de auditoria sem um problema concreto. Para afirmar sucesso, use a disciplina de `verification-before-completion` (evidência fresca ou evidência reutilizada declarada, conforme `casa-test-optimization`).

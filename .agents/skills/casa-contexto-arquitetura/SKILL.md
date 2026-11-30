@@ -12,3 +12,5 @@ Siga o fluxo da interface para adaptadores, serviços, domínio e persistência 
 Consulte projetos legados somente quando a tarefa e as instruções locais permitirem; não acesse dados operacionais ou o diretório protegido do aplicativo. Relate evidências, hipóteses e lacunas sem transformar uma investigação em autorização de escrita.
 
 Consulte seletivamente os arquivos relevantes, evitando leituras desnecessárias de todo o repositório. Priorize a reutilização de contratos, componentes e serviços existentes; evite refatorações gerais quando uma alteração delimitada resolver a tarefa.
+
+O estado do projeto vem do `CLAUDE.md` e dos `docs/` do módulo (`M1_FUNDACAO_OPERACIONAL.md`, `MOVIMENTACOES.md`, `CONSULTAS_FINANCEIRAS.md`, `GARANTIAS.md`); a convivência entre agentes está em `PROTOCOLO_AGENTES.md`. Para decidir escopo e encerramento use `casa-mvp-delivery`; para escrever serviços, `casa-python-implementation`.
