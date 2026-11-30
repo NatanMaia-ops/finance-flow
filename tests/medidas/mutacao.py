@@ -716,6 +716,90 @@ MUTACOES_M1 = [
 ]
 
 
+MOV = RAIZ / "src" / "casa_v2" / "aplicacao" / "movimentacoes.py"
+CONS = RAIZ / "src" / "casa_v2" / "aplicacao" / "consultas_financeiras.py"
+ALVOS_M2 = ["tests/test_movimentacoes.py"]
+ALVOS_M2_TIPOS = ["tests/test_movimentacoes.py", "tests/test_historia_recuperacao.py"]
+
+# Movimentacoes essenciais M2 (entradas, obrigacoes e pagamentos de fornecedor, historico de entradas). Uso: ... mutacao.py --m2
+MUTACOES_M2 = [
+    ("N1 entrada aceita data futura", MOV,
+     '            if data > hoje:\n                raise domain.ValidationError("entrada: data futura")',
+     '            if False:\n                raise domain.ValidationError("entrada: data futura")', ALVOS_M2),
+    ("N2 entrada aceita conta inativa", MOV,
+     '            _exigir_ativo(_achar(ledger.contas, conta_id, "conta"), "conta")\n            _conferir_meio_de_movimentacao(ledger, meio_id)',
+     '            _achar(ledger.contas, conta_id, "conta")\n            _conferir_meio_de_movimentacao(ledger, meio_id)', ALVOS_M2),
+    ("N3 meio com indicio de cheque e aceito", MOV,
+     '    if meio.id in domain.meios_com_indicio_de_cheque(ledger):', '    if False:', ALVOS_M2),
+    ("N4 meio inativo e aceito", MOV,
+     '    meio = _exigir_ativo(_achar(ledger.meios, meio_id, "meio"), "meio")', '    meio = _achar(ledger.meios, meio_id, "meio")', ALVOS_M2),
+    ("N5 valor zero e aceito", MOV,
+     'if type(valor) is not int or not 0 < valor <= MAX_CENTAVOS:', 'if type(valor) is not int or not 0 <= valor <= MAX_CENTAVOS:', ALVOS_M2),
+    ("N6 valor acima do limite e aceito", MOV,
+     'if type(valor) is not int or not 0 < valor <= MAX_CENTAVOS:', 'if type(valor) is not int or not 0 < valor:', ALVOS_M2),
+    ("N7 booleano e aceito como valor", MOV,
+     'if type(valor) is not int or not 0 < valor <= MAX_CENTAVOS:', 'if not isinstance(valor, int) or not 0 < valor <= MAX_CENTAVOS:', ALVOS_M2),
+    ("N8 descricao vazia e aceita", MOV, '    if obrigatorio and not aparado:', '    if False:', ALVOS_M2),
+    ("N9 vencimento anterior a origem e aceito", MOV,
+     '        if venc < origem:\n            raise domain.ValidationError("vencimento: anterior a data de origem")',
+     '        if False:\n            raise domain.ValidationError("vencimento: anterior a data de origem")', ALVOS_M2),
+    ("N10 obrigacao com origem futura e aceita", MOV,
+     '            if origem > hoje:\n                raise domain.ValidationError("obrigacao: data de origem futura")',
+     '            if False:\n                raise domain.ValidationError("obrigacao: data de origem futura")', ALVOS_M2),
+    ("N11 obrigacao aceita fornecedor inativo", MOV,
+     '            _exigir_ativo(_achar(ledger.fornecedores, fornecedor_id, "fornecedor"), "fornecedor")',
+     '            _achar(ledger.fornecedores, fornecedor_id, "fornecedor")', ALVOS_M2),
+    ("N12 obrigacao aceita categoria inativa", MOV,
+     '            _exigir_ativo(_achar(ledger.categorias, categoria_id, "categoria"), "categoria")',
+     '            _achar(ledger.categorias, categoria_id, "categoria")', ALVOS_M2),
+    ("N13 pagamento acima do saldo em aberto e aceito pela regra do servico", MOV,
+     '    if valor > aberto:\n        raise domain.ValidationError("pagamento: acima do saldo em aberto da obrigacao")',
+     '    if False:\n        raise domain.ValidationError("pagamento: acima do saldo em aberto da obrigacao")', ALVOS_M2),
+    ("N14 obrigacao quitada e aceita pela regra do servico", MOV,
+     '    if aberto <= 0:\n        raise domain.ValidationError("obrigacao: quitada")',
+     '    if False:\n        raise domain.ValidationError("obrigacao: quitada")', ALVOS_M2),
+    ("N15 saldo negativo dispensa a confirmacao", MOV,
+     '            if a.exige_confirmacao:\n                esperado = ', '            if False:\n                esperado = ', ALVOS_M2),
+    ("N16 o token da confirmacao nao e comparado", MOV,
+     'if confirmacao is None or not hmac.compare_digest(confirmacao, esperado):', 'if confirmacao is None:', ALVOS_M2),
+    ("N17 a fronteira do saldo negativo inclui zero", MOV,
+     '        return self.projetado_hoje < 0', '        return self.projetado_hoje <= 0', ALVOS_M2),
+    ("N18 pagamento sem precondicao de revisao e cabeca", MOV,
+     '                                  transformar=transformar, esperado_revisao=previa.revisao,\n                                  esperado_cabeca=previa.cabeca)',
+     '                                  transformar=transformar)', ALVOS_M2),
+    ("N19 mudanca de dia entre previa e gravacao e ignorada", MOV,
+     '            if hoje != previa.referencia:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")',
+     '            if False:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")', ALVOS_M2),
+    ("N20 obrigacao de funcionario e paga por aqui", MOV,
+     '    if not calc.obrigacao_de_fornecedor(ob):\n        raise domain.ValidationError("obrigacao: nao e de fornecedor")',
+     '    if False:\n        raise domain.ValidationError("obrigacao: nao e de fornecedor")', ALVOS_M2),
+    ("N21 obrigacao cancelada e aceita", MOV,
+     '    if ob.estado_operacional != "ativa":\n        raise domain.ValidationError("obrigacao: cancelada")',
+     '    if False:\n        raise domain.ValidationError("obrigacao: cancelada")', ALVOS_M2),
+    ("N22 pagamento aceita data futura", MOV,
+     '    if data > hoje:\n        raise domain.ValidationError("pagamento: data futura")',
+     '    if False:\n        raise domain.ValidationError("pagamento: data futura")', ALVOS_M2),
+    ("N23 pagamento aceita data anterior a origem da obrigacao", MOV,
+     '    if data < ob.data_origem:\n        raise domain.ValidationError("pagamento: anterior a origem da obrigacao")',
+     '    if False:\n        raise domain.ValidationError("pagamento: anterior a origem da obrigacao")', ALVOS_M2),
+    ("N24 historico de entradas ignora o fim do periodo", CONS,
+     '            if data_fim is not None and e.data > data_fim:\n                continue',
+     '            if False:\n                continue', ALVOS_M2),
+    ("N25 historico de entradas ignora o filtro de conta", CONS,
+     '            if cnt_id is not None and e.conta_id != cnt_id:\n                continue',
+     '            if False:\n                continue', ALVOS_M2),
+    ("N26 historico de entradas fora de ordem cronologica", CONS,
+     'tuple(sorted(itens, key=lambda i: i.data))', 'tuple(itens)', ALVOS_M2),
+    ("N27 total do historico de entradas nao soma", CONS,
+     'sum(i.valor_centavos for i in ordenados))\n', '0)\n', ALVOS_M2),
+    ("N28 a entrada deixa de estar classificada como financeira", R,
+     '    "registrar_entrada",\n', '', ALVOS_M2_TIPOS),
+    ("N29 o pagamento de fornecedor deixa de estar classificado como financeiro", R,
+     '    "registrar_pagamento_fornecedor",\n', '', ALVOS_M2_TIPOS),
+    ("N30 a obrigacao de fornecedor passa a ser cadastral (nao bloqueada na pendencia)", R,
+     '    "alterar_situacao_categoria",\n    TIPO_LIBERACAO,', '    "alterar_situacao_categoria",\n    "criar_obrigacao_fornecedor",\n    TIPO_LIBERACAO,', ALVOS_M2_TIPOS),
+]
+
 # ---------------------------------------------------------------------------------------------- isolamento
 ISOLADO = "CDL_MUTACAO_ISOLADO"
 TOKEN = "CDL_MUTACAO_TOKEN"
@@ -886,7 +970,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

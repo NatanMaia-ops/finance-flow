@@ -181,6 +181,28 @@ class HistoricoPagamentos:
     itens: tuple[ItemHistoricoPagamento, ...]
 
 
+@dataclass(frozen=True)
+class ItemHistoricoEntrada:
+    entrada_id: str
+    data: date
+    valor_centavos: int
+    conta_id: str
+    conta_nome: str
+    meio_id: str
+    meio_nome: str
+    descricao: str
+    observacao: str
+    situacao: str                            # "EFETIVA" (o domínio só admite o estado efetivo)
+
+
+@dataclass(frozen=True)
+class HistoricoEntradas:
+    revisao: int
+    cabeca: str
+    itens: tuple[ItemHistoricoEntrada, ...]
+    total_centavos: int                      # soma dos itens listados (já filtrados)
+
+
 # ------------------------------------------------------------------ validações de entrada de consulta
 def _validar_data(valor, nome: str) -> date:
     if type(valor) is not date:
@@ -496,3 +518,34 @@ class ServicoConsultasFinanceiras:
 
         itens.sort(key=lambda i: i.data)
         return HistoricoPagamentos(estado.revisao, estado.cabeca, tuple(itens))
+
+    def historico_entradas(
+        self,
+        *,
+        data_inicio: date | None = None,
+        data_fim: date | None = None,
+        conta_id: str | None = None,
+    ) -> HistoricoEntradas:
+        """Entradas financeiras em ordem cronológica (M2), somente leitura. Não recalcula saldo: ele vem de ``calc``."""
+        _validar_periodo(data_inicio, data_fim)
+        cnt_id = _validar_uuid_opcional(conta_id, "conta_id")
+        estado = self.repo.carregar()
+        ledger = estado.ledger
+        domain.validate_ledger(ledger)
+        contas = {c.id: c.nome for c in ledger.contas}
+        meios = {m.id: m.nome for m in ledger.meios}
+        if cnt_id is not None and cnt_id not in contas:
+            raise domain.ValidationError("historico: conta inexistente")
+        itens = []
+        for e in ledger.entradas:
+            if data_inicio is not None and e.data < data_inicio:
+                continue
+            if data_fim is not None and e.data > data_fim:
+                continue
+            if cnt_id is not None and e.conta_id != cnt_id:
+                continue
+            itens.append(ItemHistoricoEntrada(
+                e.id, e.data, _centavos(e.valor), e.conta_id, contas[e.conta_id], e.meio_id, meios[e.meio_id],
+                e.descricao, e.observacao, "EFETIVA"))
+        ordenados = tuple(sorted(itens, key=lambda i: i.data))                # estável: mesma data, ordem do Ledger
+        return HistoricoEntradas(estado.revisao, estado.cabeca, ordenados, sum(i.valor_centavos for i in ordenados))

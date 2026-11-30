@@ -26,7 +26,7 @@ Cada trecho original (`de`) tem de existir exatamente uma vez no arquivo alvo da
 .\.venv\Scripts\python.exe -B tests\medidas\mutacao.py --m1 saida.txt                   # M1; saída resolvida contra o diretório atual
 ```
 
-Grupos: `--funcionarios`, `--b01`, `--b02`, `--b03`, `--b2`, `--b3`, `--c1`, `--c2`, `--c2-ajustes`, `--m1`. O `--m1` (12 mutantes sobre início da operação, cadastros e contas) foi executado no harness isolado na M1-R1.4: 12 de 12 mortos. Os 11 grupos somam 236 mutantes, todos mortos na M1-R1.4 (30/11/2026), sem sobrevivente, execução inválida, timeout ou falha de infraestrutura, e com a origem idêntica por SHA-256 depois de cada grupo (detalhes em `docs/M1_FUNDACAO_OPERACIONAL.md`, seção 6). O arquivo de saída recebe uma linha por mutante com o veredito, os hashes antes e depois e o resultado da suíte restaurada.
+Grupos: `--funcionarios`, `--b01`, `--b02`, `--b03`, `--b2`, `--b3`, `--c1`, `--c2`, `--c2-ajustes`, `--m1`, `--m2`. O `--m2` (30 mutantes sobre as movimentações da M2) foi executado na M2: 30 de 30 mortos; o primeiro mutante a sobreviver (N23, data do pagamento anterior à origem da obrigação) levou a um teste da prévia, e depois dele morreu. O `--m1` (12 mutantes sobre início da operação, cadastros e contas) foi executado no harness isolado na M1-R1.4: 12 de 12 mortos. Os 11 grupos somam 236 mutantes, todos mortos na M1-R1.4 (30/11/2026), sem sobrevivente, execução inválida, timeout ou falha de infraestrutura, e com a origem idêntica por SHA-256 depois de cada grupo (detalhes em `docs/M1_FUNDACAO_OPERACIONAL.md`, seção 6). O arquivo de saída recebe uma linha por mutante com o veredito, os hashes antes e depois e o resultado da suíte restaurada.
 
 ## 4. Vereditos
 

@@ -5,7 +5,7 @@ Sem API, sem rede, sem exportação Excel. O núcleo usa Python + `sqlite3` da b
 
 Documentos: `docs/RELATORIO-POC.md` (resultado e recomendação), `docs/INVENTARIO.md`, `docs/ESQUEMA.md` (gerado do código),
 `docs/GARANTIAS.md` (o que o SQLite não dá), `docs/COMPARACAO.md`, `docs/FUNCIONARIOS.md` (cadastro de funcionários, DEV-01B1),
-`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `docs/M1_FUNDACAO_OPERACIONAL.md` (M1, na working tree, não commitada),
+`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `docs/M1_FUNDACAO_OPERACIONAL.md` (M1), `docs/MOVIMENTACOES.md` (M2, na working tree, não commitada),
 `docs/MUTACAO.md` (prova por mutação isolada), `docs/PROTOCOLO_AGENTES.md` (convivência entre agentes), `evidence/`.
 
 ## Preparar o ambiente (uma vez)
@@ -22,7 +22,7 @@ py -3.14 -m venv .venv      # ou o caminho de qualquer Python 3.14.7, por exempl
 ## Rodar
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m pytest -q tests                      # M1 (working tree, sem commit, 30/11/2026): 1201 passam, 4 puladas, sem oráculo; os números do C2 (1136 e 4) são históricos
+.\.venv\Scripts\python.exe -B -m pytest -q tests                      # M2 (working tree, sem commit, 30/11/2026): 1247 passam, 4 puladas, sem oráculo; M1: 1201 e 4; os números do C2 (1136 e 4) são históricos
 $env:CDL_ENGINE_ROOT = 'C:\Projetos\Casa-do-Leite-Excel'              # exemplo: raiz do motor antigo na sua máquina, usada só para leitura
 .\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: não executado após o C2 (expectativa ainda não verificada: 1140)
 .\.venv\Scripts\python.exe -B tests\medidas\medir.py                  # medidas de desempenho -> evidence\medidas.json
@@ -38,7 +38,8 @@ src/casa_v2/persistencia/  esquema (DDL gerado de uma especificação), mapeamen
 src/casa_v2/aplicacao/     servicos.py: criar obrigação, registrar pagamento, consultar posição;
                            funcionarios.py, pagamentos_funcionarios.py, estornos_funcionarios.py, historico_funcionarios.py;
                            consultas_financeiras.py: posição, pendências, histórico unificado e cadastros (DEV-01C2);
-                           M1 (não commitada): configuracao.py, cadastros.py, contas_financeiras.py, _valores.py
+                           M1: configuracao.py, cadastros.py, contas_financeiras.py, _valores.py;
+                           M2 (não commitada): movimentacoes.py (entradas, obrigações e pagamentos de fornecedor)
 src/casa_v2/interface/     adaptadores, fluxos, consultas, formatação, mensagens, submissão e tema (sem Flet e sem SQL)
 src/casa_v2/               navegacao.py, tela_financeiro.py (DEV-01C2) e tela_funcionarios.py (DEV-01C1)
 tests/                     testes; apoio/ (gerador, processo filho), oraculo/ (motor antigo, somente leitura),
