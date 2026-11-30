@@ -27,13 +27,33 @@ _CABECA = re.compile(r"[0-9a-f]{64}", re.ASCII)
 # seguem permitidos enquanto há pendência; todo tipo fora dessa lista (inclusive os novos) é bloqueado por padrão. A
 # liberação é cadastral porque é ela que encerra a pendência, e só pode ser usada sem alterar o Ledger.
 TIPO_LIBERACAO = "liberar_historia_indeterminada"
-TIPOS_CADASTRAIS = frozenset({"cadastrar_funcionario", "renomear_funcionario", "alterar_situacao_funcionario",
-                              TIPO_LIBERACAO})
-TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "registrar_pagamento_funcionario",
-                               "estornar_pagamento_funcionario"})
+TIPO_INICIO_OPERACAO = "configurar_inicio_operacao"
+TIPOS_CADASTRAIS = frozenset({
+    "cadastrar_funcionario",
+    "renomear_funcionario",
+    "alterar_situacao_funcionario",
+    "cadastrar_fornecedor",
+    "renomear_fornecedor",
+    "alterar_situacao_fornecedor",
+    "cadastrar_categoria",
+    "renomear_categoria",
+    "alterar_situacao_categoria",
+    TIPO_LIBERACAO,
+})
+TIPOS_FINANCEIROS = frozenset({
+    "criar_obrigacao",
+    "registrar_pagamento",
+    "registrar_pagamento_funcionario",
+    "estornar_pagamento_funcionario",
+    TIPO_INICIO_OPERACAO,
+    "inicializar_meios_padrao",
+    "abrir_conta_financeira",
+    "renomear_conta_financeira",
+    "alterar_situacao_conta_financeira",
+})
 # Durante a pendência, um tipo cadastral só pode alterar estas tabelas. A classificação por tipo é um NOME informado por
 # quem chama: sem esta conferência, um serviço financeiro poderia gravar obrigações e pagamentos sob um tipo cadastral.
-TABELAS_CADASTRAIS = frozenset({"funcionario"})
+TABELAS_CADASTRAIS = frozenset({"funcionario", "fornecedor", "categoria"})
 TIPO_RESTAURACAO = "restauracao"
 
 
@@ -367,6 +387,38 @@ class RepositorioSqlite:
             con.execute("COMMIT")
         return SituacaoRecuperacao(pendente, tuple(sorted(incertezas)), len(descartados), ger, rev, cab)
 
+    def _consultar_inicio_operacao_con(self, con: sqlite3.Connection) -> tuple[str, str, int, str] | None:
+        verificar_cadeia(con)
+        ops = con.execute(
+            "SELECT operation_id, request_hash, revisao, resultado FROM operacao_registrada "
+            "WHERE tipo = ? ORDER BY seq",
+            (TIPO_INICIO_OPERACAO,),
+        ).fetchall()
+        auds = con.execute(
+            "SELECT operation_id, request_hash, revisao FROM auditoria WHERE tipo = ? ORDER BY seq",
+            (TIPO_INICIO_OPERACAO,),
+        ).fetchall()
+        if len(ops) > 1 or len(auds) > 1 or len(ops) != len(auds):
+            raise CadeiaInvalida("inicio_operacao: configuracao inconsistente")
+        if not ops:
+            return None
+        op_id, req_hash, rev, resultado = ops[0]
+        aud_op_id, aud_req_hash, aud_rev = auds[0]
+        if (op_id, req_hash, rev) != (aud_op_id, aud_req_hash, aud_rev):
+            raise CadeiaInvalida("inicio_operacao: divergencia entre operacao e auditoria")
+        return op_id, req_hash, rev, resultado
+
+    def consultar_inicio_operacao(self) -> tuple[str, str, int, str] | None:
+        """Lê a operação única de início da operação conferindo cadeia de auditoria e correspondência de hash."""
+        con = self._con
+        if con.in_transaction:
+            return self._consultar_inicio_operacao_con(con)
+        con.execute("BEGIN")
+        try:
+            return self._consultar_inicio_operacao_con(con)
+        finally:
+            con.execute("COMMIT")
+
     def verificar_integridade(self) -> dict:
         con = self._con
         integ = [r[0] for r in con.execute("PRAGMA integrity_check")]
@@ -421,10 +473,19 @@ class RepositorioSqlite:
                 "SELECT installation_id, data_corte, revisao, geracao, cabeca_cadeia FROM meta WHERE id = 1").fetchone()
             if esperado_revisao is not None and (esperado_revisao != rev or esperado_cabeca != cab):
                 raise RevisaoDesatualizada("revisao ou cabeca mudou desde a leitura")
+            if tipo == TIPO_INICIO_OPERACAO:
+                ja_inicio = con.execute(
+                    "SELECT COUNT(*) FROM operacao_registrada WHERE tipo = ?",
+                    (TIPO_INICIO_OPERACAO,),
+                ).fetchone()[0]
+                if ja_inicio > 0:
+                    raise domain.ValidationError("inicio_operacao: ja configurada")
             antigo = carregar_ledger(con, corte)
             novo, dados = transformar(antigo)
             if tipo == TIPO_LIBERACAO and novo != antigo:
                 raise RepositorioError("a liberacao nao pode alterar o Ledger")
+            if tipo == TIPO_INICIO_OPERACAO and novo != antigo:
+                raise RepositorioError("configurar_inicio_operacao nao pode alterar o Ledger")
             domain.validate_ledger(novo)
             inserir, atualizar = diferencas(antigo, novo)
             if pendente and tipo in TIPOS_CADASTRAIS and (set(inserir) | set(atualizar)) - TABELAS_CADASTRAIS:

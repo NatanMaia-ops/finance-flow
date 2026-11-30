@@ -763,13 +763,15 @@ def _t_funcionario_e_pagamento(ledger):
     return replace(novo, funcionarios=novo.funcionarios + (domain.Funcionario(g.uid("func-d1"), "Misturado"),)), dados
 
 
-def _t_fornecedor(ledger):
-    return replace(ledger, fornecedores=ledger.fornecedores + (domain.Fornecedor(g.uid("forn-d1"), "Novo"),)), {}
+def _t_conta(ledger):
+    return replace(ledger, contas=ledger.contas + (
+        domain.ContaFinanceira(g.uid("conta-d1"), "Conta Nova", "caixa", Decimal("10.00"), g.CORTE),
+    )), {}
 
 
-def _t_fornecedor_alterado(ledger):
-    return replace(ledger, fornecedores=(replace(ledger.fornecedores[0], nome="Alterado sob tipo cadastral"),)
-                   + ledger.fornecedores[1:]), {}
+def _t_conta_alterada(ledger):
+    return replace(ledger, contas=(replace(ledger.contas[0], nome="Alterada sob tipo cadastral"),)
+                   + ledger.contas[1:]), {}
 
 
 def _t_so_funcionario(ledger):
@@ -777,7 +779,7 @@ def _t_so_funcionario(ledger):
 
 
 FINANCEIRAS = [("obrigacao", _t_obrigacao), ("pagamento", _t_pagamento), ("funcionario_e_pagamento", _t_funcionario_e_pagamento),
-               ("fornecedor", _t_fornecedor), ("fornecedor_alterado", _t_fornecedor_alterado)]
+               ("conta", _t_conta), ("conta_alterada", _t_conta_alterada)]
 TIPOS_CADASTRAIS_DE_FUNCIONARIO = sorted(rp.TIPOS_CADASTRAIS - {rp.TIPO_LIBERACAO})
 
 
@@ -834,7 +836,9 @@ def test_conferencia_de_tabelas_cobre_todos_os_grupos_do_ledger():
     from casa_v2.persistencia.esquema import TABELAS
     grupos = {f for f in domain.Ledger.__dataclass_fields__ if f != "data_corte"}
     assert {t.grupo for t in TABELAS} == grupos
-    assert rp.TABELAS_CADASTRAIS == {"funcionario"} and rp.TABELAS_CADASTRAIS <= {t.nome for t in TABELAS}
+    assert rp.TABELAS_CADASTRAIS == {"funcionario", "fornecedor", "categoria"} and rp.TABELAS_CADASTRAIS <= {
+        t.nome for t in TABELAS
+    }
 
 
 # ================================================================== D2: uma regra semântica para todos os eventos

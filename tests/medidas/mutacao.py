@@ -1,13 +1,24 @@
 """Prova por mutação (não é teste): quebra de propósito uma linha do código da V2, roda os testes que deveriam falhar,
 restaura o arquivo e confere que o teste voltou a passar. Só mexe em src/casa_v2 da V2 (nunca no repositório antigo).
 
-Uso: CDL_ENGINE_ROOT=<raiz antiga> python -B tests/medidas/mutacao.py [saida.txt]
+Isolamento: as mutações NUNCA são aplicadas na working tree. O script copia o projeto (conteúdo atual de src, tests e
+docs, incluindo arquivos modificados e não rastreados, mais pytest.ini) para uma pasta temporária, reexecuta a si mesmo
+lá dentro e confere, no fim, que os hashes dos arquivos originais não mudaram. A pasta temporária é removida ao final,
+mesmo com interrupção.
+
+Uso: CDL_ENGINE_ROOT=<raiz antiga> python -B tests/medidas/mutacao.py [--grupo] [--filtro PREFIXO] [saida.txt]
 """
+import fnmatch
 import hashlib
+import json
 import os
+import secrets
 import re
+import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -269,8 +280,8 @@ MUTACOES_B03 = [
      "if pendente and tipo in TIPOS_CADASTRAIS and (set(inserir) | set(atualizar)) - TABELAS_CADASTRAIS:", "if False:",
      ALVOS_B03),
     ("G2 as tabelas cadastrais incluem tabelas financeiras", R,
-     'TABELAS_CADASTRAIS = frozenset({"funcionario"})',
-     'TABELAS_CADASTRAIS = frozenset({"funcionario", "obrigacao", "pagamento", "fornecedor"})', ALVOS_B03),
+     'TABELAS_CADASTRAIS = frozenset({"funcionario", "fornecedor", "categoria"})',
+     'TABELAS_CADASTRAIS = frozenset({"funcionario", "fornecedor", "categoria", "obrigacao", "pagamento", "conta"})', ALVOS_B03),
     ("G3 a conferencia ignora as alteracoes (so olha as insercoes)", R,
      "(set(inserir) | set(atualizar)) - TABELAS_CADASTRAIS:", "set(inserir) - TABELAS_CADASTRAIS:", ALVOS_B03),
     ("G4 a conferencia ignora as insercoes (so olha as alteracoes)", R,
@@ -358,8 +369,8 @@ MUTACOES_B2 = [
      "                                  esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)", "                                  )",
      ALVOS_B2),
     ("M19 o tipo deixa de estar classificado como financeiro", R,
-     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "registrar_pagamento_funcionario",\n                               "estornar_pagamento_funcionario"})',
-     'TIPOS_FINANCEIROS = frozenset({"criar_obrigacao", "registrar_pagamento", "estornar_pagamento_funcionario"})', ALVOS_B2),
+     '    "registrar_pagamento_funcionario",\n',
+     '', ALVOS_B2),
     ("M20 o tipo passa a ser cadastral (nao bloqueado na pendencia)", R,
      '"alterar_situacao_funcionario",', '"alterar_situacao_funcionario", "registrar_pagamento_funcionario",', ALVOS_B2),
     ("M21 a confirmacao entra no request_hash", PF,
@@ -430,7 +441,7 @@ MUTACOES_B3 = [
      '            if hoje != previa.referencia:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")\n',
      "", ALVOS_B3),
     ("E18 o tipo deixa de estar classificado como financeiro", R,
-     '\n                               "estornar_pagamento_funcionario"})', '})', ALVOS_B3),
+     '    "estornar_pagamento_funcionario",\n', '', ALVOS_B3),
     ("E19 o tipo passa a ser cadastral (nao bloqueado na pendencia)", R,
      '"alterar_situacao_funcionario",', '"alterar_situacao_funcionario", "estornar_pagamento_funcionario",', ALVOS_B3),
     ("E20 o motivo nao entra no request_hash", EF,
@@ -647,6 +658,190 @@ MUTACOES_C2_AJUSTES = [
      ALVOS_C2_AJUSTES),
 ]
 
+CFG = RAIZ / "src" / "casa_v2" / "aplicacao" / "configuracao.py"
+CAD = RAIZ / "src" / "casa_v2" / "aplicacao" / "cadastros.py"
+CNT = RAIZ / "src" / "casa_v2" / "aplicacao" / "contas_financeiras.py"
+ALVOS_M1 = ["tests/test_inicio_operacao.py", "tests/test_cadastros_base.py", "tests/test_contas_financeiras.py"]
+
+# Fundacao operacional M1 (inicio da operacao, cadastros base, meios e contas). Uso: ... mutacao.py --m1 [saida.txt]
+MUTACOES_M1 = [
+    ("M1_1 inicio_operacao aceita data futura", CFG,
+     '        if data_inicio > hoje_atual:\n            raise domain.ValidationError("inicio_operacao: data futura")',
+     '        if False:\n            raise domain.ValidationError("inicio_operacao: data futura")', ALVOS_M1),
+    ("M1_2 inicio_operacao nao verifica request_hash contra resultado", CFG,
+     '        if esperado != req_hash:\n            raise CadeiaInvalida("inicio_operacao: request_hash diverge do resultado persistido")',
+     '        if False:\n            raise CadeiaInvalida("inicio_operacao: request_hash diverge do resultado persistido")', ALVOS_M1),
+    ("M1_3 inicio_operacao permite segunda configuracao na transacao", R,
+     '                if ja_inicio > 0:\n                    raise domain.ValidationError("inicio_operacao: ja configurada")',
+     '                if False:\n                    raise domain.ValidationError("inicio_operacao: ja configurada")', ALVOS_M1),
+    ("M1_4 cadastros ignoram limite de 200 caracteres", CAD,
+     '    if len(nome) > MAX_NOME:', '    if len(nome.strip()) > MAX_NOME:', ALVOS_M1),
+    ("M1_5 cadastros aceitam situacao igual a atual", CAD,
+     '            if antigo.ativo is ativo:\n                raise domain.ValidationError(f"{self._entidade}: situacao ja e a solicitada")',
+     '            if False:\n                raise domain.ValidationError(f"{self._entidade}: situacao ja e a solicitada")', ALVOS_M1),
+    ("M1_6 meios padrao classificam cheque como comum", CAD,
+     '("cheque", "Cheque", "saida", domain.TipoInstrumento.CHEQUE.value),',
+     '("cheque", "Cheque", "saida", domain.TipoInstrumento.COMUM.value),', ALVOS_M1),
+    ("M1_7 inicializacao de meios duplica existentes", CAD,
+     '                if nome.strip().casefold() in existentes:\n                    ja_existentes.append(nome)\n                    continue',
+     '                if False:\n                    ja_existentes.append(nome)\n                    continue', ALVOS_M1),
+    ("M1_8 conta aceita saldo inicial negativo", CNT,
+     '    if type(saldo_centavos) is not int or saldo_centavos < 0 or saldo_centavos > MAX_CENTAVOS:',
+     '    if type(saldo_centavos) is not int or saldo_centavos > MAX_CENTAVOS:', ALVOS_M1),
+    ("M1_9 conta aceita data anterior ao inicio da operacao", CNT,
+     '        if data_abertura < inicio.data:\n            raise domain.ValidationError("conta.data_abertura: anterior ao inicio da operacao")',
+     '        if False:\n            raise domain.ValidationError("conta.data_abertura: anterior ao inicio da operacao")', ALVOS_M1),
+    ("M1_10 conta aceita data futura", CNT,
+     '        if data_abertura > hoje_atual:\n            raise domain.ValidationError("conta.data_abertura: data futura")',
+     '        if False:\n            raise domain.ValidationError("conta.data_abertura: data futura")', ALVOS_M1),
+    ("M1_11 conta aceita tipo diferente de caixa/banco", CNT,
+     '    if norm not in TIPOS_CONTA:', '    if False:', ALVOS_M1),
+    ("M1_12 abertura de conta nao passa precondicao de revisao e cabeca", CNT,
+     '            return replace(ledger, contas=ledger.contas + (nova,)), {"conta_id": conta_id}\n\n'
+     '        return self.repo.executar(\n'
+     '            operation_id=operation_id,\n'
+     '            tipo=tipo_op,\n'
+     '            request_hash=hash_pedido(tipo_op, pedido),\n'
+     '            transformar=transformar,\n'
+     '            esperado_revisao=esperado,\n'
+     '            esperado_cabeca=cabeca,',
+     '            return replace(ledger, contas=ledger.contas + (nova,)), {"conta_id": conta_id}\n\n'
+     '        return self.repo.executar(\n'
+     '            operation_id=operation_id,\n'
+     '            tipo=tipo_op,\n'
+     '            request_hash=hash_pedido(tipo_op, pedido),\n'
+     '            transformar=transformar,\n'
+     '            esperado_revisao=None,\n'
+     '            esperado_cabeca=None,', ALVOS_M1),
+]
+
+
+# ---------------------------------------------------------------------------------------------- isolamento
+ISOLADO = "CDL_MUTACAO_ISOLADO"
+TOKEN = "CDL_MUTACAO_TOKEN"
+MARCA = ".cdl-mutacao-snapshot.json"      # criada so por executar_isolado, na raiz da copia
+PREFIXO_TMP = "cdl-mutacao-"
+ALVO_IMPORTS = "tests/test_mutacao_isolamento.py::test_casa_v2_vem_da_raiz_atual"
+RAIZES_SNAPSHOT = ("src", "tests", "docs")
+ARQUIVOS_SNAPSHOT = ("pytest.ini",)
+# Nada disto entra na copia: caches, bancos, testemunhas, backups, planilhas, segredos e ambientes virtuais.
+PADROES_IGNORADOS = ("__pycache__", "*.py[co]", ".pytest_cache", ".venv", "venv", ".git", ".idea", ".env", ".env.*",
+                     "*.sqlite", "*.sqlite3", "*.db", "*.sqlite-*", "*.testemunha.json*", "*.restauracao.tmp",
+                     "*.sqlite.tmp", "anteriores", "backups", "data", "runtime", "tmp", "*.xlsx", "*.xlsm", "*.xls",
+                     "*.csv", "*.zip", "*.7z", "*.bak", "*.pem", "*.key", "*.pfx", "credenciais*")
+
+
+def _ignorado(nome):
+    return any(fnmatch.fnmatch(nome, p) for p in PADROES_IGNORADOS)
+
+
+def listar_snapshot(raiz):
+    """Caminhos relativos (com '/') do que entra na copia: o conteudo atual da working tree, nao o HEAD."""
+    raiz = Path(raiz)
+    achados = []
+    for base in RAIZES_SNAPSHOT:
+        if not (raiz / base).is_dir():
+            continue
+        for pasta, dirs, arquivos in os.walk(raiz / base):
+            dirs[:] = sorted(d for d in dirs if not _ignorado(d))
+            for a in sorted(arquivos):
+                if not _ignorado(a):
+                    achados.append((Path(pasta) / a).relative_to(raiz).as_posix())
+    achados += [a for a in ARQUIVOS_SNAPSHOT if (raiz / a).is_file()]
+    return sorted(achados)
+
+
+def hashes_de(raiz, arquivos):
+    return {a: hashlib.sha256((Path(raiz) / a).read_bytes()).hexdigest() for a in arquivos}
+
+
+def criar_snapshot(raiz, destino):
+    """Copia os bytes exatos (sem converter fim de linha) e devolve os hashes da origem."""
+    arquivos = listar_snapshot(raiz)
+    for a in arquivos:
+        alvo = Path(destino) / a
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        alvo.write_bytes((Path(raiz) / a).read_bytes())
+    return hashes_de(raiz, arquivos)
+
+
+def _forcar_remocao(funcao, caminho, _exc):
+    os.chmod(caminho, stat.S_IWRITE)
+    funcao(caminho)
+
+
+def _remover_temporario(tmp, raiz):
+    """Remove somente a pasta temporaria criada por este script; recusa qualquer caminho que toque o original."""
+    tmp, raiz = Path(tmp).resolve(), Path(raiz).resolve()
+    if not tmp.name.startswith(PREFIXO_TMP) or tmp == raiz or raiz in tmp.parents or tmp in raiz.parents:
+        raise RuntimeError(f"recusei remover {tmp.name}: nao e uma pasta temporaria isolada")
+    shutil.rmtree(tmp, onerror=_forcar_remocao)
+
+
+def executar_isolado(raiz, args, comando=None, base_tmp=None):
+    """Roda o proprio script (ou `comando(copia)`, nos testes) numa copia temporaria. Devolve (codigo, original_intacto)."""
+    raiz = Path(raiz).resolve()
+    arquivos = listar_snapshot(raiz)
+    antes = hashes_de(raiz, arquivos)
+    tmp = Path(tempfile.mkdtemp(prefix=PREFIXO_TMP, dir=base_tmp))
+    copia = tmp / "projeto"
+    copia.mkdir()
+    codigo, erro = None, None
+    try:
+        criar_snapshot(raiz, copia)
+        if hashes_de(copia, arquivos) != antes:
+            raise RuntimeError("a copia nao confere com a origem; nada foi mutado")
+        token = secrets.token_hex(16)
+        (copia / MARCA).write_text(json.dumps({"token": token, "origem": str(raiz), "arquivos": antes}), encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        env.update({ISOLADO: "1", TOKEN: token, "PYTHONDONTWRITEBYTECODE": "1"})
+        cmd = comando(copia) if comando else [sys.executable, "-B", str(copia / "tests" / "medidas" / "mutacao.py"), *args]
+        codigo = subprocess.run(cmd, cwd=copia, env=env, stdin=subprocess.DEVNULL).returncode
+    except BaseException as exc:             # Ctrl+C, timeout, falha de copia: o original so e lido, nunca escrito
+        erro = exc
+    finally:
+        depois = hashes_de(raiz, arquivos)
+        _remover_temporario(tmp, raiz)
+    intacto = depois == antes
+    print(f"isolamento: {len(arquivos)} arquivos conferidos; original {'INTACTO' if intacto else 'ALTERADO'}; "
+          f"copia temporaria removida: {not tmp.exists()}", flush=True)
+    if erro is not None:
+        raise erro
+    return codigo, intacto
+
+
+def conferir_snapshot(raiz, token):
+    """Roda no filho: so aceita mutar se RAIZ e um snapshot criado por executar_isolado (marca + token + hashes)."""
+    try:
+        marca = json.loads((Path(raiz) / MARCA).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "sem marca de snapshot"
+    if not token or marca.get("token") != token:
+        return "token do snapshot nao confere"
+    if Path(marca.get("origem", "")).resolve() == Path(raiz).resolve():
+        return "a raiz e a propria origem"
+    if listar_snapshot(raiz) != sorted(marca["arquivos"]) or hashes_de(raiz, marca["arquivos"]) != marca["arquivos"]:
+        return "o snapshot nao confere com o manifesto"
+    return None
+
+
+def _argumentos_absolutos(args):
+    """Resolve o arquivo de saida contra o diretorio atual do chamador (a copia roda em outro cwd)."""
+    return [str(Path(a).resolve()) if not a.startswith("--") and (i == 0 or args[i - 1] != "--filtro") else a
+            for i, a in enumerate(args)]
+
+
+def validar_trechos(mutacoes):
+    """Antes de aplicar qualquer mutacao: cada trecho original tem de existir exatamente uma vez no arquivo."""
+    problemas = []
+    for nome, arquivo, de, _para, _alvos in mutacoes:
+        original = arquivo.read_bytes().decode("utf-8")
+        eol = "\r\n" if "\r\n" in original else "\n"
+        n = original.count(de.replace("\n", eol))
+        if n != 1:
+            problemas.append(f"{nome}: trecho original com {n} ocorrencias em {arquivo.name} (esperado 1)")
+    return problemas
+
 
 def rodar(alvos):
     """Roda os alvos e devolve (codigo de saida, ultima linha, testes que falharam, erros de coleta/ambiente)."""
@@ -681,13 +876,31 @@ def sha(b):
 
 def main():
     args = sys.argv[1:]
+    if os.environ.get(ISOLADO) != "1":
+        codigo, intacto = executar_isolado(RAIZ, _argumentos_absolutos(args))
+        raise SystemExit(codigo if intacto else 3)
+    motivo = conferir_snapshot(RAIZ, os.environ.get(TOKEN))
+    if motivo:
+        raise SystemExit(f"recusado: mutacoes so rodam no snapshot criado pelo proprio harness ({motivo}); copia temporaria isolada")
     mutacoes = MUTACOES
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
-                 "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES}
+                 "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
+                 "--m1": MUTACOES_M1}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
+    if args[:1] == ["--filtro"]:
+        prefixo, args = args[1], args[2:]
+        mutacoes = [m for m in mutacoes if m[0].startswith(prefixo)]
+        if not mutacoes:
+            raise SystemExit(f"nenhuma mutacao comeca com {prefixo!r}")
     saida = args[0] if args else None
+    rc, resumo, _, _ = rodar([ALVO_IMPORTS])      # prova que casa_v2 e importado desta raiz (a copia), nao da origem
+    if rc != 0:
+        raise SystemExit(f"os imports nao apontam para o snapshot ({resumo}); nada foi mutado")
+    problemas = validar_trechos(mutacoes)
+    if problemas:
+        raise SystemExit("trechos originais nao conferem; nada foi mutado:\n" + "\n".join(problemas))
     # A suite original tem de passar antes de qualquer mutacao; senao "falhou" nao prova nada.
     for alvos in {tuple(m[4]) for m in mutacoes}:
         rc, resumo, _, _ = rodar(list(alvos))
@@ -697,6 +910,7 @@ def main():
     for nome, arquivo, de, para, alvos in mutacoes:
         bruto = arquivo.read_bytes()          # bytes originais: a restauracao nao pode mudar fins de linha
         antes = sha(bruto)
+        assert RAIZ in arquivo.resolve().parents, f"{nome}: alvo fora da copia isolada"
         original = bruto.decode("utf-8")
         eol = "\r\n" if "\r\n" in original else "\n"
         de, para = de.replace("\n", eol), para.replace("\n", eol)

@@ -33,3 +33,5 @@ Escopo autorizado, HEAD esperado, código/arquivos afetados, critérios de aceit
 
 ## Atenção
 Não confundir aprovação técnica em relatório com permissão para executar uma mudança. Ao avaliar algo ainda não testado, dizer "inspeção estática favorável" e solicitar validação antes de recomendar commit.
+
+Concorrência: antes de validar, confira processos concorrentes e o estado Git conforme `docs/PROTOCOLO_AGENTES.md`; revisor trabalha em modo somente leitura e não aceita resultado de execução com alteração externa inesperada.

@@ -146,17 +146,22 @@ e `pendente`. A pendência acumula: `pendente = incerteza desta restauração OU
 então restaurar um backup antigo e limpo não apaga uma pendência anterior, e restaurar um backup tirado durante a pendência
 a traz de volta.
 
-**Bloqueio.** Com pendência, as operações financeiras (`criar_obrigacao`, `registrar_pagamento`) são recusadas. Consultas,
-backups, replay de operações já registradas e as operações cadastrais de funcionários continuam. Todo tipo de operação fora de
+**Bloqueio.** Com pendência, as operações financeiras (`criar_obrigacao`, `registrar_pagamento`, pagamentos e estornos de
+funcionário e, na M1, início da operação, meios padrão e contas) são recusadas. Consultas, backups, replay de operações já
+registradas e as operações cadastrais de funcionários, fornecedores e categorias continuam (a classificação completa está em
+`docs/M1_FUNDACAO_OPERACIONAL.md`, seção 2). Todo tipo de operação fora de
 `TIPOS_CADASTRAIS` é bloqueado por padrão, inclusive os futuros; um teste exige que cada `tipo=` da camada de aplicação esteja
 classificado.
 
 **Tipo cadastral não altera dados financeiros.** O tipo é um nome informado por quem chama `executar`. Por isso, durante a
-pendência, uma operação de tipo cadastral só pode alterar a tabela `funcionario`: depois de `diferencas()` (que cobre as 13
+pendência, uma operação de tipo cadastral só pode alterar as tabelas `funcionario`, `fornecedor` e `categoria` (a M1
+ampliou o conjunto; antes era só `funcionario`): depois de `diferencas()` (que cobre as 13
 tabelas, isto é, todos os grupos do Ledger, e recusa remoção, reordenação, mudança de fato imutável e de `data_corte`) e
 antes de qualquer gravação, `executar` confere as tabelas tocadas e recusa com `HistoriaPendente`. A recusa não grava Ledger,
 elo, revisão nem consome o `operation_id`: o mesmo id e pedido passa depois da liberação. Testado com obrigação, pagamento,
-fornecedor novo, fornecedor alterado e funcionário misturado com pagamento, nos três tipos cadastrais e na liberação.
+conta nova, conta alterada e funcionário misturado com pagamento, em todos os tipos cadastrais (`TIPOS_CADASTRAIS`) e na liberação.
+Os testes que antes usavam fornecedor como exemplo de dado financeiro passaram a usar conta, porque fornecedor virou
+cadastral na M1.
 Limites que continuam:
 - **Fora da pendência não há conferência de tabelas**: a classificação por tipo vale só como regra do bloqueio (comportamento
   anterior preservado, e há teste que o documenta).

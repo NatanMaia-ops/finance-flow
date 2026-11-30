@@ -26,10 +26,10 @@ from uuid import UUID, uuid5
 from ..dominio import calculations as calc
 from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite, Resultado, RevisaoDesatualizada, agora_utc
+from ._valores import MAX_CENTAVOS, centavos_de_decimal as _centavos, decimal_de_centavos as _decimal
 from .servicos import hash_pedido
 
 TIPO_OPERACAO = "pagamento_avulso_funcionario"          # tipo da Operacao no domínio
-MAX_CENTAVOS = 99_999_999_999_999                         # 999999999999.99, o limite do domínio
 MAX_OBSERVACAO = 500
 DESCRICAO_TECNICA = "Pagamento avulso de funcionario"
 CONDICAO_TECNICA = "A vista"
@@ -58,16 +58,6 @@ class PreviaPagamento:
     token_confirmacao: str | None
     revisao: int
     cabeca: str
-
-
-def _centavos(valor: Decimal) -> int:
-    if valor != valor.quantize(Decimal("0.01")):
-        raise domain.ValidationError("valor monetario sem exatidao de centavos")
-    return int(valor.scaleb(2))
-
-
-def _decimal(centavos: int) -> Decimal:
-    return Decimal(centavos).scaleb(-2)
 
 
 def _pedido_canonico(funcionario_id, conta_id, meio_id, categoria_id, data: date, valor_centavos: int,

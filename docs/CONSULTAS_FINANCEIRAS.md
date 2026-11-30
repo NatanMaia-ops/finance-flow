@@ -51,6 +51,11 @@ inclusive durante `HistoriaPendente`.
   e `beneficiario_id`.
 
 ### 1.4 Cadastros auxiliares e lacuna de inicialização
+
+> Atualização da M1 (working tree, ainda não commitada; ver `docs/M1_FUNDACAO_OPERACIONAL.md`): a lacuna descrita abaixo
+> foi tratada pela M1, que criou os serviços de cadastro de fornecedores e categorias, a inicialização dos oito meios padrão
+> e a abertura de contas. O texto abaixo é o diagnóstico original do C2 e fica como registro.
+
 - `listar_cadastros(incluir_inativos=True)` lista fornecedores, categorias, contas, meios e funcionários existentes no
   `Ledger` para alimentar os filtros de consulta.
 - **Fato diagnosticado sobre a inicialização do banco:** `RepositorioSqlite.criar()` cria o banco vazio (`revisao=0`),
