@@ -5,7 +5,7 @@ Skills próprias ficam em `.agents/skills/<nome>/SKILL.md` (uma cópia só, vers
 ## Como os agentes descobrem as skills (verificado nesta sessão)
 
 - **Antigravity:** lê `.agents/skills/*/SKILL.md` do workspace (documentado em `~/.gemini/antigravity/builtin/skills/agy-customizations`). Se um dia as skills forem movidas, `.agents/skills.json` com `{"entries":[{"path":"..."}]}` aponta o diretório. Se ele também lê `~/.agents/skills` não foi verificado.
-- **Claude Code:** lê `~/.claude/skills` (as globais são links para `~/.agents/skills`) e `.claude/skills` do projeto. **Não lê `.agents/skills`**: as skills `casa-*` não aparecem na lista de skills do Claude Code. Opções, sem duplicar arquivos: criar localmente um link (junção) `.claude\skills` para `.agents\skills`, ou apontar a skill pelo caminho no pedido. A decisão é do Rodrigo; não foi feita aqui.
+- **Claude Code:** lê `~/.claude/skills` (as globais são links para `~/.agents/skills`) e `.claude/skills` do projeto. **Não lê `.agents/skills` diretamente.** Neste computador existe uma junção local `.claude\skills` apontando para `.agents\skills`, ignorada pelo Git (`.git/info/exclude`) e por isso não versionada: quem clonar o repositório precisa recriá-la (ou apontar a skill pelo caminho no pedido). Com a junção, as 15 skills locais foram confirmadas na lista de skills de uma sessão do Claude Code. A origem exata da descoberta (a junção do projeto ou outro mecanismo) não foi isolada.
 
 ## Matriz de ativação (local + global)
 
