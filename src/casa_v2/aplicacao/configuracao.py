@@ -69,9 +69,17 @@ class ServicoConfiguracaoOperacao:
         if data_inicio > hoje_atual:
             raise domain.ValidationError("inicio_operacao: data futura")
         pedido = {"data_inicio_operacao": data_inicio.isoformat()}
+
+        def transformar(ledger):
+            # Com data de corte, a abertura de conta só é possível nela (e exige início <= abertura): um início posterior ao
+            # corte impediria para sempre abrir qualquer conta. Decidido dentro da transação, antes de gravar qualquer coisa.
+            if ledger.data_corte is not None and data_inicio > ledger.data_corte:
+                raise domain.ValidationError("inicio_operacao: posterior ao corte")
+            return ledger, dict(pedido)
+
         return self.repo.executar(
             operation_id=operation_id,
             tipo=TIPO_INICIO_OPERACAO,
             request_hash=hash_pedido(TIPO_INICIO_OPERACAO, pedido),
-            transformar=lambda ledger: (ledger, dict(pedido)),
+            transformar=transformar,
         )

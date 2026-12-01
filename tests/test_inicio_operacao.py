@@ -83,11 +83,12 @@ def test_bloqueio_durante_historia_pendente(repo, banco, tmp_path, relogio):
     with RepositorioSqlite.abrir(banco, relogio=relogio) as r:
         svc = ServicoConfiguracaoOperacao(r, hoje=lambda: HOJE)
         with pytest.raises(HistoriaPendente):
-            svc.configurar_inicio_operacao(operation_id=op(301), data_inicio=date(2026, 10, 1))
+            svc.configurar_inicio_operacao(operation_id=op(301), data_inicio=date(2026, 1, 1))
         _liberar(r)
-        res = svc.configurar_inicio_operacao(operation_id=op(301), data_inicio=date(2026, 10, 1))
+        # o banco desta fixture tem corte em 01/01/2026: o início não pode ser posterior a ele (M3.5-A)
+        res = svc.configurar_inicio_operacao(operation_id=op(301), data_inicio=date(2026, 1, 1))
         assert res.replay is False
-        assert svc.exigir_inicio_operacao().data == date(2026, 10, 1)
+        assert svc.exigir_inicio_operacao().data == date(2026, 1, 1)
 
 
 def test_configurar_inicio_nao_pode_alterar_ledger(tmp_path, relogio):
@@ -161,3 +162,41 @@ def test_backup_e_restore_preservam_inicio_operacao(tmp_path, relogio):
         svc_dest = ServicoConfiguracaoOperacao(r_dest, hoje=lambda: HOJE)
         assert svc_dest.exigir_inicio_operacao().data == date(2026, 11, 17)
         assert r_dest.verificar_integridade()["integrity_check"] == ["ok"]
+
+
+# ------------------------------------------------------------------------------------------------ M3.5-A: início x data de corte
+def _marcas_banco(r):
+    e = r.carregar()
+    con = r._con
+    return (e.revisao, e.cabeca, con.execute("SELECT COUNT(*) FROM operacao_registrada").fetchone()[0],
+            con.execute("SELECT COUNT(*) FROM auditoria").fetchone()[0])
+
+
+def test_com_corte_inicio_posterior_ao_corte_e_recusado_sem_rastro_e_sem_consumir_o_operation_id(tmp_path, relogio):
+    with RepositorioSqlite.criar(tmp_path / "v2.sqlite", data_corte=date(2026, 9, 1), relogio=relogio) as r:
+        svc = ServicoConfiguracaoOperacao(r, hoje=lambda: HOJE)
+        antes = _marcas_banco(r)
+        with pytest.raises(domain.ValidationError, match="posterior ao corte"):
+            svc.configurar_inicio_operacao(operation_id=op(1), data_inicio=date(2026, 9, 2))
+        assert _marcas_banco(r) == antes and svc.obter_inicio_operacao() is None
+        # a recusa não consumiu o operation_id: o mesmo id vale para um pedido válido
+        res = svc.configurar_inicio_operacao(operation_id=op(1), data_inicio=date(2026, 9, 1))
+        assert res.replay is False and svc.exigir_inicio_operacao().data == date(2026, 9, 1)
+
+
+@pytest.mark.parametrize("inicio", [date(2026, 9, 1), date(2026, 8, 15)])
+def test_com_corte_inicio_no_corte_ou_antes_e_aceito_com_replay_idempotente(tmp_path, relogio, inicio):
+    with RepositorioSqlite.criar(tmp_path / "v2.sqlite", data_corte=date(2026, 9, 1), relogio=relogio) as r:
+        svc = ServicoConfiguracaoOperacao(r, hoje=lambda: HOJE)
+        primeiro = svc.configurar_inicio_operacao(operation_id=op(1), data_inicio=inicio)
+        depois = _marcas_banco(r)
+        again = svc.configurar_inicio_operacao(operation_id=op(1), data_inicio=inicio)
+        assert primeiro.replay is False and again.replay is True and _marcas_banco(r) == depois
+        assert r.carregar().ledger.data_corte == date(2026, 9, 1)            # o corte não foi tocado
+        assert r.verificar_integridade()["integrity_check"] == ["ok"]
+
+
+def test_sem_corte_inicio_continua_livre_ate_hoje(tmp_path, relogio):
+    with _repo_sem_corte(tmp_path, relogio) as r:
+        svc = ServicoConfiguracaoOperacao(r, hoje=lambda: HOJE)
+        assert svc.configurar_inicio_operacao(operation_id=op(1), data_inicio=HOJE).replay is False
