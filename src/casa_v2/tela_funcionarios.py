@@ -6,6 +6,7 @@ from typing import Callable
 
 import flet as ft
 
+from .componentes import aba, marcar_aba, titulo_pagina
 from .interface.adaptadores import AdaptadorFuncionarios, AdaptadorHistorico, cadastros_de_pagamento
 from .interface.fluxos import FluxoPagamento, FluxoEstorno
 from .interface.mensagens import ler_seguro
@@ -318,8 +319,7 @@ class TelaFuncionarios:
                 ("Histórico e estornos", "Consulte pagamentos e solicite estornos integrais."),
             )[indice]
             for n, botao in enumerate(self.navegacao):
-                botao.bgcolor = tema.DOURADO if n == indice else tema.SUPERFICIE
-                botao.color = tema.TEXTO
+                marcar_aba(botao, n == indice)
             self.page.update()
         return escolher
 
@@ -327,7 +327,7 @@ class TelaFuncionarios:
         self.carregar()
         self.limpar_previa_pagamento()
         self.atualizar_selecao_pagamento()
-        self.titulo_secao = ft.Text("Funcionários", size=28, weight=ft.FontWeight.BOLD, color=tema.TEXTO)
+        self.titulo_secao = titulo_pagina("Funcionários")
         self.descricao_secao = ft.Text("Cadastre e gerencie os funcionários do negócio.", color=tema.SECUNDARIO)
         primario = estilo_primario()
         for botao in (self.btn_confirmar_pagamento, self.btn_previa_estorno, self.btn_confirmar_estorno):
@@ -354,8 +354,7 @@ class TelaFuncionarios:
             ft.Column([ft.ResponsiveRow([lancamento, previa_pag], spacing=16, run_spacing=16)], visible=False),
             ft.Column([ft.ResponsiveRow([historico, estorno], spacing=16, run_spacing=16)], visible=False),
         ]
-        self.navegacao = [ft.Button(texto, on_click=self.navegar(i), color=tema.TEXTO,
-                                    bgcolor=tema.DOURADO if i == 0 else tema.SUPERFICIE)
+        self.navegacao = [aba(texto, self.navegar(i), i == 0)
                           for i, texto in enumerate(("Cadastro", "Pagamento", "Histórico e estorno"))]
         return ft.Column([self.titulo_secao, self.descricao_secao, ft.Row(self.navegacao, wrap=True, spacing=8),
             self.status, ft.Container(content=ft.ResponsiveRow([

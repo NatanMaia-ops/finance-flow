@@ -15,7 +15,7 @@ from typing import Callable
 
 import flet as ft
 
-from .interface import tema
+from .interface import tema, tokens
 from .interface.consultas import (
     CHAVE_TODOS,
     JANELA_TODAS,
@@ -31,6 +31,7 @@ from .interface.consultas import (
     PosicaoContaVisao,
     PosicaoFinanceiraVisao,
 )
+from .componentes import aba, cartao_interno, marcar_aba, titulo_pagina
 from .interface.mensagens import ler_seguro
 from .navegacao import (
     EstruturaNavegacao,
@@ -79,13 +80,14 @@ def _bloco_metrica(titulo: str, valor: str, detalhe: str, *, cor_valor: str = te
                    destaque: bool = False) -> ft.Container:
     return ft.Container(
         content=ft.Column([
-            ft.Text(titulo, size=13, color=tema.SECUNDARIO, weight=ft.FontWeight.W_500),
-            ft.Text(valor, size=26 if destaque else 20, weight=ft.FontWeight.BOLD, color=cor_valor),
-            ft.Text(detalhe, size=12, color=tema.SECUNDARIO),
+            ft.Text(titulo, size=13, color=tema.DOURADO if destaque else tema.SECUNDARIO, weight=ft.FontWeight.W_500),
+            ft.Text(valor, size=tokens.TAM_SALDO_CONSOLIDADO if destaque else 20, weight=ft.FontWeight.BOLD,
+                    color=tema.BRANCO if destaque else cor_valor),
+            ft.Text(detalhe, size=12, color=tema.BRANCO if destaque else tema.SECUNDARIO),
         ], spacing=4),
         padding=14,
-        bgcolor=tema.SUPERFICIE,
-        border_radius=10,
+        bgcolor=tema.MARROM if destaque else tema.SUPERFICIE,
+        border_radius=tokens.RAIO_CARTAO,
         border=ft.Border.all(2, tema.DOURADO) if destaque else None,
         expand=1,
     )
@@ -97,9 +99,12 @@ def _cartao_conta(conta: PosicaoContaVisao) -> ft.Container:
     rotulo_saldo = "Saldo real (negativo)" if negativo else "Saldo real"
     corpo = [
         ft.Text(conta.nome, size=16, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
-        ft.Text(f"Tipo: {conta.natureza_conta}", size=13, color=tema.SECUNDARIO),
+        ft.Row([ft.Icon(ft.Icons.ACCOUNT_BALANCE if conta.natureza_conta.casefold() == "banco" else ft.Icons.POINT_OF_SALE,
+                        color=tema.MARROM, size=20),
+                ft.Text(f"Tipo: {conta.natureza_conta}", size=13, color=tema.SECUNDARIO),
+                ft.Text("Ativa" if conta.ativo else "Inativa", size=12, color=tema.SECUNDARIO)], wrap=True, spacing=8),
         ft.Text(rotulo_saldo, size=12, color=tema.ALERTA if negativo else tema.SECUNDARIO, weight=ft.FontWeight.W_500),
-        ft.Text(conta.saldo_real, size=24, weight=ft.FontWeight.BOLD, color=tema.ALERTA if negativo else tema.TEXTO),
+        ft.Text(conta.saldo_real, size=tokens.TAM_SALDO_INDIVIDUAL, weight=ft.FontWeight.BOLD, color=tema.ALERTA if negativo else tema.TEXTO),
     ]
     if conta.cheques_a_compensar_centavos > 0:
         corpo.append(ft.Text(f"Cheques a compensar: {conta.cheques_a_compensar} · Saldo após cheques: "
@@ -107,12 +112,11 @@ def _cartao_conta(conta: PosicaoContaVisao) -> ft.Container:
     if not conta.ativo:
         corpo.append(ft.Text("Conta inativa: não recebe novos lançamentos; o saldo continua valendo.", size=12,
                              color=tema.SECUNDARIO, italic=True))
-    return ft.Container(
-        content=ft.Column(corpo, spacing=4),
+    return cartao_interno(
+        ft.Column(corpo, spacing=4),
         padding=14,
-        bgcolor=tema.SUPERFICIE if conta.ativo else tema.BORDA,
-        border_radius=10,
-        border=ft.Border.all(2, tema.ALERTA) if negativo else (None if conta.ativo else ft.Border.all(1, tema.SECUNDARIO)),
+        fundo=tema.SUPERFICIE if conta.ativo else tema.BORDA,
+        borda=ft.Border.all(2, tema.ALERTA) if negativo else ft.Border.all(1, tema.BORDA if conta.ativo else tema.SECUNDARIO),
         expand=1,
     )
 
@@ -145,7 +149,7 @@ def _grade_de_cartoes(cartoes: list[ft.Container], largura, por_linha: int | Non
         linhas.append(ft.Row(
             grupo,
             spacing=RESPIRO_CARTOES,
-            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+            vertical_alignment=ft.CrossAxisAlignment.STRETCH if len(grupo) > 1 else ft.CrossAxisAlignment.START,
             intrinsic_height=len(grupo) > 1,
         ))
     return linhas
@@ -203,7 +207,7 @@ class TelaFinanceiro:
         self.indice_secao = 0
         self.beneficiarios_todos: tuple[OpcaoFiltro, ...] = ()
 
-        self.titulo_secao = ft.Text(SECOES_METADATA[0][0], size=28, weight=ft.FontWeight.BOLD, color=tema.TEXTO)
+        self.titulo_secao = titulo_pagina(SECOES_METADATA[0][0])
         self.descricao_secao = ft.Text(SECOES_METADATA[0][1], color=tema.SECUNDARIO)
         self.status = ft.Text(value="", color=tema.SECUNDARIO)
         # Erro geral (aparece no topo) e erro por seção. O erro de uma seção aparece uma única vez, no cartão da própria
@@ -335,13 +339,16 @@ class TelaFinanceiro:
         self.aviso_escopo.value = ("Ainda não existem: cancelamento e estorno de obrigação e de pagamento de fornecedor, "
                                    "correção de lançamento e eventos de cheque.")
 
-    def definir_inicio(self, bloco: ft.Control) -> None:
+    def definir_inicio(self, bloco: ft.Control, atalhos: ft.Control | None = None) -> None:
         """Liga o bloco de preparo e atalhos do Início (antes de ``construir_conteudo``)."""
         self.bloco_inicio = bloco
+        self.atalhos_inicio = atalhos
 
     def definir_inicio_visivel(self, visivel: bool) -> None:
         if self.bloco_inicio is not None:
-            self.bloco_inicio.visible = visivel
+            self.bloco_inicio.visible = visivel and bool(self.bloco_inicio.controls[0].visible)
+        if getattr(self, 'atalhos_inicio', None) is not None:
+            self.atalhos_inicio.visible = visivel
 
     def definir_sub_abas_visiveis(self, visivel: bool) -> None:
         self.barra_movimentacoes.visible = visivel
@@ -357,7 +364,8 @@ class TelaFinanceiro:
 
     def _montar_grades(self) -> None:
         self.resumo_pendencias.controls = _grade_de_cartoes(self.cartoes_resumo_pendencias, self._largura)
-        self.cards_consolidados.controls = _grade_de_cartoes(self.cartoes_posicao, self._largura)
+        self.cards_consolidados.controls = (_grade_de_cartoes(self.cartoes_posicao[:1], self._largura, 1)
+                                           + _grade_de_cartoes(self.cartoes_posicao[1:], self._largura))
         if self.cartoes_contas:               # sem cartões, a mensagem (vazio ou erro) já está nos controles e é preservada
             self.lista_contas_posicao.controls = _grade_de_cartoes(
                 self.cartoes_contas, self._largura, _colunas_de_contas(self._largura))
@@ -745,20 +753,20 @@ class TelaFinanceiro:
         self.page.update()
 
     def mostrar_secao(self, indice: int, titulo: str | None = None, descricao: str | None = None) -> None:
-        """Mostra a seção ``indice`` sem consultar nem atualizar a página (usada também pelo shell das quatro áreas)."""
+        """Mostra a seção ``indice`` sem consultar nem atualizar a página (usada também pelo shell das áreas financeiras: Início, Movimentações e Pendências)."""
         self.indice_secao = indice
         for n, secao in enumerate(self.secoes):
             secao.visible = n == indice
         padrao_titulo, padrao_descricao = METADATA_SECOES[indice]
         self.titulo_secao.value = titulo or padrao_titulo
         self.descricao_secao.value = descricao or padrao_descricao
+        self.descricao_secao.visible = indice != 1
         for n, botao in enumerate(self.navegacao):
-            botao.bgcolor = tema.DOURADO if n == indice else tema.SUPERFICIE
-            botao.color = tema.TEXTO
+            marcar_aba(botao, n == indice)
         for n, botao in self.sub_botoes.items():
-            botao.bgcolor = tema.DOURADO if n == indice else tema.SUPERFICIE
-            botao.color = tema.TEXTO
+            marcar_aba(botao, n == indice)
         self.barra_referencia.visible = indice in (0, 1)
+        self.aviso_escopo.visible = indice != 1
 
     def definir_abas_visiveis(self, visivel: bool) -> None:
         """Esconde as abas internas quando o shell já oferece a navegação entre as áreas."""
@@ -832,8 +840,7 @@ class TelaFinanceiro:
             painel(
                 "Posição individual por conta financeira",
                 [self.lista_contas_posicao],
-                "Saldo real de cada conta, inclusive as inativas. O disponível operacional é só consolidado e não "
-                "representa o saldo de uma conta.",
+                "Saldos reais, inclusive das contas inativas.",
             ),
             painel(
                 "Posição consolidada",
@@ -873,19 +880,13 @@ class TelaFinanceiro:
                 self.secoes.append(ft.Column([formulario], spacing=16, visible=False,
                                              horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
             self.sub_botoes = {
-                indice: ft.Button(texto, on_click=self.navegar_movimentacoes(indice), color=tema.TEXTO,
-                                  bgcolor=tema.SUPERFICIE)
+                indice: aba(texto, self.navegar_movimentacoes(indice))
                 for indice, texto in ((SECAO_ENTRADA, "Registrar entrada"), (SECAO_OBRIGACAO, "Registrar obrigação"),
                                       (2, "Histórico"))
             }
             self.barra_movimentacoes.controls = list(self.sub_botoes.values())
         self.navegacao = [
-            ft.Button(
-                texto,
-                on_click=self.navegar(i),
-                color=tema.TEXTO,
-                bgcolor=tema.DOURADO if i == 0 else tema.SUPERFICIE,
-            )
+            aba(texto, self.navegar(i), i == 0)
             for i, (texto, _) in enumerate(SECOES_METADATA)
         ]
         self.barra_abas = ft.Row(self.navegacao, wrap=True, spacing=8, run_spacing=8)
@@ -901,8 +902,9 @@ class TelaFinanceiro:
                 *([self.bloco_inicio] if self.bloco_inicio is not None else []),
                 self.barra_referencia,
                 *self.secoes,
+                *([self.atalhos_inicio] if getattr(self, 'atalhos_inicio', None) is not None else []),
             ],
-            spacing=16,
+            spacing=8,
             scroll=ft.ScrollMode.AUTO,
             expand=True,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,

@@ -621,8 +621,8 @@ MUTACOES_C2_AJUSTES = [
      "        border=ft.Border.all(2, tema.DOURADO) if destaque else None,\n        expand=1,\n    )",
      "        border=ft.Border.all(2, tema.DOURADO) if destaque else None,\n        expand=1,\n        height=120,\n    )", ALVOS_C2_AJUSTES),
     ("A10b P5 cartoes de conta ganham altura fixa", TF,
-     "        border=ft.Border.all(2, tema.ALERTA) if negativo else (None if conta.ativo else ft.Border.all(1, tema.SECUNDARIO)),\n        expand=1,\n    )",
-     "        border=ft.Border.all(2, tema.ALERTA) if negativo else (None if conta.ativo else ft.Border.all(1, tema.SECUNDARIO)),\n        expand=1,\n        height=120,\n    )", ALVOS_C2_AJUSTES),
+     "        borda=ft.Border.all(2, tema.ALERTA) if negativo else ft.Border.all(1, tema.BORDA if conta.ativo else tema.SECUNDARIO),\n        expand=1,\n    )",
+     "        borda=ft.Border.all(2, tema.ALERTA) if negativo else ft.Border.all(1, tema.BORDA if conta.ativo else tema.SECUNDARIO),\n        expand=1,\n        height=120,\n    )", ALVOS_C2_AJUSTES),
     ("A11 P5 grade de cartoes ignora o redimensionamento da janela", NAV,
      "            ouvinte(atual if atual_valida else None)", "            pass", ALVOS_C2_AJUSTES),
     ("A13 P1 dropdown deixa de ocupar a coluna e volta a cortar o valor selecionado", TF,
@@ -659,6 +659,19 @@ MUTACOES_C2_AJUSTES = [
      "                              ft.Text(i.situacao, col={\"xs\": 4, \"sm\": 3},\n"
      "                                      color=tema.ALERTA if i.estornado else tema.SUCESSO)], spacing=8),",
      ALVOS_C2_AJUSTES),
+]
+
+# M4.2-D2: prova localizada da navegação, dos cartões, dos estados de preparo e da confirmação de criação.
+ALVOS_D2 = ["tests/test_inicio_premium.py", "tests/test_navegacao_cinco_areas.py", "tests/test_inicializacao.py"]
+MUTACOES_D2 = [
+    ("D2_1 selecao invertida", NAV, "            selecionado = item.chave == self.ativo\n",
+     "            selecionado = item.chave != self.ativo\n", ALVOS_D2),
+    ("D2_2 icone bancario incorreto", TF, 'conta.natureza_conta.casefold() == "banco"',
+     'conta.natureza_conta.casefold() != "banco"', ALVOS_D2),
+    ("D2_3 estado de preparo invertido", RAIZ / "src" / "casa_v2" / "tela_inicio.py",
+     "        concluido = passo is None\n", "        concluido = passo is not None\n", ALVOS_D2),
+    ("D2_4 criacao sem confirmacao", RAIZ / "src" / "casa_v2" / "main.py",
+     "criar_banco_novo(self.caminhos, confirmado=True)", "criar_banco_novo(self.caminhos, confirmado=False)", ALVOS_D2),
 ]
 
 CFG = RAIZ / "src" / "casa_v2" / "aplicacao" / "configuracao.py"
@@ -976,7 +989,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

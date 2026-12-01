@@ -1,20 +1,21 @@
 ---
 name: casa-ux-workflow
-description: Orientar o desenho da interface do Casa do Leite V2 pela rotina do cliente (quatro áreas aprovadas, menos cliques, formulários, mensagens e prevenção de erros). Usar antes de montar ou revisar telas e fluxos.
+description: Orientar o desenho da interface do Casa do Leite V2 pela rotina do cliente (cinco áreas aprovadas, menos cliques, formulários, mensagens e prevenção de erros). Usar antes de montar ou revisar telas e fluxos.
 ---
 
 # Fluxo de uso — Casa do Leite V2
 
 Quem usa é o financeiro de um laticínio, no dia a dia: lançar o que entrou, registrar contas a pagar, pagar (inteiro ou em parcelas), conferir o que está pendente e o saldo. A tela deve servir essa rotina, não exibir o sistema.
 
-## Quatro áreas aprovadas (não criar telas redundantes)
+## Cinco áreas aprovadas: quatro operacionais e uma administrativa (não criar telas redundantes)
 
 - **Início:** posição (saldo por conta, pendências, disponível) e atalhos para o que se faz todo dia.
 - **Movimentações:** entradas e pagamentos, com histórico; é onde se registra.
 - **Pendências:** obrigações em aberto por vencimento (vencidas, hoje, próximos dias), com o pagamento a partir da linha.
 - **Cadastros:** fornecedores, categorias, contas, meios e funcionários.
+- **Sistema (administrativa, separada da operação no menu):** backup e segurança dos dados; sem restauração pela tela.
 
-Telas atuais (`tela_financeiro.py`, `tela_funcionarios.py`, `navegacao.py`) migram para essa estrutura sem duplicar fluxo. Funcionalidade nova precisa caber em uma das quatro.
+Telas atuais (`tela_financeiro.py`, `tela_funcionarios.py`, `navegacao.py`) migram para essa estrutura sem duplicar fluxo. Funcionalidade nova precisa caber em uma das cinco.
 
 ## Princípios
 

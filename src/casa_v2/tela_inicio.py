@@ -12,7 +12,8 @@ from typing import Callable
 
 import flet as ft
 
-from .interface import tema
+from .interface import tema, tokens
+from .componentes import cartao_interno
 from .interface.inicio import (
     DESTINO_CONTAS,
     DESTINO_INICIO,
@@ -35,7 +36,8 @@ class PainelInicio:
         self.fluxo = FluxoInicioOperacao(repo, hoje=hoje)
         self.estado: EstadoOperacao | None = None
         self.status = ft.Text(color=tema.SECUNDARIO)
-        self.passos = ft.Column(spacing=8)
+        self.passos = ft.Column(spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        self.progresso = ft.Text(color=tema.SECUNDARIO, weight=ft.FontWeight.W_600)
         self.data = ft.TextField(label="Data de início da operação (dd/mm/aaaa)", on_change=self.mudou, col={"xs": 12, "md": 6})
         self.previa = ft.Text(color=tema.TEXTO)
         self.btn_previa = ft.Button("Ver consequências da data", on_click=self.gerar_previa, style=estilo_primario())
@@ -52,16 +54,16 @@ class PainelInicio:
             self.previa,
         ], spacing=10, visible=False)
         self.lido = ft.Text(color=tema.TEXTO, visible=False)
-        self.painel_preparo = painel("Preparar a operação", [self.passos, self.formulario, self.status],
+        self.painel_preparo = painel("Preparar a operação", [self.progresso, self.passos, self.formulario, self.status],
                                      "O que falta para começar a registrar. Cadastre fornecedores, categorias e "
                                      "funcionários só quando precisar deles.")
-        self.btn_entrada = ft.Button("Registrar entrada", on_click=self._ir("entrada"), style=estilo_primario())
-        self.btn_obrigacao = ft.Button("Registrar obrigação", on_click=self._ir("obrigacao"), style=estilo_primario())
-        self.btn_pendencias = ft.OutlinedButton("Ver pendências", on_click=self._ir("pendencias"))
-        self.btn_cadastros = ft.OutlinedButton("Abrir Cadastros", on_click=self._ir("cadastros"))
+        self.btn_entrada = ft.Button("Registrar entrada", icon=ft.Icons.ADD_CIRCLE_OUTLINE, on_click=self._ir("entrada"), style=estilo_primario())
+        self.btn_obrigacao = ft.Button("Registrar obrigação", icon=ft.Icons.NOTE_ADD_OUTLINED, on_click=self._ir("obrigacao"), style=estilo_primario())
+        self.btn_pendencias = ft.OutlinedButton("Ver pendências", icon=ft.Icons.PENDING_ACTIONS, on_click=self._ir("pendencias"))
+        self.btn_cadastros = ft.OutlinedButton("Abrir Cadastros", icon=ft.Icons.FOLDER_SHARED, on_click=self._ir("cadastros"))
         self.atalhos = painel("Atalhos", [self.lido, ft.Row([self.btn_entrada, self.btn_obrigacao, self.btn_pendencias,
                                                    self.btn_cadastros], wrap=True, spacing=8, run_spacing=8)])
-        self.conteudo = ft.Column([self.painel_preparo, self.atalhos], spacing=16,
+        self.conteudo = ft.Column([self.painel_preparo], spacing=16,
                                   horizontal_alignment=ft.CrossAxisAlignment.STRETCH, visible=False)
 
     def _ir(self, destino: str):
@@ -76,12 +78,17 @@ class PainelInicio:
         self.btn_confirmar.disabled = True
         self.btn_cancelar.visible = False
 
-    def _linha_passo(self, passo) -> ft.Control:
-        texto = ft.Text(passo.texto, col={"xs": 12, "md": 8})
-        if passo.chave == DESTINO_INICIO:
-            return ft.ResponsiveRow([texto], spacing=8)
-        botao = ft.OutlinedButton(ROTULO_DESTINO[passo.chave], on_click=self._ir(passo.chave))
-        return ft.ResponsiveRow([texto, ft.Container(botao, col={"xs": 12, "md": 4})], spacing=8, run_spacing=4)
+    def _linha_passo(self, chave, numero, titulo, passo) -> ft.Control:
+        concluido = passo is None
+        itens = [ft.Text(f"{numero}. {titulo}", weight=ft.FontWeight.W_600, color=tema.TEXTO),
+                 ft.Text("Concluído" if concluido else "Pendente", color=tema.SUCESSO if concluido else tema.ATENCAO)]
+        if passo is not None:
+            itens.append(ft.Text(passo.texto, color=tema.SECUNDARIO))
+            if chave != DESTINO_INICIO:
+                itens.append(ft.OutlinedButton(ROTULO_DESTINO[chave], on_click=self._ir(chave)))
+        return cartao_interno(ft.Column(itens, spacing=tokens.ESPACO_S),
+                              fundo=tema.SUPERFICIE_SUCESSO if concluido else tema.SUPERFICIE,
+                              borda=ft.Border.all(1, tema.BORDA), data="concluido" if concluido else "pendente")
 
     def carregar(self) -> None:
         estado, erro = ler_seguro(lambda: consultar_estado_operacao(self.repo, self._hoje))
@@ -90,7 +97,12 @@ class PainelInicio:
             return
         self.estado = estado
         self.sugestao.value = f"Sugestão: a data de hoje, {formatar_data(self._hoje())}. Nada é gravado até você confirmar."
-        self.passos.controls = [self._linha_passo(p) for p in estado.passos]
+        pendentes = {p.chave: p for p in estado.passos}
+        self.progresso.value = f"{3 - len(pendentes)} de 3 etapas concluídas"
+        etapas = ((DESTINO_INICIO, "Definir início da operação"), (DESTINO_MEIOS, "Inicializar meios de pagamento"),
+                  (DESTINO_CONTAS, "Abrir primeira conta"))
+        self.passos.controls = [self._linha_passo(chave, n, titulo, pendentes.get(chave))
+                                for n, (chave, titulo) in enumerate(etapas, 1)]
         pendente_inicio = not estado.inicio_definido
         self.formulario.visible = pendente_inicio
         if not pendente_inicio:
@@ -101,6 +113,7 @@ class PainelInicio:
         self.lido.visible = estado.inicio_definido
         # Preparada: o bloco de preparo some e ficam os atalhos, com a data de início somente para leitura.
         self.painel_preparo.visible = not estado.preparada
+        self.conteudo.visible = not estado.preparada
         if estado.preparada:
             self.status.value = ""
 
@@ -157,5 +170,4 @@ class PainelInicio:
     def construir(self) -> ft.Column:
         self._limpar_previa()
         self.carregar()
-        self.conteudo.visible = True
         return self.conteudo

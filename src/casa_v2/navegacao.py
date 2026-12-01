@@ -1,8 +1,8 @@
-"""Estrutura compartilhada de layout e navegação lateral Flet (DEV-01C2; quatro áreas na M3.1).
+"""Estrutura compartilhada de layout e navegação lateral Flet (DEV-01C2; quatro áreas na M3.1, cinco na M4.2-D1).
 
 Preserva a identidade visual aprovada no C1 (``tema.py``), oferece responsividade para janelas grandes, médias e
 reduzidas (alternando entre barra lateral fixa e cabeçalho compacto quando a largura cai abaixo de ``LARGURA_COMPACTA``)
-e organiza a aplicação nas quatro áreas aprovadas, reaproveitando as telas existentes:
+e organiza a aplicação nas cinco áreas aprovadas, reaproveitando as telas existentes:
 1. Início: preparo de primeiro acesso e atalhos (``tela_inicio``, M3.4) e posição financeira (``TelaFinanceiro``, seção
    Posição Financeira).
 2. Movimentações: histórico de pagamentos e de entradas (``TelaFinanceiro``, seção Histórico) e os formulários de
@@ -10,6 +10,7 @@ e organiza a aplicação nas quatro áreas aprovadas, reaproveitando as telas ex
 3. Pendências: obrigações de fornecedores (``TelaFinanceiro``, seção Pendências), com a ação Pagar (parcial ou total).
 4. Cadastros (M3.3): funcionários (``TelaFuncionarios``, C1 integral), fornecedores, categorias, contas financeiras e
    meios de pagamento (``tela_cadastros``).
+5. Sistema (M4.2-D1): backup e segurança (``tela_backup``), separado das áreas operacionais no menu lateral.
 """
 from __future__ import annotations
 
@@ -19,16 +20,18 @@ from typing import Callable
 
 import flet as ft
 
-from .interface import tema
+from .interface import tema, tokens
+from .componentes import PESO_NORMAL, PESO_SEMIBOLD, estilo_primario, painel, tema_da_pagina, titulo_pagina  # noqa: F401  (reexportados: as telas importam daqui)
 
 MODULO_INICIO = "inicio"
 MODULO_MOVIMENTACOES = "movimentacoes"
 MODULO_PENDENCIAS = "pendencias_pagamentos"
 MODULO_CADASTROS = "cadastros"
+MODULO_SISTEMA = "sistema"
 MODULO_FUNCIONARIOS = MODULO_CADASTROS  # os funcionários agora vivem em Cadastros; o nome antigo continua válido
 LARGURA_COMPACTA = 800  # abaixo disso o menu lateral (250) deixaria os filtros estreitos demais
-LARGURA_MENU = 250  # cabe "Movimentações (atual)" em uma linha
-LARGURA_ITEM_MENU = LARGURA_MENU - 2 * 20  # a barra lateral tem 20 de respiro de cada lado
+LARGURA_MENU = tokens.LARGURA_MENU  # cabe "Movimentações (atual)" em uma linha (240; a referência de projeto era 232)
+LARGURA_ITEM_MENU = LARGURA_MENU - 2 * tokens.RESPIRO_MENU  # a barra lateral tem o respiro dos tokens de cada lado
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class ItemNavegacao:
     chave: str
     titulo: str
     icone: object
+    rodape: bool = False   # True: fica na parte inferior do menu lateral, separado das áreas operacionais
 
 
 ITENS_PRINCIPAIS: tuple[ItemNavegacao, ...] = (
@@ -43,6 +47,7 @@ ITENS_PRINCIPAIS: tuple[ItemNavegacao, ...] = (
     ItemNavegacao(MODULO_MOVIMENTACOES, "Movimentações", ft.Icons.SWAP_HORIZ),
     ItemNavegacao(MODULO_PENDENCIAS, "Pendências", ft.Icons.PENDING_ACTIONS),
     ItemNavegacao(MODULO_CADASTROS, "Cadastros", ft.Icons.FOLDER_SHARED),
+    ItemNavegacao(MODULO_SISTEMA, "Sistema", ft.Icons.SETTINGS, rodape=True),
 )
 
 # Seção da TelaFinanceiro que cada área financeira mostra e o título da área; a descrição de cada seção, que inclui
@@ -61,36 +66,16 @@ TITULOS_JANELA = {
     MODULO_MOVIMENTACOES: "Casa do Leite · Movimentações",
     MODULO_PENDENCIAS: "Casa do Leite · Pendências",
     MODULO_CADASTROS: "Casa do Leite · Cadastros",
+    MODULO_SISTEMA: "Casa do Leite · Sistema",
 }
 
 
 def configurar_pagina(page, titulo: str) -> None:
     page.title = titulo
     page.theme_mode = ft.ThemeMode.LIGHT
-    page.theme = ft.Theme(color_scheme_seed=tema.MARROM)
+    page.theme = tema_da_pagina()
     page.bgcolor = tema.FUNDO
     page.padding = 0
-
-
-def estilo_primario() -> ft.ButtonStyle:
-    # Desabilitado precisa parecer desabilitado: a cor fixa de antes deixava o botão inativo igual ao ativo.
-    return ft.ButtonStyle(
-        bgcolor={ft.ControlState.DISABLED: tema.BORDA, ft.ControlState.DEFAULT: tema.MARROM},
-        color={ft.ControlState.DISABLED: tema.SECUNDARIO, ft.ControlState.DEFAULT: tema.BRANCO},
-    )
-
-
-def painel(titulo: str, controles: list, subtitulo: str | None = None, col: dict | None = None) -> ft.Container:
-    conteudo = [ft.Text(titulo, size=18, weight=ft.FontWeight.BOLD, color=tema.TEXTO)]
-    if subtitulo:
-        conteudo.append(ft.Text(subtitulo, color=tema.SECUNDARIO, size=13))
-    return ft.Container(
-        content=ft.Column(conteudo + controles, spacing=12),
-        padding=18,
-        bgcolor=tema.BRANCO,
-        border_radius=12,
-        col=col or {"xs": 12},
-    )
 
 
 class EstruturaNavegacao:
@@ -114,7 +99,8 @@ class EstruturaNavegacao:
         self.botoes_compactos: dict[str, ft.Button] = {}
         self.sidebar = self._montar_sidebar()
         self.barra_compacta = self._montar_barra_compacta()
-        self.area_conteudo = ft.Container(expand=True, max_width=1200, padding=24, bgcolor=tema.FUNDO)
+        self.area_conteudo = ft.Container(expand=True, max_width=tokens.CONTEUDO_MAXIMO, padding=tokens.PADDING_CONTEUDO,
+                                          bgcolor=tema.FUNDO)
         self.atualizar_destaque()
 
     def _acao_item(self, chave: str):
@@ -127,15 +113,16 @@ class EstruturaNavegacao:
     def _estilo_item(selecionado: bool) -> ft.ButtonStyle:
         return ft.ButtonStyle(
             bgcolor=tema.DOURADO if selecionado else tema.MARROM,
-            shape=ft.RoundedRectangleBorder(radius=8),
-            padding=ft.Padding.all(10),
+            overlay_color=ft.Colors.with_opacity(0.14, tema.DOURADO),
+            shape=ft.RoundedRectangleBorder(radius=tokens.RAIO_CONTROLE),
+            padding=ft.Padding.symmetric(horizontal=tokens.ESPACO_M, vertical=tokens.ESPACO_M),
             alignment=ft.Alignment.CENTER_LEFT,
         )
 
     def _montar_sidebar(self) -> ft.Container:
-        controles_menu = []
+        controles_menu, rodape = [], []
         for item in self.itens:
-            icone = ft.Icon(item.icone, size=20)
+            icone = ft.Icon(item.icone, size=tokens.ICONE_NAVEGACAO)
             rotulo = ft.Text(item.titulo, expand=True)
             # TextButton (e não Container com clique): entra na ordem de foco do Tab, ativa com Enter/Espaço e expõe Invoke no UIA.
             # (Um invólucro ft.Semantics com exclude_semantics expunha um botão cujo Invoke não fazia nada: verificado.)
@@ -143,44 +130,58 @@ class EstruturaNavegacao:
                 content=ft.Row([icone, rotulo], spacing=10),
                 style=self._estilo_item(False),
                 width=LARGURA_ITEM_MENU,
+                height=tokens.ALTURA_BOTAO_REFERENCIA,
                 on_click=self._acao_item(item.chave) if self._ao_selecionar is not None else None,
             )
             self.botoes_laterais[item.chave] = bloco
-            controles_menu.append(bloco)
+            (rodape if item.rodape else controles_menu).append(bloco)
 
+        # Sistema (rodapé) fica abaixo de um espaço flexível e de um divisor: separado da operação financeira. Sem item de rodapé
+        # (telas isoladas) o menu é o de sempre, sem espaçador.
+        separacao = [ft.Container(expand=True), ft.Divider(height=1, color=tema.DOURADO),
+                     ft.Text("ADMINISTRAÇÃO", color=tema.DOURADO, size=tokens.TAM_AUXILIAR), *rodape] if rodape else []
         return ft.Container(
             width=LARGURA_MENU,
             bgcolor=tema.MARROM,
-            padding=20,
+            padding=ft.Padding.symmetric(horizontal=tokens.RESPIRO_MENU, vertical=tokens.ESPACO_XL),
             content=ft.Column([
                 ft.Icon(ft.Icons.AGRICULTURE, color=tema.DOURADO, size=34),
-                ft.Text("Casa do Leite", color=tema.BRANCO, size=20, weight=ft.FontWeight.BOLD),
-                ft.Text("Gestão Financeira Rural", color=tema.DOURADO, size=12),
+                ft.Text("Casa do Leite", color=tema.BRANCO, size=20, weight=PESO_SEMIBOLD),
+                ft.Text("Gestão Financeira Rural", color=tema.DOURADO, size=tokens.TAM_AUXILIAR),
                 ft.Divider(color=tema.DOURADO),
+                ft.Text("OPERAÇÃO", color=tema.DOURADO, size=tokens.TAM_AUXILIAR),
                 *controles_menu,
-            ], spacing=12),
+                *separacao,
+            ], spacing=tokens.ESPACO_M, expand=bool(rodape)),
         )
 
     def _montar_barra_compacta(self) -> ft.Container:
         botoes = []
         for item in self.itens:
+            # O nome completo e o estado permanecem no conteúdo semântico do botão nativo.
             btn = ft.Button(
-                item.titulo,
+                content=ft.Column([ft.Icon(item.icone, size=20),
+                                   ft.Text(item.titulo, size=12, text_align=ft.TextAlign.CENTER)],
+                                  spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                                  alignment=ft.MainAxisAlignment.CENTER),
+                expand=1,
                 on_click=self._acao_item(item.chave) if self._ao_selecionar is not None else None,
+                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=tokens.RAIO_CONTROLE),
+                                     padding=ft.Padding.symmetric(horizontal=2, vertical=tokens.ESPACO_S)),
             )
             self.botoes_compactos[item.chave] = btn
             botoes.append(btn)
         return ft.Container(
             visible=False,
             bgcolor=tema.MARROM,
-            padding=12,
+            padding=tokens.ESPACO_M,
             content=ft.Column([
                 ft.Row([
                     ft.Icon(ft.Icons.AGRICULTURE, color=tema.DOURADO, size=24),
                     ft.Text("Casa do Leite", color=tema.BRANCO, size=17, weight=ft.FontWeight.BOLD),
                     ft.Text("· Gestão Financeira Rural", color=tema.DOURADO, size=12),
                 ], wrap=True, spacing=8),
-                ft.Row(botoes, wrap=True, spacing=8, run_spacing=8),
+                ft.Row(botoes, spacing=4, vertical_alignment=ft.CrossAxisAlignment.STRETCH, intrinsic_height=True),
             ], spacing=8),
         )
 
@@ -194,15 +195,16 @@ class EstruturaNavegacao:
             bloco = self.botoes_laterais[item.chave]
             icone, rotulo = bloco.content.controls
             bloco.style = self._estilo_item(selecionado)
-            icone.color = tema.MARROM if selecionado else tema.DOURADO
-            rotulo.color = tema.MARROM if selecionado else tema.BRANCO
-            rotulo.weight = ft.FontWeight.BOLD if selecionado else ft.FontWeight.NORMAL
+            icone.color = tema.TEXTO if selecionado else tema.DOURADO
+            rotulo.color = tema.TEXTO if selecionado else tema.BRANCO
+            rotulo.weight = PESO_SEMIBOLD if selecionado else PESO_NORMAL
             rotulo.value = f"{item.titulo} (atual)" if selecionado else item.titulo
 
             btn = self.botoes_compactos[item.chave]
             btn.bgcolor = tema.DOURADO if selecionado else tema.SUPERFICIE
             btn.color = tema.TEXTO
-            btn.content = f"{item.titulo} (atual)" if selecionado else item.titulo
+            btn.content.controls[1].value = f"{item.titulo} (atual)" if selecionado else item.titulo
+            btn.content.controls[1].weight = PESO_SEMIBOLD if selecionado else PESO_NORMAL
 
     def ajustar_largura(self, largura: int | float | None = None) -> None:
         largura_valida = isinstance(largura, (int, float)) and not isinstance(largura, bool) and largura > 0
@@ -211,7 +213,7 @@ class EstruturaNavegacao:
         compacto = atual_valida and atual < LARGURA_COMPACTA
         self.sidebar.visible = not compacto
         self.barra_compacta.visible = compacto
-        self.area_conteudo.padding = 14 if compacto else 24
+        self.area_conteudo.padding = tokens.PADDING_CONTEUDO_COMPACTO if compacto else tokens.PADDING_CONTEUDO
         for ouvinte in self._ouvintes_largura:
             ouvinte(atual if atual_valida else None)
 
@@ -239,9 +241,9 @@ class EstruturaNavegacao:
 
 
 class AplicacaoCasaDoLeite:
-    """Aplicação desktop Flet com as quatro áreas: Início, Movimentações, Pendências e Cadastros."""
+    """Aplicação desktop Flet com as cinco áreas: Início, Movimentações, Pendências, Cadastros e Sistema."""
 
-    def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today):
+    def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today, pasta_backups=None):
         from .tela_financeiro import TelaFinanceiro
         from .tela_funcionarios import TelaFuncionarios
         from .tela_cadastros import AreaCadastros
@@ -262,12 +264,19 @@ class AplicacaoCasaDoLeite:
         )
         self.container_financeiro = ft.Container(expand=True, visible=True)
         self.container_funcionarios = ft.Container(expand=True, visible=False)
+        self.container_sistema = ft.Container(expand=True, visible=False)
         self.form_entrada = FormularioEntrada(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas)
         self.form_obrigacao = FormularioObrigacao(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas)
         self.painel_pagamento = PainelPagamentoFornecedor(
             page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas, ao_fechar=self._fechar_pagamento)
 
         self.area_cadastros = AreaCadastros(page, repo, hoje=hoje, ao_alterar=self.atualizar_apos_cadastro)
+        # M4.1/M4.2-D1: com a pasta de backups da sessão, a área Sistema mostra o painel de backup (uma única instância, criada aqui
+        # e nunca recriada ao navegar); sem ela (demonstrações, testes de tela isolada) Sistema só informa que não há pasta.
+        self.painel_backup = None
+        if pasta_backups is not None:
+            from .tela_backup import PainelBackup
+            self.painel_backup = PainelBackup(page, repo, pasta_backups)
         self.painel_inicio = PainelInicio(page, repo, hoje=hoje, ao_configurar=self.atualizar_apos_cadastro,
                                           ao_ir=self.ir_para)
         for formulario in (self.form_entrada, self.form_obrigacao):
@@ -321,10 +330,14 @@ class AplicacaoCasaDoLeite:
         self.modulo_atual = chave
         self.estrutura.definir_ativo(chave)
         em_cadastros = chave == MODULO_CADASTROS
-        self.container_financeiro.visible = not em_cadastros
+        em_sistema = chave == MODULO_SISTEMA
+        self.container_financeiro.visible = not (em_cadastros or em_sistema)
         self.container_funcionarios.visible = em_cadastros
+        self.container_sistema.visible = em_sistema
         self.page.title = TITULOS_JANELA[chave]
-        if em_cadastros:
+        if em_sistema:
+            pass          # o painel de backup mantém o próprio estado: navegar até aqui não reconfere nem recria nada
+        elif em_cadastros:
             self.area_cadastros.carregar()
             self.funcionarios.carregar()
             self.funcionarios.atualizar_historico()
@@ -351,19 +364,28 @@ class AplicacaoCasaDoLeite:
         conteudo_funcionarios.scroll = None
         return self.area_cadastros.construir(conteudo_funcionarios)
 
+    def _montar_area_sistema(self) -> ft.Control:
+        if self.painel_backup is not None:
+            return self.painel_backup.construir_area()
+        return ft.Column([titulo_pagina("Sistema"), ft.Text("Esta sessão não tem pasta de backups configurada.",
+                                                            color=tema.SECUNDARIO)], spacing=tokens.ESPACO_M)
+
     def montar(self) -> None:
         configurar_pagina(self.page, TITULOS_JANELA[MODULO_INICIO])
         self.financeiro.definir_movimentacoes(
             entrada=self.form_entrada.construir(), obrigacao=self.form_obrigacao.construir(),
             painel_pagamento=self.painel_pagamento.conteudo, ao_pagar=self._abrir_pagamento)
-        self.financeiro.definir_inicio(self.painel_inicio.construir())
+        self.financeiro.definir_inicio(self.painel_inicio.construir(), self.painel_inicio.atalhos)
         self.container_financeiro.content = self.financeiro.construir_conteudo()
         self.financeiro.definir_abas_visiveis(False)
         self._mostrar_area_financeira(MODULO_INICIO)
         self.container_funcionarios.content = self._montar_area_cadastros()
+        self.container_sistema.content = self._montar_area_sistema()
         pilha = ft.Column(
-            [self.container_financeiro, self.container_funcionarios],
+            [self.container_financeiro, self.container_funcionarios, self.container_sistema],
             expand=True,
             spacing=0,
         )
         self.page.add(self.estrutura.montar(pilha))
+        if self.painel_backup is not None and hasattr(self.page, "run_task"):
+            self.page.run_task(self.painel_backup.conferir)      # a conferência das cópias roda fora da thread da tela

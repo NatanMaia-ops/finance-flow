@@ -64,7 +64,7 @@ def _textos_botoes(controle) -> list[str]:
     return achados
 
 
-def test_aplicacao_abre_no_inicio_navega_pelas_quatro_areas_e_nao_altera_revisao(tmp_path):
+def test_aplicacao_abre_no_inicio_navega_pelas_cinco_areas_e_nao_altera_revisao(tmp_path):
     async def fluxo():
         repo = demo.preparar_repositorio_demo(tmp_path)
         try:
@@ -75,8 +75,8 @@ def test_aplicacao_abre_no_inicio_navega_pelas_quatro_areas_e_nao_altera_revisao
             est = app.estrutura
             fin = app.financeiro
 
-            # As quatro áreas aprovadas, nesta ordem, e nenhuma aba interna duplicando a navegação.
-            assert [i.titulo for i in est.itens] == ["Início", "Movimentações", "Pendências", "Cadastros"]
+            # As cinco áreas aprovadas, nesta ordem, e nenhuma aba interna duplicando a navegação.
+            assert [i.titulo for i in est.itens] == ["Início", "Movimentações", "Pendências", "Cadastros", "Sistema"]
             assert not fin.barra_abas.visible
 
             # Início: posição financeira.
@@ -88,7 +88,7 @@ def test_aplicacao_abre_no_inicio_navega_pelas_quatro_areas_e_nao_altera_revisao
             assert fin.barra_referencia.visible
             assert len(fin.cartoes_posicao) == 4
             assert len(fin.cartoes_contas) == 2
-            assert est.botoes_compactos[MODULO_INICIO].content == "Início (atual)"
+            assert est.botoes_compactos[MODULO_INICIO].content.controls[1].value == "Início (atual)"
             # Acessibilidade: cada área é um botão nativo (foco por Tab, Enter e Invoke do UIA) com o estado no nome.
             assert all(isinstance(est.botoes_laterais[i.chave], ft.TextButton) for i in est.itens)
             assert est.botoes_laterais[MODULO_INICIO].content.controls[1].value == "Início (atual)"
@@ -102,8 +102,8 @@ def test_aplicacao_abre_no_inicio_navega_pelas_quatro_areas_e_nao_altera_revisao
             assert "data do pagamento" in fin.descricao_secao.value
             assert "estado atual do livro financeiro" in fin.descricao_secao.value
             assert "data de referência" in fin.descricao_secao.value
-            assert est.botoes_compactos[MODULO_INICIO].content == "Início"
-            assert est.botoes_compactos[MODULO_MOVIMENTACOES].content == "Movimentações (atual)"
+            assert est.botoes_compactos[MODULO_INICIO].content.controls[1].value == "Início"
+            assert est.botoes_compactos[MODULO_MOVIMENTACOES].content.controls[1].value == "Movimentações (atual)"
             assert est.botoes_laterais[MODULO_MOVIMENTACOES].content.controls[1].value == "Movimentações (atual)"
             assert est.botoes_laterais[MODULO_INICIO].content.controls[1].value == "Início"
 
@@ -119,7 +119,7 @@ def test_aplicacao_abre_no_inicio_navega_pelas_quatro_areas_e_nao_altera_revisao
             await app.selecionar_modulo(MODULO_CADASTROS)
             assert app.container_funcionarios.visible and not app.container_financeiro.visible
             assert pagina.title == "Casa do Leite · Cadastros"
-            assert est.botoes_compactos[MODULO_CADASTROS].content == "Cadastros (atual)"
+            assert est.botoes_compactos[MODULO_CADASTROS].content.controls[1].value == "Cadastros (atual)"
             assert app.funcionarios.titulo_secao.size < 28  # subtítulo dentro de Cadastros, sem competir com o título da área
 
             # Área desconhecida é ignorada sem alterar o estado.
@@ -346,12 +346,12 @@ def test_responsividade_evento_width_fallback_e_clique_na_barra_compacta(tmp_pat
             await est.botoes_compactos[MODULO_FUNCIONARIOS].on_click(None)
             assert app.modulo_atual == MODULO_FUNCIONARIOS
             assert app.container_funcionarios.visible and not app.container_financeiro.visible
-            assert "(atual)" in est.botoes_compactos[MODULO_FUNCIONARIOS].content
+            assert "(atual)" in est.botoes_compactos[MODULO_FUNCIONARIOS].content.controls[1].value
 
             await est.botoes_compactos[MODULO_PENDENCIAS].on_click(None)
             assert app.modulo_atual == MODULO_PENDENCIAS
             assert app.container_financeiro.visible and not app.container_funcionarios.visible
-            assert "(atual)" in est.botoes_compactos[MODULO_PENDENCIAS].content
+            assert "(atual)" in est.botoes_compactos[MODULO_PENDENCIAS].content.controls[1].value
 
             # M3: transição de volta acima de 760px via e.width (mesmo com page.width desatualizado em 500)
             pagina.width = 500

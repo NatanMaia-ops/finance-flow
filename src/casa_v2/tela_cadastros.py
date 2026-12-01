@@ -22,6 +22,7 @@ from .interface.cadastros import (
 )
 from .interface.mensagens import Desfecho, ler_seguro
 from .interface.submissao import Intencao, SubmissaoEmAndamento
+from .componentes import aba, marcar_aba, titulo_pagina
 from .navegacao import estilo_primario, painel
 from .tela_financeiro import COL_INTEIRA, COL_METADE, _campo_largo
 
@@ -367,8 +368,7 @@ class AreaCadastros:
         for n, secao in enumerate(self.secoes):
             secao.visible = n == indice
         for n, botao in enumerate(self.botoes):
-            botao.bgcolor = tema.DOURADO if n == indice else tema.SUPERFICIE
-            botao.color = tema.TEXTO
+            marcar_aba(botao, n == indice)
 
     def _escolher(self, indice: int):
         async def escolher(e):
@@ -381,11 +381,10 @@ class AreaCadastros:
     def construir(self, conteudo_funcionarios: ft.Control) -> ft.Column:
         self.secoes = [conteudo_funcionarios, self.fornecedores.construir(), self.categorias.construir(),
                        self.contas.construir(), self.meios.construir()]
-        self.botoes = [ft.Button(t, on_click=self._escolher(i), color=tema.TEXTO, bgcolor=tema.SUPERFICIE)
-                       for i, t in enumerate(SECOES_CADASTROS)]
+        self.botoes = [aba(t, self._escolher(i)) for i, t in enumerate(SECOES_CADASTROS)]
         self.mostrar(0)
         return ft.Column([
-            ft.Text("Cadastros", size=28, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+            titulo_pagina("Cadastros"),
             ft.Text("Pessoas, contas e itens usados nos lançamentos.", color=tema.SECUNDARIO),
             ft.Row(self.botoes, wrap=True, spacing=8, run_spacing=8),
             *self.secoes,

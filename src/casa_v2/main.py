@@ -46,9 +46,22 @@ class Inicializador:
         configurar_pagina(self.page, TITULO_INICIAL)
         self.page.controls.clear()
         self.page.add(ft.Container(
-            content=ft.Column([painel(titulo, corpo + [ft.Row(acoes, wrap=True, spacing=8, run_spacing=8), self.aviso_saida])],
-                              horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-            padding=24, expand=True, bgcolor=tema.FUNDO))
+            content=ft.Column([
+                ft.Container(
+                    content=ft.Column([
+                        ft.Row([ft.Icon(ft.Icons.AGRICULTURE, color=tema.DOURADO, size=32),
+                                ft.Text("Casa do Leite", size=22, weight=ft.FontWeight.W_600, color=tema.MARROM)],
+                               alignment=ft.MainAxisAlignment.CENTER),
+                        ft.Text("Boas-vindas" if titulo == "Criar um banco novo?" else "Abertura do sistema",
+                                size=28, weight=ft.FontWeight.W_600, color=tema.TEXTO,
+                                text_align=ft.TextAlign.CENTER),
+                        painel(titulo, corpo + [ft.Row(acoes, wrap=True, spacing=8, run_spacing=8), self.aviso_saida]),
+                    ], spacing=16, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                    width=640,
+                ),
+            ], scroll=ft.ScrollMode.AUTO, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+               alignment=ft.MainAxisAlignment.CENTER, expand=True),
+            padding=24, expand=True, bgcolor=tema.FUNDO, alignment=ft.Alignment.CENTER))
 
     def _mostrar_confirmacao(self) -> None:
         self.btn_criar = ft.Button("Criar banco novo", on_click=self.criar, style=estilo_primario())
@@ -64,6 +77,7 @@ class Inicializador:
     def _mostrar_erro(self, mensagem: str) -> None:
         self._mostrar("Não foi possível abrir o banco",
                       [ft.Text(mensagem, color=tema.ALERTA),
+                       ft.Text(f"Local: {self.caminhos.banco}", color=tema.SECUNDARIO),
                        ft.Text("Nenhum arquivo foi alterado, recriado ou apagado.", color=tema.SECUNDARIO)],
                       [ft.OutlinedButton("Fechar", on_click=self.sair)])
 
@@ -88,7 +102,7 @@ class Inicializador:
     def _entrar(self, repo) -> None:
         self.repo = repo
         self.page.controls.clear()
-        self.app = AplicacaoCasaDoLeite(self.page, repo, hoje=self._hoje)
+        self.app = AplicacaoCasaDoLeite(self.page, repo, hoje=self._hoje, pasta_backups=self.caminhos.backups)
         self.app.montar()
 
         async def fechar(e):

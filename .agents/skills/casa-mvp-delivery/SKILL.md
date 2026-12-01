@@ -5,7 +5,7 @@ description: Conduzir o Casa do Leite V2 para a entrega do MVP, limitando escopo
 
 # Entrega do MVP — Casa do Leite V2
 
-O objetivo é a rotina financeira do cliente funcionando, não um ERP. A interface definitiva tem quatro áreas: Início, Movimentações, Pendências e Cadastros. O estado atual vem do `CLAUDE.md` e dos `docs/` do módulo; não repita números de teste de memória.
+O objetivo é a rotina financeira do cliente funcionando, não um ERP. A interface definitiva tem cinco áreas: quatro operacionais (Início, Movimentações, Pendências e Cadastros) e uma administrativa (Sistema, com o backup). O estado atual vem do `CLAUDE.md` e dos `docs/` do módulo; não repita números de teste de memória.
 
 ## Como decidir o escopo
 

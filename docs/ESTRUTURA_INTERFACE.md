@@ -2,7 +2,7 @@
 
 Estado: implementada na branch `feature/m3-interface-definitiva`, **não commitada**. Estrutura e navegação (M3.1), movimentações (M3.2), cadastros (M3.3) e início da operação com tela Início (M3.4): nenhuma regra financeira, serviço novo ou indicador novo. A validação com a janela é automatizada e parcial (ver seção 4); não é homologação do produto.
 
-## 1. Quatro áreas (`src/casa_v2/navegacao.py`)
+## 1. Cinco áreas (`src/casa_v2/navegacao.py`; Sistema entrou na M4.2-D1, ver `docs/DESIGN_SYSTEM.md`)
 
 | Área | O que mostra hoje | Tela reaproveitada |
 |---|---|---|
@@ -10,8 +10,9 @@ Estado: implementada na branch `feature/m3-interface-definitiva`, **não commita
 | Movimentações | histórico de pagamentos e de entradas; registrar entrada; registrar obrigação | `TelaFinanceiro` (seções Histórico, Registrar entrada e Registrar obrigação) e `tela_movimentacoes.py` |
 | Pendências | obrigações de fornecedores, com filtros, e a ação Pagar (parcial ou total) | `TelaFinanceiro`, seção Pendências, e `PainelPagamentoFornecedor` |
 | Cadastros | funcionários (C1 integral), fornecedores, categorias, contas financeiras e meios de pagamento, em sub-abas | `TelaFuncionarios` e `tela_cadastros.py` |
+| Sistema (M4.2-D1) | exclusivamente backup e segurança: última cópia válida, criar backup agora, abrir pasta de backups, avisos e orientação de cópia externa. Fica no rodapé do menu lateral, separada da operação; o painel saiu do Início | `PainelBackup` (`tela_backup.py`), instância única |
 
-A aplicação abre em Início. As abas internas da `TelaFinanceiro` ficam escondidas dentro da aplicação (`definir_abas_visiveis(False)`); isoladas, a tela continua só de consulta, com as três abas e sem formulários nem Pagar.
+A aplicação abre em Início. Em Sistema o painel de backup não é recriado nem reconferido ao navegar (a conferência roda ao abrir e depois de cada tentativa), e uma criação em andamento continua se o operador trocar de área. Sem a pasta de backups da sessão (demonstrações), Sistema só informa que não há pasta. As abas internas da `TelaFinanceiro` ficam escondidas dentro da aplicação (`definir_abas_visiveis(False)`); isoladas, a tela continua só de consulta, com as três abas e sem formulários nem Pagar.
 
 ## 1.1 Movimentações e pagamento (M3.2)
 
@@ -33,7 +34,9 @@ Contratos (sem serviço novo): `ServicoConfiguracaoOperacao` (início único, im
 
 Navegação: `AplicacaoCasaDoLeite.ir_para(destino)` abre o formulário (`entrada`, `obrigacao`), a área (`inicio`, `pendencias`) ou a seção de Cadastros (`cadastros`, `funcionarios`, `fornecedores`, `categorias`, `contas`, `meios`). Os estados vazios dos formulários de Movimentações têm o botão "Ir para Cadastros" para a seção que resolve a falta. Depois de uma alteração, `atualizar_apos_cadastro` e `atualizar_consultas` releem o bloco de Início, as seções, os formulários e as consultas; voltar a Início sempre relê o banco. Sem conta aberta a posição não é exibida (zero seria um valor inventado): aparece "Posição ainda não apurada".
 
-**Painel de contas (M3.5-A, decisão do cliente).** Não há conta principal, classificação especial nem preferência de seleção. O Início mostra um cartão por conta financeira (nome, tipo, saldo real do serviço, situação), inclusive as inativas, que continuam aparecendo com o saldo e a marca "Conta inativa" e fundo distinto. Saldo negativo aparece em texto ("Saldo real (negativo)") e com borda de alerta, além da cor; saldo zero aparece normal. O saldo consolidado fica em destaque, como informação complementar, na Posição consolidada. A interface não calcula saldos: os valores vêm de `consultar_posicao`. Os cartões se distribuem por `ResponsiveRow` (1 coluna no xs, 2 a partir de sm, 3 a partir de xl).
+**Painel de contas (M3.5-A; apresentação M4.2-D2).** Não há conta principal, classificação especial nem preferência de seleção. O Início mostra um cartão por conta financeira (nome, tipo, saldo real do serviço, situação), inclusive as inativas, que continuam aparecendo com o saldo e a marca "Conta inativa" e fundo distinto. Saldo negativo aparece em texto ("Saldo real (negativo)") e com borda de alerta, além da cor; saldo zero aparece normal. O saldo consolidado ocupa uma linha própria na posição consolidada. A interface não calcula saldos: os valores vêm de `consultar_posicao`. A grade usa até três cartões por linha, dois em larguras intermediárias e um em larguras reduzidas, sem altura fixa.
+
+Na D2, a referência e as contas vêm antes do consolidado e dos atalhos; o preparo apresenta três etapas com seus estados reais. A faixa compacta reúne os cinco destinos em uma linha, com ícones acima dos nomes completos e estado atual no nome acessível. O menu lateral agrupa Operação e Administração e mantém Sistema no rodapé.
 
 **Data de corte e início (M3.5-A).** Bancos novos do MVP são criados com `data_corte=None` (o cliente começa a controlar na data em que passar a usar o sistema; não há importação de histórico). O suporte a bancos que já têm corte permanece. `ServicoConfiguracaoOperacao.configurar_inicio_operacao` recusa, dentro da transação e antes de gravar, um início posterior ao corte (`inicio_operacao: posterior ao corte`), sem consumir o `operation_id`; o replay continua idempotente. O formulário de início apresenta a data de hoje só como sugestão (botão "Usar a data de hoje", que apenas preenche o campo): gravar exige prévia e confirmação. O ponto de entrada operacional (`python -m casa_v2 [--dados PASTA]`) cria bancos novos com `data_corte=None`, só com confirmação explícita; ver `docs/INICIALIZACAO.md`.
 
@@ -44,7 +47,7 @@ Para validar com a janela, `tests/apoio/demo_inicio.py` cria só o esquema de um
 Verificado numa sonda e na aplicação:
 
 - `key` e `ft.Semantics(identifier=...)` **não** chegam como `AutomationId`: a automação usa seletor composto (tipo e nome, dentro da janela do processo iniciado pelo teste).
-- Os itens do menu lateral são `TextButton`: entram na ordem de foco (`Tab` percorre Início, Movimentações, Pendências e Cadastros, `Enter` ativa) e o `Invoke` do UIA funciona. O nome do botão leva o sufixo " (atual)" na área ativa (como na faixa compacta), então o seletor aceita o sufixo.
+- Os itens do menu lateral são `TextButton`: entram na ordem de foco (`Tab` percorre Início, Movimentações, Pendências e Cadastros e, por posição, só depois dos controles da tela, Sistema; `Enter` ativa) e o `Invoke` do UIA funciona. O nome do botão leva o sufixo " (atual)" na área ativa (como na faixa compacta), então o seletor aceita o sufixo.
 - Correção de uma conclusão da M3.1: um invólucro `ft.Semantics(label=..., button=True, selected=..., exclude_semantics=True)` dava nome estável e bit de seleção no LegacyIAccessible, mas o `Invoke` desse botão **não fazia nada** (nem com `on_tap`). Foi removido.
 - Um botão `disabled` do Flet continua com `IsEnabled` verdadeiro no UIA: a checagem de "desabilitado" deve ser pelo efeito (nada é gravado), e `estilo_primario()` agora diferencia visualmente o desabilitado.
 - O foco por teclado dos itens do menu não é nomeado pelo UIA; campos de texto e botões dos formulários são (o `Tab` entre eles foi verificado).

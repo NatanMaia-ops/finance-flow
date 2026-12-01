@@ -288,7 +288,7 @@ def test_p5_cartoes_da_posicao_igualam_altura_sem_altura_fixa_em_cada_largura(tm
         try:
             fin = app.financeiro
             await fin.navegar(1)(None)
-            esperado = {1366: [4], 900: [2, 2], 500: [1, 1, 1, 1]}
+            esperado = {1366: [1, 3], 900: [1, 3], 500: [1, 1, 1, 1]}
             for largura, formato in esperado.items():
                 await pagina.on_resize(_Resize(largura))
                 linhas = _linhas_de_cartoes(fin.cards_consolidados)
@@ -606,7 +606,7 @@ def test_tela_financeiro_isolada_monta_apenas_o_proprio_modulo_sem_botao_morto(t
         raiz = pagina.controls[0]
         barra_compacta = raiz.controls[0]
         botoes_compactos = barra_compacta.content.controls[1].controls
-        assert [b.content for b in botoes_compactos] == ["Pendências e Pagamentos (atual)"]
+        assert [b.content.controls[1].value for b in botoes_compactos] == ["Pendências e Pagamentos (atual)"]
         sidebar = raiz.controls[1].controls[0]
         itens_sidebar = [c.content.controls[1].value for c in sidebar.content.controls
                          if isinstance(c, (ft.Container, ft.TextButton))]

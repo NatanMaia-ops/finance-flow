@@ -1,4 +1,4 @@
-"""M3.4: configuração inicial da operação, preparo de primeiro acesso, tela Início e navegação entre as quatro áreas.
+"""M3.4: configuração inicial da operação, preparo de primeiro acesso, tela Início e navegação entre as áreas (quatro na M3; cinco desde a M4.2-D1, com Sistema).
 
 Bancos sintéticos temporários, relógio fixo em 13/10/2026. Nenhum teste abre janela. O que a tela mostra é conferido também
 pelos serviços e pelas marcas do banco (revisão, cabeça, operações e auditoria), nunca só pelo texto exibido.
@@ -419,12 +419,12 @@ def test_cadastro_alterado_atualiza_o_bloco_de_inicio_sem_voltar_a_tela(tmp_path
         repo, pagina, app = _app(tmp_path)
         try:
             pi = app.painel_inicio
-            n0 = len(pi.passos.controls)
+            assert [p.data for p in pi.passos.controls] == ["pendente", "pendente", "pendente"]
             await app.selecionar_modulo(MODULO_CADASTROS)
             _definir_inicio(repo)                                      # mudança feita por outro caminho de serviço
             app.area_cadastros.meios.btn.disabled = False
             await app.area_cadastros.meios.inicializar(None)           # a tela de meios avisa a aplicação
-            assert len(pi.passos.controls) == n0 - 2                   # início (por serviço) e meios (pela tela) saíram
+            assert [p.data for p in pi.passos.controls] == ["concluido", "concluido", "pendente"]
             assert pi.estado.inicio == "01/10/2026" and not pi.estado.meios_faltantes
         finally:
             repo.fechar()
@@ -614,7 +614,7 @@ def test_cartoes_atualizam_apos_entrada_e_pagamento_com_saldo_negativo_em_destaq
         textos, cartao = cartoes["Caixa Loja"]
         assert formatar_reais(-10_000) in textos and "Saldo real (negativo)" in textos      # texto além da cor
         assert cartao.border is not None and cartao.border.top.color == tema.ALERTA
-        assert "Saldo real" in cartoes["Banco A"][0] and cartoes["Banco A"][1].border is None
+        assert "Saldo real" in cartoes["Banco A"][0] and cartoes["Banco A"][1].border.top.color == tema.BORDA
         assert "R$ 1.900,00" in _textos_visiveis(app.financeiro.cartoes_posicao[0])         # -100 + 1.300 + 500 + 200
     finally:
         repo.fechar()
