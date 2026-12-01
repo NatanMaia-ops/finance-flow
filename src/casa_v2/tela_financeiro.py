@@ -46,11 +46,26 @@ SECOES_METADATA = (
     ("Posição Financeira", "Acompanhe os saldos reais por conta, cheques emitidos a compensar e o disponível operacional consolidado."),
     (
         "Histórico",
-        "O período filtra a data do pagamento. A situação exibida representa o estado atual do livro financeiro "
-        "(incluindo estornos e eventos posteriores de cheques) e não se altera pela data de referência das abas de "
-        "posição e pendências.",
+        "O período filtra a data do pagamento e a data da entrada. A situação exibida representa o estado atual do "
+        "livro financeiro (incluindo estornos e eventos posteriores de cheques) e não se altera pela data de "
+        "referência do Início e das Pendências.",
     ),
 )
+
+
+# Seções de registro da área Movimentações (M3.2): índices 3 e 4, sem aba própria quando a tela roda isolada.
+SECAO_ENTRADA, SECAO_OBRIGACAO = 3, 4
+METADATA_SECOES = {
+    **dict(enumerate(SECOES_METADATA)),
+    SECAO_ENTRADA: (
+        "Registrar entrada",
+        "Registre o dinheiro que entrou em uma conta. O saldo sobe na data informada.",
+    ),
+    SECAO_OBRIGACAO: (
+        "Registrar obrigação",
+        "Registre uma conta a pagar de fornecedor. Isto não é um pagamento: nenhum saldo muda até pagar.",
+    ),
+}
 
 
 # Larguras da janela (px) que decidem quantos cartões ficam lado a lado. A altura nunca é fixa: cada linha usa
@@ -60,16 +75,44 @@ LARGURA_CARTOES_EM_PARES = 576
 RESPIRO_CARTOES = 12
 
 
-def _bloco_metrica(titulo: str, valor: str, detalhe: str, *, cor_valor: str = tema.TEXTO) -> ft.Container:
+def _bloco_metrica(titulo: str, valor: str, detalhe: str, *, cor_valor: str = tema.TEXTO,
+                   destaque: bool = False) -> ft.Container:
     return ft.Container(
         content=ft.Column([
             ft.Text(titulo, size=13, color=tema.SECUNDARIO, weight=ft.FontWeight.W_500),
-            ft.Text(valor, size=20, weight=ft.FontWeight.BOLD, color=cor_valor),
+            ft.Text(valor, size=26 if destaque else 20, weight=ft.FontWeight.BOLD, color=cor_valor),
             ft.Text(detalhe, size=12, color=tema.SECUNDARIO),
         ], spacing=4),
         padding=14,
         bgcolor=tema.SUPERFICIE,
         border_radius=10,
+        border=ft.Border.all(2, tema.DOURADO) if destaque else None,
+        expand=1,
+    )
+
+
+def _cartao_conta(conta: PosicaoContaVisao) -> ft.Container:
+    """Cartão de uma conta: nome, tipo, saldo real (do serviço, sem cálculo aqui), situação e saldo negativo em texto."""
+    negativo = conta.saldo_real_centavos < 0
+    rotulo_saldo = "Saldo real (negativo)" if negativo else "Saldo real"
+    corpo = [
+        ft.Text(conta.nome, size=16, weight=ft.FontWeight.BOLD, color=tema.TEXTO),
+        ft.Text(f"Tipo: {conta.natureza_conta}", size=13, color=tema.SECUNDARIO),
+        ft.Text(rotulo_saldo, size=12, color=tema.ALERTA if negativo else tema.SECUNDARIO, weight=ft.FontWeight.W_500),
+        ft.Text(conta.saldo_real, size=24, weight=ft.FontWeight.BOLD, color=tema.ALERTA if negativo else tema.TEXTO),
+    ]
+    if conta.cheques_a_compensar_centavos > 0:
+        corpo.append(ft.Text(f"Cheques a compensar: {conta.cheques_a_compensar} · Saldo após cheques: "
+                             f"{conta.saldo_apos_cheques}", size=12, color=tema.SECUNDARIO))
+    if not conta.ativo:
+        corpo.append(ft.Text("Conta inativa: não recebe novos lançamentos; o saldo continua valendo.", size=12,
+                             color=tema.SECUNDARIO, italic=True))
+    return ft.Container(
+        content=ft.Column(corpo, spacing=4),
+        padding=14,
+        bgcolor=tema.SUPERFICIE if conta.ativo else tema.BORDA,
+        border_radius=10,
+        border=ft.Border.all(2, tema.ALERTA) if negativo else (None if conta.ativo else ft.Border.all(1, tema.SECUNDARIO)),
         expand=1,
     )
 
@@ -83,10 +126,18 @@ def _colunas_de_cartoes(quantidade: int, largura) -> int:
     return 1
 
 
-def _grade_de_cartoes(cartoes: list[ft.Container], largura) -> list[ft.Row]:
+def _colunas_de_contas(largura) -> int:
+    """Cartões de conta: no máximo 3 por linha (a quantidade de contas não muda a largura de cada cartão)."""
+    largura_valida = isinstance(largura, (int, float)) and not isinstance(largura, bool) and largura > 0
+    if not largura_valida or largura >= LARGURA_CARTOES_EM_LINHA:
+        return 3
+    return 2 if largura >= LARGURA_CARTOES_EM_PARES else 1
+
+
+def _grade_de_cartoes(cartoes: list[ft.Container], largura, por_linha: int | None = None) -> list[ft.Row]:
     if not cartoes:
         return []
-    por_linha = _colunas_de_cartoes(len(cartoes), largura)
+    por_linha = por_linha or _colunas_de_cartoes(len(cartoes), largura)
     linhas = []
     for inicio in range(0, len(cartoes), por_linha):
         grupo = list(cartoes[inicio:inicio + por_linha])
@@ -221,7 +272,8 @@ class TelaFinanceiro:
         self.cartoes_posicao: list[ft.Container] = []
         self.cards_consolidados = ft.Column(spacing=RESPIRO_CARTOES)
         self.situacao_disponivel_texto = ft.Text(weight=ft.FontWeight.BOLD)
-        self.lista_contas_posicao = ft.Column(spacing=10)
+        self.cartoes_contas: list[ft.Container] = []
+        self.lista_contas_posicao = ft.Column(spacing=RESPIRO_CARTOES)
 
         # Controles de Histórico Unificado
         self.filtro_tipo_beneficiario = ft.Dropdown(
@@ -243,11 +295,11 @@ class TelaFinanceiro:
             on_select=self.aplicar_filtros_historico,
         )
         self.filtro_hist_inicio = ft.TextField(
-            label="Pagamento de (dd/mm/aaaa)",
+            label="Data de (dd/mm/aaaa)",
             col={"xs": 12, "lg": 6},
         )
         self.filtro_hist_fim = ft.TextField(
-            label="Pagamento até (dd/mm/aaaa)",
+            label="Data até (dd/mm/aaaa)",
             col={"xs": 12, "lg": 6},
         )
         self.btn_filtrar_historico = ft.Button(
@@ -259,8 +311,40 @@ class TelaFinanceiro:
         self.resumo_historico = ft.Text(color=tema.SECUNDARIO)
         self.lista_historico = ft.Column(spacing=10)
 
+        self.resumo_entradas = ft.Text(color=tema.SECUNDARIO)
+        self.lista_entradas = ft.Column(spacing=10)
+
+        # M3.2: formulários, painel de pagamento e ação "Pagar" são ligados pela aplicação (isolada, a tela só consulta).
+        self.ao_pagar: Callable[[LinhaPendenciaVisao], object] | None = None
+        self.painel_pagamento: ft.Control | None = None
+        self.pagamento_obrigacao_id: str | None = None
+        self.formulario_entrada: ft.Control | None = None
+        self.formulario_obrigacao: ft.Control | None = None
+        self.bloco_inicio: ft.Control | None = None       # M3.4: preparo e atalhos, só na área Início
+        self.sub_botoes: dict[int, ft.Button] = {}
+        self.barra_movimentacoes = ft.Row([], wrap=True, spacing=8, run_spacing=8, visible=False)
+
         self.secoes: list[ft.Column] = []
         self.navegacao: list[ft.Button] = []
+
+    def definir_movimentacoes(self, *, entrada: ft.Control, obrigacao: ft.Control, painel_pagamento: ft.Control,
+                              ao_pagar: Callable[[LinhaPendenciaVisao], object]) -> None:
+        """Liga os formulários de registro e o pagamento a partir de Pendências (antes de ``construir_conteudo``)."""
+        self.formulario_entrada, self.formulario_obrigacao = entrada, obrigacao
+        self.painel_pagamento, self.ao_pagar = painel_pagamento, ao_pagar
+        self.aviso_escopo.value = ("Ainda não existem: cancelamento e estorno de obrigação e de pagamento de fornecedor, "
+                                   "correção de lançamento e eventos de cheque.")
+
+    def definir_inicio(self, bloco: ft.Control) -> None:
+        """Liga o bloco de preparo e atalhos do Início (antes de ``construir_conteudo``)."""
+        self.bloco_inicio = bloco
+
+    def definir_inicio_visivel(self, visivel: bool) -> None:
+        if self.bloco_inicio is not None:
+            self.bloco_inicio.visible = visivel
+
+    def definir_sub_abas_visiveis(self, visivel: bool) -> None:
+        self.barra_movimentacoes.visible = visivel
 
     def _sincronizar_status_ativo(self) -> None:
         msg = self._erro_geral or ""
@@ -274,6 +358,9 @@ class TelaFinanceiro:
     def _montar_grades(self) -> None:
         self.resumo_pendencias.controls = _grade_de_cartoes(self.cartoes_resumo_pendencias, self._largura)
         self.cards_consolidados.controls = _grade_de_cartoes(self.cartoes_posicao, self._largura)
+        if self.cartoes_contas:               # sem cartões, a mensagem (vazio ou erro) já está nos controles e é preservada
+            self.lista_contas_posicao.controls = _grade_de_cartoes(
+                self.cartoes_contas, self._largura, _colunas_de_contas(self._largura))
 
     def ajustar_largura(self, largura=None) -> None:
         """Reorganiza os grupos de cartões para a largura atual da janela (chamado pela estrutura de navegação)."""
@@ -328,7 +415,8 @@ class TelaFinanceiro:
         linhas = [
             ft.ResponsiveRow([
                 ft.Column([
-                    ft.Text(f"{item.descricao} · {item.fornecedor}", weight=ft.FontWeight.BOLD, size=15, color=tema.TEXTO),
+                    ft.Text(f"{item.descricao} · {item.fornecedor}", weight=ft.FontWeight.BOLD, size=15,
+                            color=tema.TEXTO if item.em_aberto else tema.SECUNDARIO),
                     ft.Text(
                         f"ID: {item.obrigacao_id} · Categoria: {item.categoria} · Condição: {item.condicao}",
                         size=12,
@@ -362,7 +450,31 @@ class TelaFinanceiro:
         ]
         if item.detalhe_cancelamento:
             linhas.append(ft.Text(item.detalhe_cancelamento, size=12, color=tema.SECUNDARIO))
-        return ft.Container(content=ft.Column(linhas, spacing=8), padding=14, bgcolor=tema.SUPERFICIE, border_radius=10)
+        if (self.ao_pagar is not None and item.em_aberto and item.saldo_aberto_centavos > 0
+                and item.estado_codigo != "CANCELADA"):
+            linhas.append(ft.Row([ft.Button("Pagar", on_click=self._acao_pagar(item), style=estilo_primario())]))
+        # Quitada ou cancelada (sem saldo a pagar): fundo recuado e título mais discreto, para o que está em aberto se destacar.
+        return ft.Container(content=ft.Column(linhas, spacing=8), padding=14,
+                            bgcolor=tema.SUPERFICIE if item.em_aberto else tema.HOVER, border_radius=10)
+
+    def _acao_pagar(self, item: LinhaPendenciaVisao):
+        async def pagar(e):
+            self.pagamento_obrigacao_id = item.obrigacao_id
+            await self.ao_pagar(item)
+        return pagar
+
+    def _lista_com_painel(self, linhas: list[tuple[str, ft.Control]]) -> list[ft.Control]:
+        """Pendências com o painel de pagamento logo abaixo da obrigação escolhida (ou no topo, se ela saiu da lista)."""
+        if self.painel_pagamento is None or self.pagamento_obrigacao_id is None:
+            return [c for _, c in linhas]
+        saida: list[ft.Control] = []
+        achou = False
+        for obrigacao_id, controle in linhas:
+            saida.append(controle)
+            if obrigacao_id == self.pagamento_obrigacao_id:
+                saida.append(self.painel_pagamento)
+                achou = True
+        return saida if achou else [self.painel_pagamento, *saida]
 
     def atualizar_pendencias(self) -> bool:
         visao, erro = ler_seguro(lambda: self.consultas.consultar_pendencias(
@@ -401,50 +513,27 @@ class TelaFinanceiro:
         ]
         self._montar_grades()
         if visao.itens:
-            self.lista_pendencias.controls = [self._renderizar_pendencia(i) for i in visao.itens]
+            self.lista_pendencias.controls = self._lista_com_painel(
+                [(i.obrigacao_id, self._renderizar_pendencia(i)) for i in visao.itens])
         else:
             self.lista_pendencias.controls = [
                 ft.Text("Nenhuma obrigação de fornecedor encontrada para os filtros selecionados.", color=tema.SECUNDARIO)
             ]
         return True
 
-    def _renderizar_conta_posicao(self, conta: PosicaoContaVisao) -> ft.Container:
-        cor_obs = tema.ALERTA if conta.alerta else tema.SUCESSO
-        return ft.Container(
-            content=ft.Column([
-                ft.ResponsiveRow([
-                    ft.Text(
-                        f"{conta.nome} · Tipo: {conta.natureza_conta} · Cadastro: {conta.situacao_cadastro}",
-                        weight=ft.FontWeight.BOLD,
-                        size=15,
-                        color=tema.TEXTO,
-                        col={"xs": 12, "md": 7},
-                    ),
-                    ft.Text(
-                        conta.observacao_saldo,
-                        size=13,
-                        color=cor_obs,
-                        weight=ft.FontWeight.W_500,
-                        col={"xs": 12, "md": 5},
-                    ),
-                ], spacing=8, run_spacing=4),
-                ft.ResponsiveRow([
-                    ft.Text(f"Saldo bancário real: {conta.saldo_real}", weight=ft.FontWeight.BOLD, col={"xs": 12, "sm": 4}),
-                    ft.Text(f"Cheques emitidos a compensar: {conta.cheques_a_compensar}", col={"xs": 12, "sm": 4}),
-                    ft.Text(
-                        f"Saldo após cheques emitidos: {conta.saldo_apos_cheques}",
-                        weight=ft.FontWeight.BOLD,
-                        color=tema.ALERTA if conta.alerta else tema.TEXTO,
-                        col={"xs": 12, "sm": 4},
-                    ),
-                ], spacing=8, run_spacing=4),
-            ], spacing=8),
-            padding=14,
-            bgcolor=tema.SUPERFICIE,
-            border_radius=10,
-        )
-
     def _preencher_posicao(self, pos: PosicaoFinanceiraVisao) -> None:
+        if not pos.contas:
+            # Sem conta aberta não há posição apurada: zero seria um valor inventado, então os totais não são exibidos.
+            self.resumo_referencia_posicao.visible = True
+            self.resumo_referencia_posicao.value = ("Posição ainda não apurada: nenhuma conta financeira foi aberta. "
+                                                    "Abra a primeira conta em Cadastros.")
+            self.cartoes_posicao = []
+            self._montar_grades()
+            self.situacao_disponivel_texto.value = ""
+            self.cartoes_contas = []
+            self.lista_contas_posicao.controls = [
+                ft.Text("Nenhuma conta financeira cadastrada ou aberta até a data de referência.", color=tema.SECUNDARIO)]
+            return
         self.resumo_referencia_posicao.visible = True
         self.resumo_referencia_posicao.value = (
             f"Posição apurada na data de referência {pos.referencia}. Cheques emitidos pendentes não saíram do saldo "
@@ -455,7 +544,8 @@ class TelaFinanceiro:
             _bloco_metrica(
                 "Saldo real consolidado",
                 pos.saldo_real_consolidado,
-                "Soma dos saldos bancários reais das contas.",
+                "Soma dos saldos reais das contas (complementa os cartões de cada conta).",
+                destaque=True,
             ),
             _bloco_metrica(
                 "Total de cheques a compensar",
@@ -478,8 +568,10 @@ class TelaFinanceiro:
         self.situacao_disponivel_texto.value = pos.situacao_disponivel
         self.situacao_disponivel_texto.color = cor_disp
         if pos.contas:
-            self.lista_contas_posicao.controls = [self._renderizar_conta_posicao(c) for c in pos.contas]
+            self.cartoes_contas = [_cartao_conta(c) for c in pos.contas]
+            self._montar_grades()
         else:
+            self.cartoes_contas = []
             self.lista_contas_posicao.controls = [
                 ft.Text("Nenhuma conta financeira cadastrada ou aberta até a data de referência.", color=tema.SECUNDARIO)
             ]
@@ -490,6 +582,7 @@ class TelaFinanceiro:
             self.resumo_referencia_posicao.value = ""
             self.resumo_referencia_posicao.visible = False
             self.cartoes_posicao = []
+            self.cartoes_contas = []
             self._montar_grades()
             self.situacao_disponivel_texto.value = ""
             self.lista_contas_posicao.controls = [
@@ -541,6 +634,8 @@ class TelaFinanceiro:
                 _cartao_erro(f"Não foi possível exibir o histórico: {erro.mensagem}")
             ]
             self._definir_erro_secao(2, erro.mensagem)
+            self.resumo_entradas.value = ""
+            self.lista_entradas.controls = [ft.Text("Corrija o filtro para ver as entradas.", color=tema.SECUNDARIO)]
             return False
         self._definir_erro_secao(2, None)
         self.resumo_historico.visible = True
@@ -551,6 +646,39 @@ class TelaFinanceiro:
             self.lista_historico.controls = [
                 ft.Text("Nenhum pagamento encontrado para os filtros informados.", color=tema.SECUNDARIO)
             ]
+        self.atualizar_entradas()
+        return True
+
+    def _renderizar_entrada(self, item) -> ft.Container:
+        linhas = [
+            ft.Text(f"{item.data} · {item.valor}", weight=ft.FontWeight.BOLD, size=15, color=tema.SUCESSO),
+            ft.Text(item.descricao, weight=ft.FontWeight.W_500, color=tema.TEXTO),
+            ft.Text(f"Conta: {item.conta} · Meio de recebimento: {item.meio}", size=13, color=tema.SECUNDARIO),
+        ]
+        if item.observacao:
+            linhas.append(ft.Text(f"Observação: {item.observacao}", size=12, color=tema.SECUNDARIO))
+        return ft.Container(content=ft.Column(linhas, spacing=5), padding=14, bgcolor=tema.SUPERFICIE, border_radius=10)
+
+    def atualizar_entradas(self) -> bool:
+        """Entradas no mesmo período e conta do histórico. Não têm beneficiário: com filtro de beneficiário, não se aplicam."""
+        if ((self.filtro_tipo_beneficiario.value or TIPO_BENEFICIARIO_TODOS) != TIPO_BENEFICIARIO_TODOS
+                or (self.filtro_beneficiario.value or CHAVE_TODOS) != CHAVE_TODOS):
+            self.resumo_entradas.value = ""
+            self.lista_entradas.controls = [ft.Text(
+                "As entradas não têm beneficiário. Para vê-las, escolha todos os beneficiários.", color=tema.SECUNDARIO)]
+            return True
+        visao, erro = ler_seguro(lambda: self.consultas.consultar_entradas(
+            data_inicio=self.filtro_hist_inicio.value or "",
+            data_fim=self.filtro_hist_fim.value or "",
+            conta_id=self.filtro_conta_historico.value,
+        ))
+        if erro:
+            self.resumo_entradas.value = ""
+            self.lista_entradas.controls = [_cartao_erro(f"Não foi possível exibir as entradas: {erro.mensagem}")]
+            return False
+        self.resumo_entradas.value = f"{visao.quantidade} entrada(s) · total {visao.total}."
+        self.lista_entradas.controls = [self._renderizar_entrada(i) for i in visao.itens] or [
+            ft.Text("Nenhuma entrada encontrada para os filtros informados.", color=tema.SECUNDARIO)]
         return True
 
     def carregar(self) -> None:
@@ -616,21 +744,44 @@ class TelaFinanceiro:
         self.atualizar_historico()
         self.page.update()
 
+    def mostrar_secao(self, indice: int, titulo: str | None = None, descricao: str | None = None) -> None:
+        """Mostra a seção ``indice`` sem consultar nem atualizar a página (usada também pelo shell das quatro áreas)."""
+        self.indice_secao = indice
+        for n, secao in enumerate(self.secoes):
+            secao.visible = n == indice
+        padrao_titulo, padrao_descricao = METADATA_SECOES[indice]
+        self.titulo_secao.value = titulo or padrao_titulo
+        self.descricao_secao.value = descricao or padrao_descricao
+        for n, botao in enumerate(self.navegacao):
+            botao.bgcolor = tema.DOURADO if n == indice else tema.SUPERFICIE
+            botao.color = tema.TEXTO
+        for n, botao in self.sub_botoes.items():
+            botao.bgcolor = tema.DOURADO if n == indice else tema.SUPERFICIE
+            botao.color = tema.TEXTO
+        self.barra_referencia.visible = indice in (0, 1)
+
+    def definir_abas_visiveis(self, visivel: bool) -> None:
+        """Esconde as abas internas quando o shell já oferece a navegação entre as áreas."""
+        self.barra_abas.visible = visivel
+
     def navegar(self, indice: int):
         async def escolher(e):
-            self.indice_secao = indice
-            for n, secao in enumerate(self.secoes):
-                secao.visible = n == indice
-            self.titulo_secao.value, self.descricao_secao.value = SECOES_METADATA[indice]
-            for n, botao in enumerate(self.navegacao):
-                botao.bgcolor = tema.DOURADO if n == indice else tema.SUPERFICIE
-                botao.color = tema.TEXTO
-            self.barra_referencia.visible = indice in (0, 1)
+            self.mostrar_secao(indice)
             if indice == 0:
                 self.atualizar_pendencias()
             elif indice == 1:
                 self.atualizar_posicao()
             elif indice == 2:
+                self.atualizar_historico()
+            self._sincronizar_status_ativo()
+            self.page.update()
+        return escolher
+
+    def navegar_movimentacoes(self, indice: int):
+        """Sub-abas da área Movimentações: o título da área não muda, só o que ela mostra."""
+        async def escolher(e):
+            self.mostrar_secao(indice, "Movimentações")
+            if indice == 2:
                 self.atualizar_historico()
             self._sincronizar_status_ativo()
             self.page.update()
@@ -679,14 +830,15 @@ class TelaFinanceiro:
 
         secao_posicao = ft.Column([
             painel(
+                "Posição individual por conta financeira",
+                [self.lista_contas_posicao],
+                "Saldo real de cada conta, inclusive as inativas. O disponível operacional é só consolidado e não "
+                "representa o saldo de uma conta.",
+            ),
+            painel(
                 "Posição consolidada",
                 [self.resumo_referencia_posicao, self.cards_consolidados, self.situacao_disponivel_texto],
                 "Resumo global das contas abertas até a data de referência e compromissos de fornecedores.",
-            ),
-            painel(
-                "Posição individual por conta financeira",
-                [self.lista_contas_posicao],
-                "O disponível operacional é exclusivamente consolidado e não representa saldo individual de cada conta.",
             ),
         ], spacing=16, visible=False, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
@@ -710,14 +862,23 @@ class TelaFinanceiro:
                     ),
                     ft.Row([self.btn_filtrar_historico, self.btn_limpar_historico], wrap=True, spacing=8),
                 ],
-                "O período filtra a data do pagamento. A situação exibida representa o estado atual do livro "
-                "financeiro (incluindo estornos e eventos posteriores de cheques) e não é alterada pela data de "
-                "referência das abas de posição e pendências.",
             ),
             painel("Pagamentos registrados", [self.resumo_historico, self.lista_historico]),
+            painel("Entradas registradas", [self.resumo_entradas, self.lista_entradas]),
         ], spacing=16, visible=False, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
         self.secoes = [secao_pendencias, secao_posicao, secao_historico]
+        if self.formulario_entrada is not None and self.formulario_obrigacao is not None:
+            for formulario in (self.formulario_entrada, self.formulario_obrigacao):
+                self.secoes.append(ft.Column([formulario], spacing=16, visible=False,
+                                             horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+            self.sub_botoes = {
+                indice: ft.Button(texto, on_click=self.navegar_movimentacoes(indice), color=tema.TEXTO,
+                                  bgcolor=tema.SUPERFICIE)
+                for indice, texto in ((SECAO_ENTRADA, "Registrar entrada"), (SECAO_OBRIGACAO, "Registrar obrigação"),
+                                      (2, "Histórico"))
+            }
+            self.barra_movimentacoes.controls = list(self.sub_botoes.values())
         self.navegacao = [
             ft.Button(
                 texto,
@@ -727,14 +888,17 @@ class TelaFinanceiro:
             )
             for i, (texto, _) in enumerate(SECOES_METADATA)
         ]
+        self.barra_abas = ft.Row(self.navegacao, wrap=True, spacing=8, run_spacing=8)
 
         return ft.Column(
             [
                 self.titulo_secao,
                 self.descricao_secao,
-                ft.Row(self.navegacao, wrap=True, spacing=8, run_spacing=8),
+                self.barra_abas,
+                self.barra_movimentacoes,
                 self.aviso_escopo,
                 self.status,
+                *([self.bloco_inicio] if self.bloco_inicio is not None else []),
                 self.barra_referencia,
                 *self.secoes,
             ],

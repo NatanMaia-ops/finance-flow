@@ -195,6 +195,26 @@ class HistoricoPagamentosVisao:
     quantidade: int
 
 
+@dataclass(frozen=True)
+class LinhaEntradaVisao:
+    entrada_id: str
+    data: str
+    valor: str
+    valor_centavos: int
+    conta: str
+    meio: str
+    descricao: str
+    observacao: str
+
+
+@dataclass(frozen=True)
+class HistoricoEntradasVisao:
+    itens: tuple[LinhaEntradaVisao, ...]
+    quantidade: int
+    total: str
+    total_centavos: int
+
+
 def _rotular_opcoes(itens, prefixo_tipo: str | None = None) -> tuple[OpcaoFiltro, ...]:
     base = []
     for item in itens:
@@ -446,3 +466,24 @@ class AdaptadorConsultasFinanceiras:
                 detalhe,
             ))
         return HistoricoPagamentosVisao(tuple(itens), len(itens))
+
+    def consultar_entradas(
+        self,
+        *,
+        data_inicio: str = "",
+        data_fim: str = "",
+        conta_id: str | None = None,
+    ) -> HistoricoEntradasVisao:
+        res = self._svc.historico_entradas(
+            data_inicio=_data_opcional(data_inicio),
+            data_fim=_data_opcional(data_fim),
+            conta_id=_id_opcional(conta_id),
+        )
+        itens = tuple(
+            LinhaEntradaVisao(
+                i.entrada_id, formatar_data(i.data), formatar_reais(i.valor_centavos), i.valor_centavos,
+                i.conta_nome, i.meio_nome, i.descricao, i.observacao,
+            )
+            for i in res.itens
+        )
+        return HistoricoEntradasVisao(itens, len(itens), formatar_reais(res.total_centavos), res.total_centavos)

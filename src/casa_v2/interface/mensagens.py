@@ -27,6 +27,37 @@ class Traducao:
 
 # Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
 _REGRAS_NEGOCIO = (
+    # Movimentações (M2): entrada, obrigação e pagamento de fornecedor. Vêm antes das regras gerais abaixo.
+    ("entrada: data futura", "A data da entrada não pode ser futura."),
+    ("meio exclusivo de saída", "Este meio só serve para pagamentos. Escolha um meio de recebimento."),
+    ("obrigacao: data de origem futura", "A data de origem da obrigação não pode ser futura."),
+    ("vencimento: anterior a data de origem", "O vencimento não pode ser anterior à data de origem."),
+    ("anterior a origem da obrigacao", "A data do pagamento é anterior à origem da obrigação."),
+    ("acima do saldo em aberto", "O valor é maior que o saldo em aberto da obrigação."),
+    ("excede", "O valor é maior que o saldo em aberto da obrigação."),
+    ("obrigacao: quitada", "Esta obrigação já está quitada. Atualize a tela."),
+    ("obrigacao: cancelada", "Esta obrigação foi cancelada e não pode ser paga."),
+    ("nao e de fornecedor", "Esta obrigação não é de fornecedor."),
+    ("cheque ou indicio de cheque", "Este meio é de cheque ou parece ser. Cheque ainda não é tratado nesta versão."),
+    ("fornecedor: inativo", "O fornecedor está inativo. Escolha outro."),
+    ("categoria: inativo", "A categoria está inativa. Escolha outra."),
+    ("conta: inativo", "A conta está inativa. Escolha outra."),
+    ("meio: inativo", "O meio está inativo. Escolha outro."),
+    ("descricao", "Informe a descrição (até 200 caracteres)."),
+    ("condicao", "Informe a condição de pagamento (até 80 caracteres)."),
+    # Cadastros (M1): contas financeiras e meios. Vêm antes das regras gerais (que falam de pagamento e de funcionário).
+    ("inicio_operacao: nao configurada", "A data de início da operação ainda não foi definida. Defina-a na tela Início "
+     "para poder abrir contas."),
+    ("inicio_operacao: ja configurada", "O início da operação já foi definido e não pode ser alterado."),
+    ("inicio_operacao: data futura", "A data de início não pode ser futura."),
+    ("inicio_operacao: posterior ao corte", "O início da operação não pode ser depois da data de corte do banco: "
+     "nenhuma conta poderia ser aberta."),
+    ("conta.data_abertura: data futura", "A data de abertura da conta não pode ser futura."),
+    ("anterior ao inicio da operacao", "A data de abertura é anterior ao início da operação."),
+    ("diferente do corte", "A conta precisa abrir na data de corte do banco, que já vem preenchida."),
+    ("conta.saldo_abertura", "Saldo inicial inválido: informe zero ou um valor positivo dentro do limite."),
+    ("conta.tipo", "Escolha o tipo da conta: caixa ou banco."),
+    ("funcionario: situacao ja e a solicitada", "O funcionário já está nessa situação."),
     ("anterior ao corte", "A data informada é anterior à data de corte do banco."),
     ("inicio posterior ao fim", "A data inicial não pode ser posterior à data final."),
     ("data futura (E1)", "A data do estorno não pode ser futura."),
@@ -37,6 +68,7 @@ _REGRAS_NEGOCIO = (
     ("motivo", "Informe o motivo do estorno (até 500 caracteres)."),
     ("data futura", "A data do pagamento não pode ser futura."),
     ("anterior a abertura da conta", "A data é anterior à abertura da conta."),
+    ("anterior à abertura da conta", "A data é anterior à abertura da conta."),
     ("cadastro inativo", "Funcionário, conta, meio ou categoria inativo."),
     ("inativo", "Funcionário, conta, meio ou categoria inativo."),
     ("cheque proibido", "Pagamento em cheque não é permitido nesta tela."),
@@ -44,11 +76,12 @@ _REGRAS_NEGOCIO = (
     ("inexistente", "Cadastro não encontrado. Atualize a tela."),
     ("valor_centavos", "Valor inválido: informe um valor maior que zero e dentro do limite."),
     ("observacao", "Observação inválida: use até 500 caracteres."),
-    ("situacao ja e a solicitada", "O funcionário já está nessa situação."),
+    ("situacao ja e a solicitada", "Este cadastro já está nessa situação."),
     ("funcionario.nome", "Nome inválido: informe de 1 a 200 caracteres."),
     ("nome", "Nome inválido: informe de 1 a 200 caracteres."),
 )
-_RECARREGAR = frozenset({"pagamento ja estornado", "nao pertence a este funcionario", "pagamento inexistente"})
+_RECARREGAR = frozenset({"pagamento ja estornado", "nao pertence a este funcionario", "pagamento inexistente",
+                         "obrigacao: quitada", "obrigacao: cancelada", "acima do saldo em aberto", "excede"})
 _GENERICA = "Os dados informados não puderam ser aceitos. Confira o preenchimento."
 _ESTADO_ANTIGO = "Os dados mudaram desde que a tela foi carregada. Atualize e tente de novo."
 

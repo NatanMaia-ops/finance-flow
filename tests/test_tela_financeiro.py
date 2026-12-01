@@ -8,7 +8,10 @@ from casa_v2.interface import tema
 from casa_v2.navegacao import (
     AplicacaoCasaDoLeite,
     LARGURA_COMPACTA,
+    MODULO_CADASTROS,
     MODULO_FUNCIONARIOS,
+    MODULO_INICIO,
+    MODULO_MOVIMENTACOES,
     MODULO_PENDENCIAS,
 )
 from casa_v2.tela_financeiro import TelaFinanceiro
@@ -61,7 +64,7 @@ def _textos_botoes(controle) -> list[str]:
     return achados
 
 
-def test_aplicacao_prioriza_pendencias_navega_entre_secoes_e_nao_altera_revisao(tmp_path):
+def test_aplicacao_abre_no_inicio_navega_pelas_quatro_areas_e_nao_altera_revisao(tmp_path):
     async def fluxo():
         repo = demo.preparar_repositorio_demo(tmp_path)
         try:
@@ -69,31 +72,63 @@ def test_aplicacao_prioriza_pendencias_navega_entre_secoes_e_nao_altera_revisao(
             pagina = Pagina(width=1280)
             app = AplicacaoCasaDoLeite(pagina, repo, hoje=lambda: HOJE)
             app.montar()
-
-            assert app.modulo_atual == MODULO_PENDENCIAS
-            assert app.container_financeiro.visible and not app.container_funcionarios.visible
-            assert "Pendências e Pagamentos" in pagina.title
-
+            est = app.estrutura
             fin = app.financeiro
+
+            # As quatro áreas aprovadas, nesta ordem, e nenhuma aba interna duplicando a navegação.
+            assert [i.titulo for i in est.itens] == ["Início", "Movimentações", "Pendências", "Cadastros"]
+            assert not fin.barra_abas.visible
+
+            # Início: posição financeira.
+            assert app.modulo_atual == MODULO_INICIO
+            assert app.container_financeiro.visible and not app.container_funcionarios.visible
+            assert pagina.title == "Casa do Leite · Início"
+            assert fin.titulo_secao.value == "Início"
+            assert fin.secoes[1].visible and not fin.secoes[0].visible and not fin.secoes[2].visible
+            assert fin.barra_referencia.visible
+            assert len(fin.cartoes_posicao) == 4
+            assert len(fin.cartoes_contas) == 2
+            assert est.botoes_compactos[MODULO_INICIO].content == "Início (atual)"
+            # Acessibilidade: cada área é um botão nativo (foco por Tab, Enter e Invoke do UIA) com o estado no nome.
+            assert all(isinstance(est.botoes_laterais[i.chave], ft.TextButton) for i in est.itens)
+            assert est.botoes_laterais[MODULO_INICIO].content.controls[1].value == "Início (atual)"
+            assert est.botoes_laterais[MODULO_MOVIMENTACOES].content.controls[1].value == "Movimentações"
+
+            # Movimentações: histórico de pagamentos, com a clareza temporal preservada.
+            await app.selecionar_modulo(MODULO_MOVIMENTACOES)
+            assert fin.titulo_secao.value == "Movimentações"
+            assert fin.secoes[2].visible and not fin.secoes[1].visible and not fin.barra_referencia.visible
+            assert len(fin.lista_historico.controls) == 7
+            assert "data do pagamento" in fin.descricao_secao.value
+            assert "estado atual do livro financeiro" in fin.descricao_secao.value
+            assert "data de referência" in fin.descricao_secao.value
+            assert est.botoes_compactos[MODULO_INICIO].content == "Início"
+            assert est.botoes_compactos[MODULO_MOVIMENTACOES].content == "Movimentações (atual)"
+            assert est.botoes_laterais[MODULO_MOVIMENTACOES].content.controls[1].value == "Movimentações (atual)"
+            assert est.botoes_laterais[MODULO_INICIO].content.controls[1].value == "Início"
+
+            # Pendências.
+            await app.selecionar_modulo(MODULO_PENDENCIAS)
+            assert pagina.title == "Casa do Leite · Pendências"
+            assert fin.titulo_secao.value == "Pendências"
             assert fin.secoes[0].visible and not fin.secoes[1].visible and not fin.secoes[2].visible
             assert fin.barra_referencia.visible
             assert len(fin.lista_pendencias.controls) == 8
 
-            await fin.navegar(1)(None)
-            assert fin.secoes[1].visible and not fin.secoes[0].visible and fin.barra_referencia.visible
-            assert len(fin.cartoes_posicao) == 4
-            assert len(fin.lista_contas_posicao.controls) == 2
+            # Cadastros: funcionários (C1) preservados e acessíveis.
+            await app.selecionar_modulo(MODULO_CADASTROS)
+            assert app.container_funcionarios.visible and not app.container_financeiro.visible
+            assert pagina.title == "Casa do Leite · Cadastros"
+            assert est.botoes_compactos[MODULO_CADASTROS].content == "Cadastros (atual)"
+            assert app.funcionarios.titulo_secao.size < 28  # subtítulo dentro de Cadastros, sem competir com o título da área
 
-            await fin.navegar(2)(None)
-            assert fin.secoes[2].visible and not fin.barra_referencia.visible
-            assert len(fin.lista_historico.controls) == 7
-            # M1: subtítulo explícito de clareza temporal no Histórico
-            assert "data do pagamento" in fin.descricao_secao.value
-            assert "estado atual do livro financeiro" in fin.descricao_secao.value
-            assert "data de referência" in fin.descricao_secao.value
+            # Área desconhecida é ignorada sem alterar o estado.
+            await app.selecionar_modulo("inexistente")
+            assert app.modulo_atual == MODULO_CADASTROS
 
+            # Cancelamento e estorno de obrigação e de pagamento de fornecedor ainda não existem (M3.2 só registra e paga).
             rotulos = " | ".join(_textos_botoes(app.container_financeiro)).lower()
-            for proibido in ("confirmar pagamento", "pagar", "cancelar obrigação", "estornar"):
+            for proibido in ("cancelar obrigação", "estornar", "estorno"):
                 assert proibido not in rotulos
 
             assert _marcas(repo) == antes

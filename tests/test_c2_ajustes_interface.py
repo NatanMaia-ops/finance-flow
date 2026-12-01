@@ -11,7 +11,14 @@ import flet as ft
 from casa_v2.interface import tema
 from casa_v2.interface.consultas import AdaptadorConsultasFinanceiras
 from casa_v2.interface.fluxos import FluxoPagamento
-from casa_v2.navegacao import AplicacaoCasaDoLeite, LARGURA_COMPACTA, MODULO_FUNCIONARIOS, MODULO_PENDENCIAS
+from casa_v2.navegacao import (
+    AplicacaoCasaDoLeite,
+    LARGURA_COMPACTA,
+    LARGURA_MENU,
+    MODULO_FUNCIONARIOS,
+    MODULO_MOVIMENTACOES,
+    MODULO_PENDENCIAS,
+)
 from casa_v2.tela_financeiro import TelaFinanceiro
 from tests.apoio import demo_consultas_financeiras as demo
 from tests.apoio import gerador as g
@@ -79,7 +86,7 @@ def _largura_conteudo(largura: int, preenchimento_painel: int) -> float:
     if largura < LARGURA_COMPACTA:
         area = largura - 28
     else:
-        area = min(largura - 215, 1200) - 48
+        area = min(largura - LARGURA_MENU, 1200) - 48
     return area - preenchimento_painel
 
 
@@ -167,6 +174,7 @@ def test_p3_periodo_invalido_em_pendencias_aparece_uma_unica_vez_e_remove_result
         repo, pagina, app = _montar_fin(tmp_path)
         try:
             fin = app.financeiro
+            await app.selecionar_modulo(MODULO_PENDENCIAS)
             fin.filtro_venc_inicio.value = "25/10/2026"
             fin.filtro_venc_fim.value = "05/10/2026"
             await fin.aplicar_filtros_pendencias(None)
@@ -293,6 +301,17 @@ def test_p5_cartoes_da_posicao_igualam_altura_sem_altura_fixa_em_cada_largura(tm
                     for cartao in original:
                         assert cartao.expand == 1
                         assert cartao.height is None and cartao.width is None
+            # cartões de conta: mesma regra (sem altura fixa, esticados na linha), com até 3 por linha
+            por_linha_contas = {1366: [2], 900: [2], 500: [1, 1]}
+            for largura, formato in por_linha_contas.items():
+                await pagina.on_resize(_Resize(largura))
+                linhas = _linhas_de_cartoes(fin.lista_contas_posicao)
+                assert [len(x) for x in linhas] == formato, largura
+                for original, linha in zip(linhas, fin.lista_contas_posicao.controls):
+                    if len(linha.controls) > 1:
+                        assert linha.intrinsic_height is True and linha.vertical_alignment == ft.CrossAxisAlignment.STRETCH
+                    for cartao in original:
+                        assert cartao.expand == 1 and cartao.height is None and cartao.width is None
             valores = [c.content.controls[1].value for c in fin.cartoes_posicao]
             assert valores == ["R$ 22.230,00", "R$ 2.600,00", "R$ 8.600,00", "R$ 11.030,00"]
         finally:
@@ -446,7 +465,7 @@ def test_historico_preserva_filtros_e_reflete_operacao_feita_em_funcionarios(tmp
         repo, pagina, app = _montar_fin(tmp_path)
         try:
             fin, tela = app.financeiro, app.funcionarios
-            await fin.navegar(2)(None)
+            await app.selecionar_modulo(MODULO_MOVIMENTACOES)
             fin.filtro_tipo_beneficiario.value = "funcionario"
             await fin.mudar_tipo_beneficiario(None)
             assert len(fin.lista_historico.controls) == 2
@@ -461,7 +480,7 @@ def test_historico_preserva_filtros_e_reflete_operacao_feita_em_funcionarios(tmp
             await tela.confirmar_pagamento(None)
             assert "registrado" in tela.status.value
 
-            await app.selecionar_modulo(MODULO_PENDENCIAS)
+            await app.selecionar_modulo(MODULO_MOVIMENTACOES)
             assert fin.indice_secao == 2 and fin.secoes[2].visible
             assert fin.filtro_tipo_beneficiario.value == "funcionario"
             assert all("Funcionário:" in o.text for o in fin.filtro_beneficiario.options[1:])
@@ -589,7 +608,8 @@ def test_tela_financeiro_isolada_monta_apenas_o_proprio_modulo_sem_botao_morto(t
         botoes_compactos = barra_compacta.content.controls[1].controls
         assert [b.content for b in botoes_compactos] == ["Pendências e Pagamentos (atual)"]
         sidebar = raiz.controls[1].controls[0]
-        itens_sidebar = [c.content.controls[1].value for c in sidebar.content.controls if isinstance(c, ft.Container)]
+        itens_sidebar = [c.content.controls[1].value for c in sidebar.content.controls
+                         if isinstance(c, (ft.Container, ft.TextButton))]
         assert itens_sidebar == ["Pendências e Pagamentos (atual)"]
     finally:
         repo.fechar()

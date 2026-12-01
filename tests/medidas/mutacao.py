@@ -617,9 +617,12 @@ MUTACOES_C2_AJUSTES = [
      "spacing=0, horizontal_alignment=ft.CrossAxisAlignment.START)", ALVOS_C2_AJUSTES),
     ("A9 P5 cartoes deixam de igualar a altura na linha", TF,
      "intrinsic_height=len(grupo) > 1,", "intrinsic_height=False,", ALVOS_C2_AJUSTES),
-    ("A10 P5 cartoes ganham altura fixa", TF,
-     "        border_radius=10,\n        expand=1,\n    )",
-     "        border_radius=10,\n        expand=1,\n        height=120,\n    )", ALVOS_C2_AJUSTES),
+    ("A10 P5 cartoes de metrica ganham altura fixa", TF,
+     "        border=ft.Border.all(2, tema.DOURADO) if destaque else None,\n        expand=1,\n    )",
+     "        border=ft.Border.all(2, tema.DOURADO) if destaque else None,\n        expand=1,\n        height=120,\n    )", ALVOS_C2_AJUSTES),
+    ("A10b P5 cartoes de conta ganham altura fixa", TF,
+     "        border=ft.Border.all(2, tema.ALERTA) if negativo else (None if conta.ativo else ft.Border.all(1, tema.SECUNDARIO)),\n        expand=1,\n    )",
+     "        border=ft.Border.all(2, tema.ALERTA) if negativo else (None if conta.ativo else ft.Border.all(1, tema.SECUNDARIO)),\n        expand=1,\n        height=120,\n    )", ALVOS_C2_AJUSTES),
     ("A11 P5 grade de cartoes ignora o redimensionamento da janela", NAV,
      "            ouvinte(atual if atual_valida else None)", "            pass", ALVOS_C2_AJUSTES),
     ("A13 P1 dropdown deixa de ocupar a coluna e volta a cortar o valor selecionado", TF,
@@ -628,15 +631,15 @@ MUTACOES_C2_AJUSTES = [
      "            self.financeiro.carregar()\n", "            pass\n", ALVOS_C2_AJUSTES),
     ("A14 P1 secao de posicao deixa de esticar o painel consolidado em erro", TF,
      "            painel(\n"
-     '                "Posição individual por conta financeira",\n'
-     "                [self.lista_contas_posicao],\n"
-     '                "O disponível operacional é exclusivamente consolidado e não representa saldo individual de cada conta.",\n'
+     '                "Posição consolidada",\n'
+     "                [self.resumo_referencia_posicao, self.cards_consolidados, self.situacao_disponivel_texto],\n"
+     '                "Resumo global das contas abertas até a data de referência e compromissos de fornecedores.",\n'
      "            ),\n"
      "        ], spacing=16, visible=False, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)",
      "            painel(\n"
-     '                "Posição individual por conta financeira",\n'
-     "                [self.lista_contas_posicao],\n"
-     '                "O disponível operacional é exclusivamente consolidado e não representa saldo individual de cada conta.",\n'
+     '                "Posição consolidada",\n'
+     "                [self.resumo_referencia_posicao, self.cards_consolidados, self.situacao_disponivel_texto],\n"
+     '                "Resumo global das contas abertas até a data de referência e compromissos de fornecedores.",\n'
      "            ),\n"
      "        ], spacing=16, visible=False)",
      ALVOS_C2_AJUSTES),
@@ -668,6 +671,9 @@ MUTACOES_M1 = [
     ("M1_1 inicio_operacao aceita data futura", CFG,
      '        if data_inicio > hoje_atual:\n            raise domain.ValidationError("inicio_operacao: data futura")',
      '        if False:\n            raise domain.ValidationError("inicio_operacao: data futura")', ALVOS_M1),
+    ("M1_1b inicio_operacao aceita inicio posterior ao corte", CFG,
+     '            if ledger.data_corte is not None and data_inicio > ledger.data_corte:\n                raise domain.ValidationError("inicio_operacao: posterior ao corte")',
+     '            if False:\n                raise domain.ValidationError("inicio_operacao: posterior ao corte")', ALVOS_M1),
     ("M1_2 inicio_operacao nao verifica request_hash contra resultado", CFG,
      '        if esperado != req_hash:\n            raise CadeiaInvalida("inicio_operacao: request_hash diverge do resultado persistido")',
      '        if False:\n            raise CadeiaInvalida("inicio_operacao: request_hash diverge do resultado persistido")', ALVOS_M1),
