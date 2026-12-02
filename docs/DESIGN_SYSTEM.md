@@ -1,6 +1,6 @@
 # Design System Rural Premium v1 (M4.2-D1)
 
-Estado: implementado na branch `feature/m4-preparacao-entrega`, **não commitado**. Esta é a fundação visual e a nova navegação; as telas Início, Movimentações, Pendências e Cadastros **não foram remodeladas individualmente** (isso é a D2). Não é homologação visual definitiva: o cliente ainda não avaliou.
+Estado (M4.2-E4): D1 a D5 concluídas e **commitadas** na branch `feature/m4-preparacao-entrega`; a interface Rural Premium está **congelada**. As seções 1 a 8 descrevem a fundação da D1, escritas quando as telas ainda não tinham sido remodeladas (a remodelagem de cada área está nas seções 9 a 12, e o fechamento na seção 13). Não é homologação visual: o cliente ainda não avaliou.
 
 ## 1. Onde fica
 
@@ -116,7 +116,7 @@ Mesma fundação (cores, tokens, Segoe UI, controles nativos); nada de novo na p
 
 **Funcionários.** O título interno passou de "Funcionários" para "Cadastro de funcionários" (não repete a sub-aba); as abas Cadastro, Pagamento e Histórico e estorno ganharam ícone. Os painéis, as prévias e as confirmações financeiros não foram tocados.
 
-**Para a D5 (não feito):** concordância "Categorias cadastrados" (herdada da M3); título e descrição internos de Funcionários ainda formam uma segunda camada sob a faixa principal; painel "Cadastrar" mais baixo que "Gerenciar" deixa vazio ao lado; a lista só mostra o item escolhido pelo seletor (não há seleção por clique na linha, pois isso mudaria o contrato); espaçamentos entre painéis e a lista.
+**Pendências que a D4 deixou para a D5 (tratadas na seção 12, exceto a seleção por clique na linha, que não mudou para não alterar contrato):** concordância "Categorias cadastrados" (herdada da M3); título e descrição internos de Funcionários ainda formam uma segunda camada sob a faixa principal; painel "Cadastrar" mais baixo que "Gerenciar" deixa vazio ao lado; a lista só mostra o item escolhido pelo seletor (não há seleção por clique na linha, pois isso mudaria o contrato); espaçamentos entre painéis e a lista.
 
 ## 12. D5 — Acabamento visual
 
@@ -135,3 +135,9 @@ Sem mudança de paleta, fonte, escala ou tokens. Padrões consolidados:
 **Início e erro de abertura.** Etapas da configuração com selo de texto (Concluído/Pendente), borda de atenção nas pendentes e barra de progresso derivada dos mesmos passos do serviço. Tela de erro de abertura: mensagem principal e garantia de preservação à vista; local do banco e trecho técnico em "detalhes técnicos", recolhidos por padrão e completos.
 
 **Limites.** 96 DPI, um monitor, sem leitor de tela, sem homologação do cliente. A seleção de item continua pelo seletor (não por clique na linha). "Cadastrar" e "Gerenciar" em Funcionários seguem em `ResponsiveRow` (alturas podem diferir); em Funcionários a mensagem continua no cabeçalho fixo (contrato estrutural), não no painel.
+
+## 13. Fechamento da M4.2: interface congelada
+
+D3, D4 e D5 estão concluídas e a interface Rural Premium não recebe novos refinamentos nesta fase. Dos 14 refinamentos de acabamento tratados na D5, 11 foram implementados integralmente; UX-06 (aproveitamento vertical), UX-07 e UX-14 foram implementados em parte e **aceitos assim** (evidência: relatório da D5, nas evidências externas do projeto). Nenhum item novo de acabamento foi aberto. Tokens, paleta e especificações aprovadas das seções 2 a 6 não mudaram.
+
+Alterações visuais posteriores à D5, na E2.1, limitam-se ao texto "Selecionado: ..." de Cadastros e de Funcionários, que agora preserva a numeração `(n)` de homônimos (mesmo rótulo já mostrado no seletor e na lista; o identificador escolhido e o DT-01 não mudaram). Não há homologação do cliente: a aprovação visual continua pendente.

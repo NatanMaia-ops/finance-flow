@@ -1,6 +1,6 @@
 # Backup operacional (M4.1)
 
-Estado: implementado na branch `feature/m4-preparacao-entrega`, **não commitado**. Só criação e verificação pela interface; a restauração **não** tem tela e continua sendo um procedimento técnico (seção 6). Não há backup automático, retenção, exclusão nem nuvem.
+Estado (M4.2-E4): implementado e **commitado** na branch `feature/m4-preparacao-entrega`; as evidências da validação integrada estão na seção 8. Só criação e verificação pela interface; a restauração **não** tem tela e continua sendo um procedimento técnico (seção 6). Não há backup automático, retenção, exclusão nem nuvem.
 
 ## 1. O que o operador vê
 
@@ -48,3 +48,17 @@ Fora do escopo da M4.1 (não há botão de restauração). Registrado a partir d
 ## 7. Limites
 
 Sem leitor de tela nem aprovação do cliente. "Abrir pasta de backups" usa o Explorador do Windows (`os.startfile`) e não foi acionado nas validações automáticas, para não abrir uma janela fora do aplicativo. A cópia externa é responsabilidade do operador (orientação na tela); não há sincronização nem serviço de nuvem.
+
+## 8. Evidências da validação integrada (M4.2-E2/E2.1/E3.1)
+
+Todas com **bancos sintéticos** e o aplicativo real iniciado com `--dados` explícito, fora do repositório. Não substituem a validação do executável empacotado nem a homologação do cliente.
+
+- **Criar e verificar:** cópias criadas pela tela; pares SQLite mais manifesto verificados por `verificar_backup`; o criar não alterou o livro (revisão, saldos e auditoria iguais).
+- **Duplicidade de estado:** repetir o backup do mesmo estado não cria nem sobrescreve nada (preservação byte a byte); um novo par só nasce depois de uma nova alteração.
+- **Cópia inválida ou incompleta:** cópia adulterada ou sem manifesto nunca foi promovida a última válida; a tela avisou, e uma nova tentativa recebeu "incompleto ou inválido" sem sobrescrever, apagar ou criar arquivos.
+- **Preservação da última cópia válida:** a cópia anterior ficou idêntica, byte a byte, em todos os cenários de fechamento.
+- **Recuperação assistida (procedimento técnico):** duas cópias válidas foram restauradas com `restaurar_backup` em destinos novos e independentes; saldos restaurados iguais aos do momento de cada cópia, integridade ok, revisão avançada em um (evento de restauração auditado); banco de origem e cópias inalterados. Foi demonstrado o procedimento técnico, não uma operação com o operador, e isso não é promessa de recuperação automática.
+- **Fechamento normal durante backup ativo (E3.1):** com o temporário `.backup-*.tmp` presente e nenhum manifesto novo no instante do pedido de fechamento, a janela sumiu em cerca de 0,5 s, o backup terminou e foi selado (novo par), a cópia nova passou a ser a última válida e o processo saiu com código 0 em **2,77 s (3000 entradas)** e **4,76 s (8000 entradas)** contados do pedido de fechamento. Nenhum temporário restou.
+- **Integridade e reabertura:** `integrity_check`, `foreign_key_check`, Ledger, cadeia de auditoria, revisão e saldos iguais antes e depois; o banco reabriu e fechou normalmente nos dois volumes.
+
+**Não demonstrado:** queda de energia; encerramento forçado do processo (proibido nas validações); interface de restauração (não existe); cópia em outro computador; volume real de produção.

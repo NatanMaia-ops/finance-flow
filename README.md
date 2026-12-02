@@ -1,11 +1,11 @@
-# Casa do Leite V2 — POC SQLite (experimental)
+# Casa do Leite V2 — MVP em preparação (SQLite + Flet Desktop)
 
-POC isolada para validar a viabilidade de uma futura V2. **Não é produto, não está pronta para produção** e não usa dados reais.
+Código-fonte do MVP da V2, nascido de uma POC SQLite validada (`docs/RELATORIO-POC.md`). **Ainda não é produto distribuível**: não há empacotamento, o oráculo V1 não foi executado e a homologação do cliente está pendente. Não usa dados reais; os testes e as validações usam só dados sintéticos. Estado vigente, baseline e requisitos da próxima etapa (M4.3): `CLAUDE.md`.
 Sem API, sem rede, sem exportação Excel. O núcleo usa Python + `sqlite3` da biblioteca padrão; a interface Flet Desktop opcional (`requirements-ui.txt`) cobre Funcionários (DEV-01C1) e Consultas Financeiras / Navegação (DEV-01C2).
 
 Documentos: `docs/RELATORIO-POC.md` (resultado e recomendação), `docs/INVENTARIO.md`, `docs/ESQUEMA.md` (gerado do código),
 `docs/GARANTIAS.md` (o que o SQLite não dá), `docs/COMPARACAO.md`, `docs/FUNCIONARIOS.md` (cadastro de funcionários, DEV-01B1),
-`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `docs/M1_FUNDACAO_OPERACIONAL.md` (M1), `docs/MOVIMENTACOES.md` (M2, na working tree, não commitada),
+`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `docs/M1_FUNDACAO_OPERACIONAL.md` (M1), `docs/MOVIMENTACOES.md` (M2), `docs/ESTRUTURA_INTERFACE.md` e `docs/DESIGN_SYSTEM.md` (interface Rural Premium), `docs/BACKUP_OPERACIONAL.md` (M4.1), `docs/ENCERRAMENTO_DESKTOP.md` (ciclo de vida do processo),
 `docs/MUTACAO.md` (prova por mutação isolada), `docs/PROTOCOLO_AGENTES.md` (convivência entre agentes), `evidence/`.
 
 ## Preparar o ambiente (uma vez)
@@ -22,9 +22,9 @@ py -3.14 -m venv .venv      # ou o caminho de qualquer Python 3.14.7, por exempl
 ## Rodar
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m pytest -q tests                      # M2 (working tree, sem commit, 30/11/2026): 1247 passam, 4 puladas, sem oráculo; M1: 1201 e 4; os números do C2 (1136 e 4) são históricos
+.\.venv\Scripts\python.exe -B -m pytest -q tests                      # baseline da M4.2 (E3.1): 1550 passam, 4 puladas (CDL_ENGINE_ROOT não definido), sem oráculo; números de etapas anteriores são históricos
 $env:CDL_ENGINE_ROOT = 'C:\Projetos\Casa-do-Leite-Excel'              # exemplo: raiz do motor antigo na sua máquina, usada só para leitura
-.\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: não executado após o C2 (expectativa ainda não verificada: 1140)
+.\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: o oráculo V1 não foi executado na M4.2
 .\.venv\Scripts\python.exe -B tests\medidas\medir.py                  # medidas de desempenho -> evidence\medidas.json
 ```
 
@@ -39,9 +39,10 @@ src/casa_v2/aplicacao/     servicos.py: criar obrigação, registrar pagamento, 
                            funcionarios.py, pagamentos_funcionarios.py, estornos_funcionarios.py, historico_funcionarios.py;
                            consultas_financeiras.py: posição, pendências, histórico unificado e cadastros (DEV-01C2);
                            M1: configuracao.py, cadastros.py, contas_financeiras.py, _valores.py;
-                           M2 (não commitada): movimentacoes.py (entradas, obrigações e pagamentos de fornecedor)
+                           M2: movimentacoes.py (entradas, obrigações e pagamentos de fornecedor)
 src/casa_v2/interface/     adaptadores, fluxos, consultas, formatação, mensagens, submissão e tema (sem Flet e sem SQL)
-src/casa_v2/               navegacao.py, tela_financeiro.py (DEV-01C2) e tela_funcionarios.py (DEV-01C1)
+src/casa_v2/               interface Flet (navegacao, telas, componentes), main.py (python -m casa_v2 [--dados PASTA]) e
+                           encerramento.py (proteção do encerramento do processo; ver docs/ENCERRAMENTO_DESKTOP.md)
 tests/                     testes; apoio/ (gerador, processo filho), oraculo/ (motor antigo, somente leitura),
                            medidas/ (medir.py: desempenho; mutacao.py: prova por mutação em snapshot isolado)
 evidence/                  saídas pequenas da POC (texto e JSON)
