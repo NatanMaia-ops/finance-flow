@@ -5,7 +5,7 @@ Sem API, sem rede, sem exportação Excel. O núcleo usa Python + `sqlite3` da b
 
 Documentos: `docs/RELATORIO-POC.md` (resultado e recomendação), `docs/INVENTARIO.md`, `docs/ESQUEMA.md` (gerado do código),
 `docs/GARANTIAS.md` (o que o SQLite não dá), `docs/COMPARACAO.md`, `docs/FUNCIONARIOS.md` (cadastro de funcionários, DEV-01B1),
-`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `docs/M1_FUNDACAO_OPERACIONAL.md` (M1), `docs/MOVIMENTACOES.md` (M2), `docs/ESTRUTURA_INTERFACE.md` e `docs/DESIGN_SYSTEM.md` (interface Rural Premium), `docs/BACKUP_OPERACIONAL.md` (M4.1), `docs/ENCERRAMENTO_DESKTOP.md` (ciclo de vida do processo),
+`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `docs/M1_FUNDACAO_OPERACIONAL.md` (M1), `docs/MOVIMENTACOES.md` (M2), `docs/ESTRUTURA_INTERFACE.md` e `docs/DESIGN_SYSTEM.md` (interface Rural Premium), `docs/BACKUP_OPERACIONAL.md` (M4.1), `docs/ENCERRAMENTO_DESKTOP.md` (ciclo de vida do processo), `docs/A2_DESEMPENHO_HISTORICO.md` (carregamento seletivo e paginação do histórico),
 `docs/MUTACAO.md` (prova por mutação isolada), `docs/PROTOCOLO_AGENTES.md` (convivência entre agentes), `evidence/`.
 
 ## Preparar o ambiente (uma vez)
@@ -22,7 +22,7 @@ py -3.14 -m venv .venv      # ou o caminho de qualquer Python 3.14.7, por exempl
 ## Rodar
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m pytest -q tests                      # baseline da M4.2 (E3.1): 1550 passam, 4 puladas (CDL_ENGINE_ROOT não definido), sem oráculo; números de etapas anteriores são históricos
+.\.venv\Scripts\python.exe -B -m pytest -q tests                      # baseline da A2 (A2.1 + A2.2): 1587 passam, 4 puladas (CDL_ENGINE_ROOT não definido), sem oráculo; números de etapas anteriores são históricos
 $env:CDL_ENGINE_ROOT = 'C:\Projetos\Casa-do-Leite-Excel'              # exemplo: raiz do motor antigo na sua máquina, usada só para leitura
 .\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: o oráculo V1 não foi executado na M4.2
 .\.venv\Scripts\python.exe -B tests\medidas\medir.py                  # medidas de desempenho -> evidence\medidas.json

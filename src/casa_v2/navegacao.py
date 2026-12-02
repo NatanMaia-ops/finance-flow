@@ -289,12 +289,12 @@ class AplicacaoCasaDoLeite:
         self.form_entrada.carregar_opcoes()
         self.form_obrigacao.carregar_opcoes()
         self.painel_pagamento.recarregar_opcoes()
-        self.financeiro.carregar()
+        self.financeiro.carregar(incluir_historico=self.modulo_atual == MODULO_MOVIMENTACOES and self.financeiro.indice_secao == 2)
         self.funcionarios.carregar()
 
     def atualizar_consultas(self) -> None:
         """Depois de gravar: Início, Pendências e Histórico releem o banco (nada é atualizado por conta própria)."""
-        self.financeiro.carregar()
+        self.financeiro.carregar(incluir_historico=self.modulo_atual == MODULO_MOVIMENTACOES and self.financeiro.indice_secao == 2)
         self.painel_inicio.carregar()
 
     def _fechar_pagamento(self) -> None:
@@ -313,7 +313,7 @@ class AplicacaoCasaDoLeite:
     async def ir_para(self, destino: str) -> None:
         """Atalhos do Início e dos estados vazios: abre a área, a seção ou o formulário que resolve a necessidade."""
         if destino in _DESTINO_FORMULARIO:
-            await self.selecionar_modulo(MODULO_MOVIMENTACOES)
+            await self.selecionar_modulo(MODULO_MOVIMENTACOES, abrir_historico=False)
             self.financeiro.mostrar_secao(_DESTINO_FORMULARIO[destino], "Movimentações")
         elif destino in _DESTINO_AREA:
             await self.selecionar_modulo(_DESTINO_AREA[destino])
@@ -324,7 +324,7 @@ class AplicacaoCasaDoLeite:
             return
         self.page.update()
 
-    async def selecionar_modulo(self, chave: str) -> None:
+    async def selecionar_modulo(self, chave: str, *, abrir_historico: bool = True) -> None:
         if chave not in TITULOS_JANELA:
             return
         self.modulo_atual = chave
@@ -342,8 +342,11 @@ class AplicacaoCasaDoLeite:
             self.funcionarios.carregar()
             self.funcionarios.atualizar_historico()
         else:
-            self.financeiro.carregar()
-            self.painel_inicio.carregar()
+            self.financeiro.carregar(incluir_historico=chave == MODULO_MOVIMENTACOES and abrir_historico,
+                                    incluir_pendencias=chave == MODULO_PENDENCIAS,
+                                    incluir_posicao=chave == MODULO_INICIO)
+            if chave == MODULO_INICIO:
+                self.painel_inicio.carregar()
             self.financeiro.definir_inicio_visivel(chave == MODULO_INICIO)
             self._mostrar_area_financeira(chave)
             self.financeiro.definir_sub_abas_visiveis(chave == MODULO_MOVIMENTACOES)
@@ -377,7 +380,7 @@ class AplicacaoCasaDoLeite:
             painel_pagamento=self.painel_pagamento.conteudo, ao_pagar=self._abrir_pagamento,
             ao_nova_obrigacao=lambda: self.ir_para("obrigacao"))
         self.financeiro.definir_inicio(self.painel_inicio.construir(), self.painel_inicio.atalhos)
-        self.container_financeiro.content = self.financeiro.construir_conteudo()
+        self.container_financeiro.content = self.financeiro.construir_conteudo(incluir_historico=False)
         self.financeiro.definir_abas_visiveis(False)
         self._mostrar_area_financeira(MODULO_INICIO)
         self.container_funcionarios.content = self._montar_area_cadastros()

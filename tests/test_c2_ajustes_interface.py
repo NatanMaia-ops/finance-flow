@@ -16,6 +16,7 @@ from casa_v2.navegacao import (
     LARGURA_COMPACTA,
     LARGURA_MENU,
     MODULO_FUNCIONARIOS,
+    MODULO_INICIO,
     MODULO_MOVIMENTACOES,
     MODULO_PENDENCIAS,
 )
@@ -493,7 +494,9 @@ def test_historico_preserva_filtros_e_reflete_operacao_feita_em_funcionarios(tmp
             assert fin.erros_secao[2] is None and _contar(pagina.controls[0], "posterior à data final") == 0
             assert fin.erros_secao[0] and "posterior" in fin.erros_secao[0]
             # sem dados velhos: saldo e histórico completo refletem o pagamento
+            await app.selecionar_modulo(MODULO_INICIO)
             assert fin.cartoes_posicao[0].content.controls[1].value == "R$ 22.100,00"
+            await app.selecionar_modulo(MODULO_MOVIMENTACOES)
             await fin.limpar_filtros_historico(None)
             assert len(fin.lista_historico.controls) == 8
             await fin.limpar_filtros_pendencias(None)

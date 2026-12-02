@@ -318,8 +318,10 @@ def test_sincronizacao_do_relogio_injetado_entre_modulos_e_padrao_date_today(tmp
             await app.selecionar_modulo(MODULO_PENDENCIAS)
             assert app.container_financeiro.visible and not app.container_funcionarios.visible
             assert len(app.financeiro.lista_pendencias.controls) == 8
-            assert len(app.financeiro.lista_historico.controls) == 8
+            await app.selecionar_modulo(MODULO_INICIO)
             assert app.financeiro.cartoes_posicao[0].content.controls[1].value == "R$ 22.100,00"
+            await app.selecionar_modulo(MODULO_MOVIMENTACOES)
+            assert len(app.financeiro.lista_historico.controls) == 8
         finally:
             repo.fechar()
 

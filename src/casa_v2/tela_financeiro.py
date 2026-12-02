@@ -31,6 +31,7 @@ from .interface.consultas import (
     PosicaoContaVisao,
     PosicaoFinanceiraVisao,
 )
+from .paginacao import Paginador
 from .componentes import PESO_SEMIBOLD, PainelFiltros, aba, cartao_interno, marcar_aba, rotulo_valor, selo, titulo_pagina
 from .interface.mensagens import ler_seguro
 from .navegacao import (
@@ -263,6 +264,12 @@ class TelaFinanceiro:
         self.page = page
         self.repo = repo
         self.consultas = AdaptadorConsultasFinanceiras(repo, hoje=hoje)
+        self._historico_chave = None
+        self._itens_historico: tuple = ()
+        self._itens_entradas: tuple = ()
+        self._aviso_entradas: str | None = None
+        self._filtros_vistos: tuple | None = None
+        self._paginas_renderizadas: tuple | None = None
         self.indice_secao = 0
         self.beneficiarios_todos: tuple[OpcaoFiltro, ...] = ()
 
@@ -390,6 +397,8 @@ class TelaFinanceiro:
 
         self.resumo_entradas = ft.Text(color=tema.SECUNDARIO)
         self.lista_entradas = ft.Column(spacing=tokens.ESPACO_M)
+        self.pag_historico = Paginador(self._ao_mudar_pagina)
+        self.pag_entradas = Paginador(self._ao_mudar_pagina)
 
         # M3.2: formulários, painel de pagamento e ação "Pagar" são ligados pela aplicação (isolada, a tela só consulta).
         self.ao_pagar: Callable[[LinhaPendenciaVisao], object] | None = None
@@ -757,6 +766,17 @@ class TelaFinanceiro:
         ], spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_S), borda=ft.Border.all(1, tema.BORDA))
 
     def atualizar_historico(self) -> bool:
+        self._historico_chave = None
+        estado, erro_estado = ler_seguro(self.repo.carregar)
+        if erro_estado:
+            self._zerar_paginas()
+            self.resumo_historico.value = ""
+            self.resumo_historico.visible = False
+            self.lista_historico.controls = [_cartao_erro(f"Não foi possível exibir o histórico: {erro_estado.mensagem}")]
+            self.resumo_entradas.value = ""
+            self.lista_entradas.controls = [ft.Text("Não foi possível exibir as entradas.", color=tema.SECUNDARIO)]
+            self._definir_erro_secao(2, erro_estado.mensagem)
+            return False
         visao, erro = ler_seguro(lambda: self.consultas.consultar_historico(
             data_inicio=self.filtro_hist_inicio.value or "",
             data_fim=self.filtro_hist_fim.value or "",
@@ -765,6 +785,7 @@ class TelaFinanceiro:
             beneficiario_id=self.filtro_beneficiario.value,
         ))
         if erro:
+            self._zerar_paginas()
             self.resumo_historico.value = ""
             self.resumo_historico.visible = False
             self.lista_historico.controls = [
@@ -779,14 +800,67 @@ class TelaFinanceiro:
         self._sincronizar_resumo_historico(aplicou=True)
         self.resumo_historico.visible = True
         self.resumo_historico.value = f"{visao.quantidade} pagamento(s) encontrado(s) no histórico."
-        if visao.itens:
-            self.lista_historico.controls = [self._renderizar_item_historico(i) for i in visao.itens]
-        else:
-            self.lista_historico.controls = [
-                ft.Text("Nenhum pagamento encontrado para os filtros informados.", color=tema.SECUNDARIO)
-            ]
-        self.atualizar_entradas()
+        filtros = self._filtros_atuais()
+        if filtros != self._filtros_vistos:            # filtro novo: volta para a primeira página
+            self.pag_historico.reiniciar()
+            self.pag_entradas.reiniciar()
+            self._filtros_vistos = filtros
+        self._itens_historico = tuple(visao.itens)
+        if not self.atualizar_entradas():
+            self._renderizar_pagamentos()          # os pagamentos continuam à vista; o cartão de erro das entradas fica
+            return False
+        self._renderizar_paginas()
+        estado_final, erro_estado = ler_seguro(self.repo.carregar)
+        if not erro_estado and (estado.revisao, estado.cabeca) == (estado_final.revisao, estado_final.cabeca):
+            self._historico_chave = self._chave_historico(estado_final)
         return True
+
+    def _filtros_atuais(self) -> tuple:
+        return (self.filtro_hist_inicio.value or '', self.filtro_hist_fim.value or '',
+                self.filtro_tipo_beneficiario.value, self.filtro_beneficiario.value, self.filtro_conta_historico.value)
+
+    def _zerar_paginas(self) -> None:
+        self._itens_historico = ()
+        self._itens_entradas = ()
+        self._aviso_entradas = None
+        self._paginas_renderizadas = None
+        self.pag_historico.esvaziar()               # falha transitória não faz o operador perder a página
+        self.pag_entradas.esvaziar()
+
+    def _renderizar_pagamentos(self) -> None:
+        self.pag_historico.definir_total(len(self._itens_historico))
+        itens = self.pag_historico.fatia(self._itens_historico)
+        self.lista_historico.controls = [self._renderizar_item_historico(i) for i in itens] or [
+            ft.Text("Nenhum pagamento encontrado para os filtros informados.", color=tema.SECUNDARIO)]
+
+    def _renderizar_paginas(self) -> None:
+        """Materializa só os cartões da página atual de cada lista; totais e resumos já vêm do conjunto completo."""
+        self._renderizar_pagamentos()
+        if self._aviso_entradas is not None:
+            self.pag_entradas.definir_total(0)
+            self.lista_entradas.controls = [ft.Text(self._aviso_entradas, color=tema.SECUNDARIO)]
+        else:
+            self.pag_entradas.definir_total(len(self._itens_entradas))
+            itens_e = self.pag_entradas.fatia(self._itens_entradas)
+            self.lista_entradas.controls = [self._renderizar_entrada(i) for i in itens_e] or [
+                ft.Text("Nenhuma entrada encontrada para os filtros informados.", color=tema.SECUNDARIO)]
+        self._paginas_renderizadas = (self.pag_historico.pagina, self.pag_entradas.pagina)
+
+    async def _ao_mudar_pagina(self) -> None:
+        self.garantir_historico()
+        self.page.update()
+
+    def _chave_historico(self, estado):
+        return (estado.revisao, estado.cabeca, self.filtro_hist_inicio.value or '', self.filtro_hist_fim.value or '',
+                self.filtro_tipo_beneficiario.value, self.filtro_beneficiario.value, self.filtro_conta_historico.value)
+
+    def garantir_historico(self) -> bool:
+        estado, erro = ler_seguro(self.repo.carregar)
+        if not erro and self._historico_chave == self._chave_historico(estado):
+            if self._paginas_renderizadas != (self.pag_historico.pagina, self.pag_entradas.pagina):
+                self._renderizar_paginas()          # só mudou a página: refatia os dados já consultados
+            return True
+        return self.atualizar_historico()
 
     def _renderizar_entrada(self, item) -> ft.Container:
         """Entrada: mesmo desenho do pagamento, com o selo de entrada e o valor à direita (sem sinal calculado pela interface)."""
@@ -810,8 +884,8 @@ class TelaFinanceiro:
         if ((self.filtro_tipo_beneficiario.value or TIPO_BENEFICIARIO_TODOS) != TIPO_BENEFICIARIO_TODOS
                 or (self.filtro_beneficiario.value or CHAVE_TODOS) != CHAVE_TODOS):
             self.resumo_entradas.value = ""
-            self.lista_entradas.controls = [ft.Text(
-                "As entradas não têm beneficiário. Para vê-las, escolha todos os beneficiários.", color=tema.SECUNDARIO)]
+            self._itens_entradas = ()
+            self._aviso_entradas = "As entradas não têm beneficiário. Para vê-las, escolha todos os beneficiários."
             return True
         visao, erro = ler_seguro(lambda: self.consultas.consultar_entradas(
             data_inicio=self.filtro_hist_inicio.value or "",
@@ -820,14 +894,17 @@ class TelaFinanceiro:
         ))
         if erro:
             self.resumo_entradas.value = ""
+            self._itens_entradas = ()
+            self.pag_entradas.esvaziar()
             self.lista_entradas.controls = [_cartao_erro(f"Não foi possível exibir as entradas: {erro.mensagem}")]
             return False
         self.resumo_entradas.value = f"{visao.quantidade} entrada(s) · total {visao.total}."
-        self.lista_entradas.controls = [self._renderizar_entrada(i) for i in visao.itens] or [
-            ft.Text("Nenhuma entrada encontrada para os filtros informados.", color=tema.SECUNDARIO)]
+        self._itens_entradas = tuple(visao.itens)
+        self._aviso_entradas = None
         return True
 
-    def carregar(self) -> None:
+    def carregar(self, *, incluir_historico: bool = True, incluir_pendencias: bool = True,
+                 incluir_posicao: bool = True) -> None:
         if not (self.referencia.value or "").strip():
             hoje_fmt, erro = ler_seguro(self.consultas.data_hoje_formatada)
             if erro:
@@ -836,9 +913,12 @@ class TelaFinanceiro:
             self.referencia.value = hoje_fmt
         if self.carregar_opcoes_filtros():
             self.limpar_status()
-        self.atualizar_pendencias()
-        self.atualizar_posicao()
-        self.atualizar_historico()
+        if incluir_pendencias:
+            self.atualizar_pendencias()
+        if incluir_posicao:
+            self.atualizar_posicao()
+        if incluir_historico:
+            self.garantir_historico()
         self._sincronizar_status_ativo()
 
     async def aplicar_referencia(self, e) -> None:
@@ -873,11 +953,11 @@ class TelaFinanceiro:
 
     async def mudar_tipo_beneficiario(self, e) -> None:
         self._atualizar_opcoes_beneficiario()
-        self.atualizar_historico()
+        self.garantir_historico()
         self.page.update()
 
     async def aplicar_filtros_historico(self, e) -> None:
-        self.atualizar_historico()
+        self.garantir_historico()
         self.page.update()
 
     async def limpar_filtros_historico(self, e) -> None:
@@ -887,7 +967,7 @@ class TelaFinanceiro:
         self.filtro_conta_historico.value = CHAVE_TODOS
         self.filtro_hist_inicio.value = ""
         self.filtro_hist_fim.value = ""
-        self.atualizar_historico()
+        self.garantir_historico()
         self.page.update()
 
     def mostrar_secao(self, indice: int, titulo: str | None = None, descricao: str | None = None) -> None:
@@ -918,7 +998,7 @@ class TelaFinanceiro:
             elif indice == 1:
                 self.atualizar_posicao()
             elif indice == 2:
-                self.atualizar_historico()
+                self.garantir_historico()
             self._sincronizar_status_ativo()
             self.page.update()
         return escolher
@@ -928,13 +1008,13 @@ class TelaFinanceiro:
         async def escolher(e):
             self.mostrar_secao(indice, "Movimentações")
             if indice == 2:
-                self.atualizar_historico()
+                self.garantir_historico()
             self._sincronizar_status_ativo()
             self.page.update()
         return escolher
 
-    def construir_conteudo(self) -> ft.Column:
-        self.carregar()
+    def construir_conteudo(self, *, incluir_historico: bool = True) -> ft.Column:
+        self.carregar(incluir_historico=incluir_historico)
         self.barra_referencia = ft.Container(
             content=ft.ResponsiveRow([
                 self.referencia,
@@ -1005,8 +1085,10 @@ class TelaFinanceiro:
         self._sincronizar_resumo_historico()
         secao_historico = ft.Column([
             self.filtros_historico.painel,
-            painel("Pagamentos registrados", [self.resumo_historico, self.lista_historico]),
-            painel("Entradas registradas", [self.resumo_entradas, self.lista_entradas]),
+            painel("Pagamentos registrados", [self.resumo_historico, self.pag_historico.barras[0], self.lista_historico,
+                                             self.pag_historico.barras[1]]),
+            painel("Entradas registradas", [self.resumo_entradas, self.pag_entradas.barras[0], self.lista_entradas,
+                                           self.pag_entradas.barras[1]]),
         ], spacing=16, visible=False, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
         self.secoes = [secao_pendencias, secao_posicao, secao_historico]

@@ -490,9 +490,12 @@ def test_pagar_a_partir_da_linha_parcial_total_quita_e_atualiza_pendencias_posic
             assert _saldo(repo, CONTA_BANCO) == saldo0 - 45_000
             assert _aberto(repo, ob).saldo_aberto_centavos == 100_000
             assert any("R$ 1.000,00" in t for t in _textos_visiveis(fin.lista_pendencias))   # pendências reconsultadas
-            assert len(fin.lista_historico.controls) == 7 + 1 and len(repo.carregar().ledger.pagamentos) == hist0 + 1
+            assert len(repo.carregar().ledger.pagamentos) == hist0 + 1
 
             await p.fechar(None)
+            await app.selecionar_modulo(MODULO_MOVIMENTACOES)
+            assert len(fin.lista_historico.controls) == 7 + 1
+            await app.selecionar_modulo(MODULO_PENDENCIAS)
             await _pagar_da_linha(fin, ob).on_click(None)
             assert p.contexto.visible and p.formulario.visible and "Em aberto R$ 1.000,00" in p.contexto.value
             await p.btn_total.on_click(None)
