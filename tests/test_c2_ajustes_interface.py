@@ -325,10 +325,14 @@ def test_p5_cartoes_do_resumo_de_pendencias_seguem_a_mesma_regra(tmp_path):
         repo, pagina, app = _montar_fin(tmp_path, largura=1366)
         try:
             fin = app.financeiro
-            for largura, formato in {1366: [3], 700: [3], 500: [1, 1, 1]}.items():
+            # D5 (UX-04): larga, os três lado a lado; abaixo de 1100 px o total em linha própria e os outros dois em duas colunas
+            # (uma coluna abaixo de 576 px). A ordem dos cartões e os valores não mudam.
+            for largura, formato in {1366: [3], 700: [1, 2], 500: [1, 1, 1]}.items():
                 await pagina.on_resize(_Resize(largura))
                 linhas = _linhas_de_cartoes(fin.resumo_pendencias)
                 assert [len(x) for x in linhas] == formato, largura
+                if largura < 1100:
+                    assert linhas[0][0] is fin.cartoes_resumo_pendencias[2]           # o total, em destaque, sozinho no topo
             assert [c.content.controls[1].value for c in fin.cartoes_resumo_pendencias] == [
                 "8 registro(s)", "R$ 8.600,00", "R$ 8.600,00"]
         finally:

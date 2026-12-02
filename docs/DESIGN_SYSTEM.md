@@ -81,3 +81,57 @@ A referência e as contas precedem a posição consolidada e os atalhos. O saldo
 O menu lateral mantém 240 px e agrupa Operação e Administração, com Sistema no rodapé. Os itens usam altura de 44 px. Na faixa compacta, cinco botões nativos ocupam uma linha, com ícones sobre os nomes completos; o sufixo `(atual)` foi preservado para identificar o estado no UIA. A configuração mostra três etapas com estados obtidos dos serviços. O primeiro acesso e os erros usam composição centralizada e exibem o caminho efetivo.
 
 As capturas inspecionadas são evidência técnica, não homologação do cliente. A aprovação visual pertence ao cliente.
+
+## 10. D3 — Movimentações e Pendências
+
+Candidata ao aceite técnico e visual; sem homologação do cliente. Nenhum contrato financeiro, serviço, persistência ou regra mudou: a camada visual só apresenta o que os adaptadores de consulta e de movimentação devolvem.
+
+Componentes novos em `componentes.py` (os que duas áreas usam): `selo(texto, icone, cor, fundo)`, marca de estado ou de tipo com ícone e TEXTO (a cor só reforça, nunca é o único sinal); `rotulo_valor(rotulo, valor, destaque, col)`, par rótulo pequeno e valor; `PainelFiltros`, painel recolhível. Seguem os tokens existentes (raio 8 e 12, espaços 4 a 32, cores de `tema.py`).
+
+**Filtros recolhíveis.** Nascem recolhidos. Recolhido, o painel mostra o resumo do que está aplicado ("Filtros aplicados: Situação: Pagamento parcial · Vencimento: de 01/10/2026 até 31/10/2026", ou "Nenhum filtro aplicado: …"), com os rótulos que o operador vê e nunca os identificadores. O resumo é o instantâneo da última consulta bem-sucedida: os campos de data editados e ainda não aplicados acendem um aviso próprio ("Há valores editados que ainda não foram aplicados"), e uma consulta recusada (período invertido, por exemplo) não vira filtro aplicado. Os dropdowns continuam aplicando ao escolher e os botões Aplicar e Limpar continuam os mesmos. Recolher e expandir só trocam a visibilidade do corpo: não consultam, não limpam campos e não mudam resultados (teste com contagem de consultas).
+
+**Histórico (Movimentações).** As sub-abas passaram a "Histórico, Registrar entrada, Registrar obrigação", com o Histórico como visão principal. Pagamentos e entradas continuam em duas listas (as consultas são duas, e intercalá-las exigiria uma regra de ordenação nova na interface). Cada linha é um cartão: selo de tipo (Pagamento com seta para cima, Entrada com seta para baixo), data, beneficiário ou descrição, conta e meio à esquerda; valor e situação à direita, alinhados. O valor é o texto do serviço, sem sinal calculado.
+
+**Formulários de entrada e de obrigação.** Os mesmos campos, na mesma ordem de foco, em grupos com título curto e divisor: entrada em "Identificação da movimentação", "Valor e data", "Conta e meio de recebimento" e "Informações complementares"; obrigação em "Identificação da obrigação" (fornecedor, categoria, descrição), "Valor e condição de pagamento" e "Datas". Duas colunas a partir de 992 px de largura da janela (o breakpoint `lg` que os formulários já usavam) e uma abaixo disso.
+
+**Pendências.** Ordem: cabeçalho compacto (título; a descrição só existe no Histórico, onde explica a data), referência, resumo (o total em aberto de fornecedores, já fornecido pelo serviço, ganha o cartão escuro de destaque; o corpo do valor desce de 36 para 28, 24 ou 20 px conforme o comprimento do texto, para que um valor extenso não quebre no meio do número), ação Nova obrigação, filtros e a lista. Nova obrigação só navega para o formulário de Movimentações (não há formulário duplicado). Cada obrigação é um cartão com o selo de estado (rótulo do serviço; "Vencida" com ícone de atenção quando vencida e em aberto), vencimento e janela, quadro de valores (original, pago líquido, cheques pendentes e saldo em aberto em destaque) e o botão Pagar só onde o estado permite. Quitada e cancelada ficam em fundo recuado e título discreto.
+
+**Pagamento e prévia.** O painel abre logo abaixo da obrigação escolhida, em blocos: "Obrigação selecionada" (identificação, vencimento, valor original, pago e em aberto), "Dados do pagamento", "Prévia financeira" (painel próprio com a frase da prévia e o quadro de valores do serviço: valor original, já pago, em aberto, saldo da conta hoje, saldo projetado hoje e, só quando difere, o saldo projetado na data) e "Confirmação". Com saldo negativo o painel da prévia muda para a superfície e a borda de alerta, o aviso vem com ícone e texto, e a caixa "Confirmo o saldo negativo" continua obrigatória. Qualquer edição invalida a prévia e esconde o quadro. Token de confirmação, prévia obsoleta e idempotência continuam inteiramente no serviço.
+
+**Descoberta da validação desktop.** Uma coluna com `expand` dentro de `Row(wrap=True)` renderizou um retângulo cinza sem conteúdo no aplicativo real (os testes de unidade não veem isso). O cabeçalho de `PainelFiltros` usa `ResponsiveRow`.
+
+**Limites.** As capturas são a 96 DPI, em um monitor, sem leitor de tela e sem aprovação do cliente. Não há paginação, busca textual nem exportação (não existem nos contratos).
+
+## 11. D4 — Cadastros
+
+Mesma fundação (cores, tokens, Segoe UI, controles nativos); nada de novo na paleta. Dois acréscimos compartilhados em `componentes.py`: `linha_cadastro` e o parâmetro opcional `icone` de `aba`.
+
+**Faixa de sub-abas.** Cinco botões nativos com ícone discreto e texto (Funcionários, Fornecedores, Categorias, Contas financeiras, Meios de pagamento); o texto continua sendo o rótulo do botão (o nome na UIA não muda). A selecionada fica em dourado. Em largura estreita a faixa quebra em duas linhas sem sobreposição (medido: 900 e 640).
+
+**Linha de listagem (`linha_cadastro`).** Cartão interno com borda `BORDA`: identificação principal (16 px, semibold), detalhe secundário quando já existia (tipo, saldo inicial e data da conta; natureza e tipo do meio) e a situação por selo com ícone e TEXTO. Ativo: verde discreto (`SUCESSO` sobre `SUPERFICIE_SUCESSO`). Inativo: neutro (`SECUNDARIO` sobre `HOVER`, título em `SECUNDARIO`), legível. O item escolhido no seletor ganha o selo "Selecionado" (dourado) e fundo `HOVER`; a cor nunca é o único sinal. A partir de `md` identificação e selos ficam lado a lado; abaixo, empilhados. Nomes extensos quebram em linhas; homônimos continuam numerados `(n)` (em Funcionários, o número vem do rótulo do serviço e a situação sai do título, pois o selo já a mostra: `titulo_funcionario`).
+
+**Listagem vazia.** O mesmo convite de antes, em cartão discreto.
+
+**Formulários.** Painéis lado a lado (Cadastrar e Gerenciar) a partir de `md`; Abrir conta em duas colunas (Nome e Tipo; Saldo e Data), empilhados abaixo de `md`, na ordem de foco do formulário. Comportamento, campos, validações, mensagens e confirmações são os da M3 (inclusive DT-01: `value` do dropdown editável só vale se o texto exibido é o rótulo da opção).
+
+**Funcionários.** O título interno passou de "Funcionários" para "Cadastro de funcionários" (não repete a sub-aba); as abas Cadastro, Pagamento e Histórico e estorno ganharam ícone. Os painéis, as prévias e as confirmações financeiros não foram tocados.
+
+**Para a D5 (não feito):** concordância "Categorias cadastrados" (herdada da M3); título e descrição internos de Funcionários ainda formam uma segunda camada sob a faixa principal; painel "Cadastrar" mais baixo que "Gerenciar" deixa vazio ao lado; a lista só mostra o item escolhido pelo seletor (não há seleção por clique na linha, pois isso mudaria o contrato); espaçamentos entre painéis e a lista.
+
+## 12. D5 — Acabamento visual
+
+Sem mudança de paleta, fonte, escala ou tokens. Padrões consolidados:
+
+**Sub-abas (`aba`).** Um só desenho para Movimentações, Cadastros e Funcionários: dourado e texto escuro quando selecionada, **mais borda marrom de 2 px** (o destino atual não depende só da cor), ícone discreto, rótulo completo como texto do botão. `secundaria=True` (abas dentro de uma aba, caso de Funcionários) mantém o desenho e reduz a altura. Quebra em duas linhas é aceita.
+
+**Painéis.** `painel(..., acao=)` põe uma ação na linha do título (Nova obrigação, em Pendências). `PainelFiltros` recolhido ocupa título, resumo aplicado, aviso de "valores editados ainda não aplicados" e nota à esquerda e o controle de expansão à direita, na mesma altura; recolher e expandir só trocam a visibilidade do corpo.
+
+**Espaço antes do primeiro registro.** Mensagens vazias não ocupam linha (`status` visível só com texto); o aviso de escopo de Pendências e Movimentações ("Ainda não existem: ...") continua com o mesmo texto, agora depois do conteúdo; espaçamentos de listas e painéis pelos tokens (`ESPACO_S`, `ESPACO_M`, `ESPACO_L`).
+
+**Pendências.** Indicadores: a partir de 1100 px os três lado a lado; abaixo, o total em linha própria e os outros dois em duas colunas (uma coluna abaixo de 576 px). O identificador da obrigação, completo, fica no rodapé do cartão em texto auxiliar (texto simples: o Flet 1.1.2 não expõe `selectable` como texto na UIA).
+
+**Cadastros.** Mensagens de validação e de resultado aparecem dentro do painel que as originou (cadastro, gerenciamento ou lista): é um único controle `status` que muda de painel, nunca duplicado. Cadastrar e Gerenciar (Fornecedores e Categorias) ficam lado a lado com a mesma altura a partir de 900 px de janela (`ParDePaineis`, sem altura fixa) e empilhados abaixo; a ordem de foco é a mesma. Concordância: "Categorias cadastradas". Em Funcionários, a aba Cadastro não repete título e descrição (Pagamento e Histórico e estorno os mantêm).
+
+**Início e erro de abertura.** Etapas da configuração com selo de texto (Concluído/Pendente), borda de atenção nas pendentes e barra de progresso derivada dos mesmos passos do serviço. Tela de erro de abertura: mensagem principal e garantia de preservação à vista; local do banco e trecho técnico em "detalhes técnicos", recolhidos por padrão e completos.
+
+**Limites.** 96 DPI, um monitor, sem leitor de tela, sem homologação do cliente. A seleção de item continua pelo seletor (não por clique na linha). "Cadastrar" e "Gerenciar" em Funcionários seguem em `ResponsiveRow` (alturas podem diferir); em Funcionários a mensagem continua no cabeçalho fixo (contrato estrutural), não no painel.

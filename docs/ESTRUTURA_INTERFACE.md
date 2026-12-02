@@ -18,6 +18,10 @@ A aplicação abre em Início. Em Sistema o painel de backup não é recriado ne
 
 Toda escrita passa por `interface/movimentacoes.py` (sem Flet), que converte o texto (reais e datas, sem `float`), chama `ServicoMovimentacoes` e traduz as recusas em `interface/mensagens.py`; o serviço decide e recusa de novo. Registrar entrada e registrar obrigação são sub-abas de Movimentações (a área abre no Histórico). O pagamento abre em Pendências, logo abaixo da obrigação escolhida: valor inicial igual ao saldo em aberto, "Pagar o saldo total", prévia do serviço, confirmação explícita do saldo negativo e descarte da prévia obsoleta (`FluxoPagamentoFornecedor`, no padrão de `FluxoPagamento`). Depois de gravar, Início, Pendências e Histórico releem o banco. As entradas usam o período e a conta do histórico; com filtro de beneficiário elas não se aplicam. Sem opção elegível, o formulário explica e não grava. Não existem cancelamento nem estorno de obrigação ou de pagamento de fornecedor, nem cheque.
 
+## 1.1.1 Movimentações e Pendências na D3 (M4.2-D3)
+
+As sub-abas de Movimentações são "Histórico, Registrar entrada, Registrar obrigação" (o Histórico abre primeiro). Em Movimentações e em Pendências os filtros ficam em painel recolhível, recolhido por padrão, com o resumo dos filtros aplicados e um aviso quando há campos editados e não aplicados (`componentes.PainelFiltros`; `tela_financeiro.resumo_de_filtros`). A Pendências ganhou o botão Nova obrigação, que apenas navega ao formulário de Movimentações (`ir_para("obrigacao")`). `TelaFinanceiro.definir_movimentacoes` recebe o parâmetro opcional `ao_nova_obrigacao`; sem ele (tela isolada, só consulta) o botão fica oculto. O painel de pagamento é composto em blocos (obrigação, dados, prévia financeira, confirmação) sem alterar os atributos que os testes e o fluxo usam (`previa`, `aviso_saldo`, `saldo_negativo`, `btn_confirmar`). Detalhes visuais em `docs/DESIGN_SYSTEM.md`, seção 10.
+
 ## 1.2 Cadastros (M3.3)
 
 Usa os serviços da M1 por `interface/cadastros.py` (sem Flet) e `tela_cadastros.py`; os itens são escolhidos pelo `id`, o nome é só rótulo e nomes repetidos aparecem numerados `(n)` (A03 mantido, sem unicidade nova). Fornecedores e categorias: cadastrar, consultar (ativos e inativos), renomear e ativar/inativar; não há exclusão. Contas: abrir em duas etapas (prévia com saldo inicial, data e o aviso de que ambos não poderão ser alterados; depois confirmação), renomear e ativar/inativar; a interface não altera saldo. Meios: lista com natureza e tipo, e "Incluir os meios padrão que faltam" (`inicializar_meios_padrao`, idempotente por nome; o botão só vale quando falta algum). Os meios existentes não são alterados nem reclassificados (A01); cheque aparece como cheque, sem fluxo; não há meio personalizado. Depois de qualquer alteração cadastral a aplicação relê a lista de cada seção, as opções dos formulários de Movimentações, o painel de pagamento, as consultas e o pagamento de funcionários; o serviço continua recusando o cadastro inativo.
@@ -25,6 +29,10 @@ Usa os serviços da M1 por `interface/cadastros.py` (sem Flet) e `tela_cadastros
 Abrir conta exige o início da operação (ver 1.3) e, havendo data de corte, a data de abertura igual a ela. A mensagem de início ausente aponta para a tela Início.
 
 Largura: abaixo de `LARGURA_COMPACTA` (800) o menu lateral (250 px de largura) vira uma faixa de botões no topo.
+
+**D4 (remodelagem).** `tela_cadastros.py` e `tela_funcionarios.py` usam `aba` com ícone e `linha_cadastro` (selo de situação com texto, "Selecionado" no item escolhido, detalhe secundário). Contratos, campos, ações e ordem de foco são os da M3; Abrir conta passa a duas colunas a partir de `md`. Detalhes em `docs/DESIGN_SYSTEM.md` (seção 11). Sem homologação do cliente.
+
+**D5 (acabamento).** Consolidação visual sem mudança de contrato: sub-abas padronizadas, filtros recolhidos compactos, indicadores de Pendências por largura, ID da obrigação no rodapé, mensagens de Cadastros dentro do painel de origem, par Cadastrar/Gerenciar equilibrado, tela de erro de abertura com detalhes recolhíveis e etapas da configuração com selo e progresso. Detalhes em `docs/DESIGN_SYSTEM.md` (seção 12). Sem homologação do cliente.
 
 ## 1.3 Início da operação e tela Início (M3.4)
 

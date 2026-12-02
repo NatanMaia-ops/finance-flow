@@ -12,7 +12,8 @@ from typing import Callable
 
 import flet as ft
 
-from .interface import tema
+from .componentes import PESO_SEMIBOLD, rotulo_valor
+from .interface import tema, tokens
 from .interface.consultas import LinhaPendenciaVisao
 from .interface.formatacao import formatar_data
 from .interface.mensagens import Desfecho, ler_seguro
@@ -26,6 +27,17 @@ from .interface.submissao import Intencao, SubmissaoEmAndamento
 from .navegacao import estilo_primario, painel
 from .tela_financeiro import COL_INTEIRA, COL_METADE, _campo_largo
 
+
+
+def _grupo(titulo: str, controles: list) -> ft.Column:
+    """Grupo semântico de um formulário: título curto e os campos em até duas colunas (uma só em largura reduzida)."""
+    return ft.Column([ft.Text(titulo, size=tokens.TAM_TEXTO, weight=PESO_SEMIBOLD, color=tema.MARROM),
+                      ft.ResponsiveRow(controles, spacing=tokens.ESPACO_M, run_spacing=tokens.ESPACO_M)],
+                     spacing=tokens.ESPACO_S)
+
+
+def _divisor() -> ft.Divider:
+    return ft.Divider(height=1, color=tema.BORDA)
 
 
 def _dropdown(rotulo: str, on_select=None) -> ft.Dropdown:
@@ -104,7 +116,8 @@ class FormularioEntrada(_FormularioBase):
         self.conta = _dropdown("Conta financeira")
         self.meio = _dropdown("Meio de recebimento")
         self.obs = _campo("Observação (opcional)", COL_INTEIRA)
-        self.btn = ft.Button("Registrar entrada", on_click=self.registrar, style=estilo_primario())
+        self.btn = ft.Button("Registrar entrada", icon=ft.Icons.ADD_CIRCLE_OUTLINE, on_click=self.registrar,
+                             style=estilo_primario())
 
     def carregar_opcoes(self) -> None:
         cad = self._cadastros()
@@ -131,8 +144,13 @@ class FormularioEntrada(_FormularioBase):
         self.carregar_opcoes()
         return painel("Registrar entrada", [
             self.vazio, self.btn_cadastros,
-            ft.ResponsiveRow([self.descricao, self.valor, self.data, _campo_largo(self.conta, COL_METADE),
-                              _campo_largo(self.meio, COL_METADE), self.obs], spacing=12, run_spacing=12),
+            _grupo("Identificação da movimentação", [self.descricao]),
+            _divisor(),
+            _grupo("Valor e data", [self.valor, self.data]),
+            _divisor(),
+            _grupo("Conta e meio de recebimento", [_campo_largo(self.conta, COL_METADE), _campo_largo(self.meio, COL_METADE)]),
+            _divisor(),
+            _grupo("Informações complementares", [self.obs]),
             ft.Row([self.btn], wrap=True),
             self.status,
         ], "Dinheiro que entrou em uma conta. O saldo da conta sobe na data informada.")
@@ -148,7 +166,8 @@ class FormularioObrigacao(_FormularioBase):
         self.condicao = _campo("Condição de pagamento (ex.: À vista, 30 dias)")
         self.origem = _campo("Data de origem (dd/mm/aaaa)", value=formatar_data(hoje()))
         self.vencimento = _campo("Vencimento (dd/mm/aaaa)")
-        self.btn = ft.Button("Registrar obrigação", on_click=self.registrar, style=estilo_primario())
+        self.btn = ft.Button("Registrar obrigação", icon=ft.Icons.NOTE_ADD_OUTLINED, on_click=self.registrar,
+                             style=estilo_primario())
 
     def carregar_opcoes(self) -> None:
         cad = self._cadastros()
@@ -176,9 +195,12 @@ class FormularioObrigacao(_FormularioBase):
         self.carregar_opcoes()
         return painel("Registrar obrigação de fornecedor", [
             self.vazio, self.btn_cadastros,
-            ft.ResponsiveRow([_campo_largo(self.fornecedor, COL_METADE), _campo_largo(self.categoria, COL_METADE),
-                              self.descricao, self.valor, self.condicao, self.origem, self.vencimento],
-                             spacing=12, run_spacing=12),
+            _grupo("Identificação da obrigação", [_campo_largo(self.fornecedor, COL_METADE),
+                                                  _campo_largo(self.categoria, COL_METADE), self.descricao]),
+            _divisor(),
+            _grupo("Valor e condição de pagamento", [self.valor, self.condicao]),
+            _divisor(),
+            _grupo("Datas", [self.origem, self.vencimento]),
             ft.Row([self.btn], wrap=True),
             self.status,
         ], "Conta a pagar. Registrar a obrigação não é um pagamento: nenhum saldo muda até pagá-la. Para uma dívida "
@@ -202,8 +224,11 @@ class PainelPagamentoFornecedor:
         self.conta = _dropdown("Conta financeira", self.mudou)
         self.meio = _dropdown("Meio de pagamento", self.mudou)
         self.obs = _campo("Observação (opcional)", COL_INTEIRA, on_change=self.mudou)
-        self.previa = ft.Text(color=tema.TEXTO)
-        self.aviso_saldo = ft.Text(color=tema.ALERTA, weight=ft.FontWeight.BOLD, visible=False)
+        self.previa = ft.Text(color=tema.TEXTO, weight=PESO_SEMIBOLD)          # a frase da prévia; os valores ficam no quadro abaixo
+        self.previa_valores = ft.ResponsiveRow([], spacing=tokens.ESPACO_M, run_spacing=tokens.ESPACO_S, visible=False)
+        self.aviso_saldo = ft.Text(color=tema.ALERTA, weight=ft.FontWeight.BOLD, visible=False, expand=True)
+        self.bloco_aviso = ft.Row([ft.Icon(ft.Icons.WARNING_AMBER, color=tema.ALERTA, size=tokens.ICONE_NAVEGACAO), self.aviso_saldo],
+                                  spacing=tokens.ESPACO_S, visible=False)
         self.saldo_negativo = ft.Checkbox(label="Confirmo o saldo negativo", value=False, visible=False,
                                           on_change=self.mudou_confirmacao)
         self.btn_total = ft.OutlinedButton("Pagar o saldo total", on_click=self.preencher_saldo_total)
@@ -213,21 +238,44 @@ class PainelPagamentoFornecedor:
         self.btn_fechar = ft.OutlinedButton("Fechar", on_click=self.fechar)
         self.formulario = ft.Column([
             self.vazio,
-            ft.ResponsiveRow([self.valor, self.data, _campo_largo(self.conta, COL_METADE),
-                              _campo_largo(self.meio, COL_METADE), self.obs], spacing=12, run_spacing=12),
-            ft.Row([self.btn_total, self.btn_previa, self.btn_confirmar], wrap=True, spacing=8, run_spacing=8),
-            self.previa, self.aviso_saldo, self.saldo_negativo,
-        ], spacing=12)
+            _grupo("Dados do pagamento", [self.valor, self.data, _campo_largo(self.conta, COL_METADE),
+                                          _campo_largo(self.meio, COL_METADE), self.obs]),
+            ft.Row([self.btn_total, self.btn_previa], wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_S),
+            self._montar_bloco_previa(),
+            ft.Text("Confirmação", size=tokens.TAM_TEXTO, weight=PESO_SEMIBOLD, color=tema.MARROM),
+            self.saldo_negativo,
+            ft.Row([self.btn_confirmar], wrap=True),
+        ], spacing=tokens.ESPACO_M)
+        self.bloco_obrigacao = ft.Column([
+            ft.Text("Obrigação selecionada", size=tokens.TAM_TEXTO, weight=PESO_SEMIBOLD, color=tema.MARROM),
+            self.titulo, self.contexto], spacing=tokens.ESPACO_XS)
         self.conteudo = ft.Container(
-            content=ft.Column([self.titulo, self.contexto, self.formulario, self.status,
-                               ft.Row([self.btn_fechar])], spacing=10),
-            padding=16, bgcolor=tema.SUPERFICIE, border_radius=10, border=ft.Border.all(2, tema.DOURADO), visible=False)
+            content=ft.Column([self.bloco_obrigacao, _divisor(), self.formulario, self.status,
+                               ft.Row([self.btn_fechar])], spacing=tokens.ESPACO_M),
+            padding=tokens.PADDING_PAINEL, bgcolor=tema.SUPERFICIE, border_radius=tokens.RAIO_CARTAO,
+            border=ft.Border.all(2, tema.DOURADO), visible=False)
+
+    def _montar_bloco_previa(self) -> ft.Container:
+        """Painel próprio da prévia financeira: frase, quadro de valores do serviço e, se houver, o aviso de saldo negativo."""
+        self.bloco_previa = ft.Container(
+            content=ft.Column([ft.Text("Prévia financeira", size=tokens.TAM_TEXTO, weight=PESO_SEMIBOLD, color=tema.MARROM),
+                               self.previa, self.previa_valores, self.bloco_aviso], spacing=tokens.ESPACO_S),
+            padding=tokens.PADDING_CARTAO_INTERNO, bgcolor=tema.BRANCO, border=ft.Border.all(1, tema.BORDA),
+            border_radius=tokens.RAIO_CARTAO)
+        return self.bloco_previa
+
+    def _pintar_previa(self, *, alerta: bool) -> None:
+        self.bloco_previa.bgcolor = tema.SUPERFICIE_ALERTA if alerta else tema.BRANCO
+        self.bloco_previa.border = ft.Border.all(2 if alerta else 1, tema.ALERTA if alerta else tema.BORDA)
 
     # ---------------------------------------------------------------- estado
     def _limpar_previa(self) -> None:
         self.fluxo.invalidar()
         self.previa.value = "Confira os dados e veja a prévia antes de confirmar."
+        self.previa_valores.controls, self.previa_valores.visible = [], False
         self.aviso_saldo.value, self.aviso_saldo.visible = "", False
+        self.bloco_aviso.visible = False
+        self._pintar_previa(alerta=False)
         self.saldo_negativo.value, self.saldo_negativo.visible = False, False
         self.btn_confirmar.disabled = True
 
@@ -302,14 +350,17 @@ class PainelPagamentoFornecedor:
         if d.ok and r is not None:
             if r.aviso:                                  # o aviso de saldo negativo aparece uma vez só, em destaque abaixo
                 self.status.value = ""
-            self.previa.value = (
-                f"Pagar {r.valor} em {r.data}. Valor original {r.valor_original}, já pago {r.ja_pago}, em aberto "
-                f"{r.saldo_aberto}. " + ("Este pagamento quita a obrigação." if r.quita
-                                         else "Pagamento parcial: o restante continua em aberto.") +
-                f" Saldo da conta hoje {r.saldo_real_hoje}; saldo projetado hoje {r.saldo_projetado_hoje}"
-                + (f" e em {r.data} {r.saldo_projetado_na_data}." if r.saldo_projetado_na_data != r.saldo_projetado_hoje
-                   else "."))
+            self.previa.value = (f"Pagar {r.valor} em {r.data}. " + ("Este pagamento quita a obrigação." if r.quita
+                                                                  else "Pagamento parcial: o restante continua em aberto."))
+            celulas = [("Valor original", r.valor_original), ("Já pago", r.ja_pago), ("Em aberto", r.saldo_aberto),
+                       ("Saldo da conta hoje", r.saldo_real_hoje), ("Saldo projetado hoje", r.saldo_projetado_hoje)]
+            if r.saldo_projetado_na_data != r.saldo_projetado_hoje:            # só quando a data muda a projeção (valores do serviço)
+                celulas.append((f"Saldo projetado em {r.data}", r.saldo_projetado_na_data))
+            self.previa_valores.controls = [rotulo_valor(rot, val, col={"xs": 6, "md": 4}) for rot, val in celulas]
+            self.previa_valores.visible = True
             self.aviso_saldo.value, self.aviso_saldo.visible = r.aviso or "", bool(r.aviso)
+            self.bloco_aviso.visible = bool(r.aviso)
+            self._pintar_previa(alerta=bool(r.aviso))
             self.saldo_negativo.visible = r.exige_confirmacao
             self.saldo_negativo.value = False
             self.btn_confirmar.disabled = r.exige_confirmacao

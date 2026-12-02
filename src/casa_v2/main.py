@@ -13,6 +13,7 @@ from typing import Callable
 
 import flet as ft
 
+from .encerramento import proteger_encerramento_asyncio
 from .inicializacao import (
     AUSENTE,
     ERRO,
@@ -23,10 +24,23 @@ from .inicializacao import (
     criar_banco_novo,
     resolver_caminhos,
 )
-from .interface import tema
+from .interface import tema, tokens
 from .navegacao import AplicacaoCasaDoLeite, configurar_pagina, estilo_primario, painel
 
 TITULO_INICIAL = "Casa do Leite"
+
+# Trechos que a camada de inicialização usa para apontar o arquivo ou a pasta; na tela de erro eles vão para os detalhes técnicos.
+_MARCAS_DE_LOCAL = (" O arquivo foi preservado, sem alteração, em: ", " Pasta: ")
+
+
+def separar_detalhe(mensagem: str) -> tuple[str, str]:
+    """Divide a mensagem de falha em (texto para o operador, trecho técnico com o local). Sem marca conhecida, a mensagem inteira
+    continua visível (nada é escondido nem reescrito) e o trecho técnico fica vazio."""
+    for marca in _MARCAS_DE_LOCAL:
+        i = mensagem.find(marca)
+        if i > 0:
+            return mensagem[:i].strip(), mensagem[i:].strip()
+    return mensagem, ""
 
 
 class Inicializador:
@@ -38,6 +52,8 @@ class Inicializador:
         self.app: AplicacaoCasaDoLeite | None = None
         self._criando = False
         self.btn_criar: ft.Button | None = None
+        self.detalhes_erro: ft.Column | None = None
+        self.btn_detalhes: ft.TextButton | None = None
         # Aviso visível quando a janela não puder ser fechada pelo botão (nunca silencioso).
         self.aviso_saida = ft.Text("", color=tema.ALERTA, visible=False)
 
@@ -75,10 +91,24 @@ class Inicializador:
             [self.btn_criar, ft.OutlinedButton("Sair sem criar", on_click=self.sair)])
 
     def _mostrar_erro(self, mensagem: str) -> None:
+        """Erro de abertura (D5): a mensagem para o operador e a garantia de preservação ficam à vista; o local do banco e o
+        trecho técnico ficam em "detalhes técnicos", recolhidos, mas completos e legíveis pela UIA (para suporte)."""
+        principal, extra = separar_detalhe(mensagem)
+        self.detalhes_erro = ft.Column(
+            [ft.Text(f"Local do banco: {self.caminhos.banco}", color=tema.SECUNDARIO),
+             *([ft.Text(extra, color=tema.SECUNDARIO)] if extra else [])],
+            spacing=tokens.ESPACO_XS, visible=False)
+
+        async def alternar(e):
+            self.detalhes_erro.visible = not self.detalhes_erro.visible
+            self.btn_detalhes.content = "Ocultar detalhes técnicos" if self.detalhes_erro.visible else "Mostrar detalhes técnicos"
+            self.page.update()
+
+        self.btn_detalhes = ft.TextButton("Mostrar detalhes técnicos", icon=ft.Icons.INFO_OUTLINE, on_click=alternar)
         self._mostrar("Não foi possível abrir o banco",
-                      [ft.Text(mensagem, color=tema.ALERTA),
-                       ft.Text(f"Local: {self.caminhos.banco}", color=tema.SECUNDARIO),
-                       ft.Text("Nenhum arquivo foi alterado, recriado ou apagado.", color=tema.SECUNDARIO)],
+                      [ft.Text(principal, color=tema.ALERTA),
+                       ft.Text("Nenhum arquivo foi alterado, recriado ou apagado; o arquivo existente foi preservado.", color=tema.SECUNDARIO),
+                       ft.Row([self.btn_detalhes]), self.detalhes_erro],
                       [ft.OutlinedButton("Fechar", on_click=self.sair)])
 
     # ---------------------------------------------------------------- fluxo
@@ -162,5 +192,6 @@ def executar(argv: list[str] | None = None) -> int:
     except FalhaInicializacao as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    proteger_encerramento_asyncio()             # A1: sem isso o processo pode ficar vivo após fechar a janela (ver encerramento.py)
     ft.run(criar_principal(caminhos))
     return 0

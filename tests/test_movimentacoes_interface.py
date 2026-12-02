@@ -334,8 +334,8 @@ def test_movimentacoes_tem_sub_abas_formularios_e_historico_sem_titulo_duplicado
             assert not fin.barra_movimentacoes.visible                       # só existe dentro de Movimentações
             await app.selecionar_modulo(MODULO_MOVIMENTACOES)
             assert fin.barra_movimentacoes.visible
-            assert [b.content for b in fin.barra_movimentacoes.controls] == [
-                "Registrar entrada", "Registrar obrigação", "Histórico"]
+            assert [b.content for b in fin.barra_movimentacoes.controls] == [          # D3: o Histórico é a visão principal e vem primeiro
+                "Histórico", "Registrar entrada", "Registrar obrigação"]
             assert fin.indice_secao == 2 and fin.secoes[2].visible
             textos = _textos_visiveis(app.container_financeiro)
             assert sum("O período filtra a data do pagamento" in t for t in textos) == 1     # sem título duplicado

@@ -674,6 +674,115 @@ MUTACOES_D2 = [
      "criar_banco_novo(self.caminhos, confirmado=True)", "criar_banco_novo(self.caminhos, confirmado=False)", ALVOS_D2),
 ]
 
+# M4.2-D3: prova localizada de filtros recolhíveis (aplicado x editado), prévia, saldo negativo, ações e navegação de Pendências e Movimentações.
+TM = RAIZ / "src" / "casa_v2" / "tela_movimentacoes.py"
+COMP = RAIZ / "src" / "casa_v2" / "componentes.py"
+ALVOS_D3 = ["tests/test_d3_movimentacoes_pendencias.py", "tests/test_movimentacoes_interface.py"]
+MUTACOES_D3 = [
+    ("D3_1 resumo acompanha a edicao (aplicado ignorado)", TF,
+     "        if aplicou or self._aplicados_pendencias is None:\n            self._aplicados_pendencias = atual\n",
+     "        if True:\n            self._aplicados_pendencias = atual\n", ALVOS_D3),
+    ("D3_2 periodo invalido aparece como aplicado", TF,
+     '            self._sincronizar_resumo_historico()\n            self.resumo_entradas.value = ""',
+     '            self._sincronizar_resumo_historico(aplicou=True)\n            self.resumo_entradas.value = ""', ALVOS_D3),
+    ("D3_3 confirmar habilitado com saldo negativo", TM,
+     "            self.btn_confirmar.disabled = r.exige_confirmacao\n", "            self.btn_confirmar.disabled = False\n", ALVOS_D3),
+    ("D3_4 aviso de saldo negativo escondido", TM,
+     "            self.bloco_aviso.visible = bool(r.aviso)\n", "            self.bloco_aviso.visible = False\n", ALVOS_D3),
+    ("D3_5 caixa de confirmacao do negativo some", TM,
+     "            self.saldo_negativo.visible = r.exige_confirmacao\n", "            self.saldo_negativo.visible = False\n", ALVOS_D3),
+    ("D3_6 Pagar oferecido em obrigacao encerrada", TF,
+     '        if (self.ao_pagar is not None and item.em_aberto and item.saldo_aberto_centavos > 0\n                and item.estado_codigo != "CANCELADA"):\n',
+     "        if (self.ao_pagar is not None and item.saldo_aberto_centavos >= 0):\n", ALVOS_D3),
+    ("D3_7 Nova obrigacao leva ao formulario errado", NAV,
+     'ao_nova_obrigacao=lambda: self.ir_para("obrigacao")', 'ao_nova_obrigacao=lambda: self.ir_para("entrada")', ALVOS_D3),
+    ("D3_8 resumo mostra o identificador, nao o rotulo", TF,
+     "next((o.text for o in dropdown.options if o.key == dropdown.value), \"\")",
+     "next((o.text for o in dropdown.options if o.text == dropdown.value), \"\")", ALVOS_D3),
+    ("D3_9 quadro da previa sobrevive a edicao", TM,
+     "        self.previa_valores.controls, self.previa_valores.visible = [], False\n", "        self.previa_valores.controls = []\n", ALVOS_D3),
+    ("D3_10 recolher nao esconde o corpo dos filtros", COMP,
+     "        self.expandido = not self.expandido\n        self.corpo.visible = self.expandido\n",
+     "        self.expandido = not self.expandido\n        self.corpo.visible = True\n", ALVOS_D3),
+]
+
+# M4.2-D4: remodelagem de Cadastros. Só comportamentos críticos: situação dita por texto, seleção, homônimos, ordem de foco, destino das
+# sub-abas e ações compatíveis com a situação. Nada de mutante para detalhe estético.
+TC = RAIZ / "src" / "casa_v2" / "tela_cadastros.py"
+TFUN = RAIZ / "src" / "casa_v2" / "tela_funcionarios.py"
+ALVOS_D4 = ["tests/test_d4_cadastros.py", "tests/test_cadastros_interface.py", "tests/test_tela_funcionarios.py"]
+MUTACOES_D4 = [
+    ("D4_1 inativo com selo de ativo (fundo verde)", COMP,
+     "fundo=tema.SUPERFICIE_SUCESSO if ativo else tema.HOVER)]", "fundo=tema.SUPERFICIE_SUCESSO)]", ALVOS_D4),
+    ("D4_2 selo diz sempre Ativo", COMP,
+     "marcas = [selo(situacao, ft.Icons.CHECK_CIRCLE", 'marcas = [selo("Ativo", ft.Icons.CHECK_CIRCLE', ALVOS_D4),
+    ("D4_3 item escolhido nao e marcado na listagem", COMP,
+     "    if selecionado:\n        marcas.insert(", "    if False:\n        marcas.insert(", ALVOS_D4),
+    ("D4_4 lista de funcionarios perde a desambiguacao de homonimos", TFUN,
+     "linha_cadastro(titulo_funcionario(i), i.situacao", "linha_cadastro(i.nome, i.situacao", ALVOS_D4),
+    ("D4_5 selecao da lista de catalogos nao acompanha o seletor", TC,
+     "selecionado=i.id == self.selecao.value) for i in self.itens] or [", "selecionado=False) for i in self.itens] or [", ALVOS_D4),
+    ("D4_6 selecao da lista de contas ignora a conferencia do texto (DT-01)", TC,
+     "selecionado=i.id == self._selecao_id()) for i in self.itens] or [", "selecionado=i.id == self.selecao.value) for i in self.itens] or [", ALVOS_D4),
+    ("D4_7 ordem de foco da abertura de conta trocada", TC,
+     "ft.ResponsiveRow([self.nome, _campo_largo(self.tipo, COL_DUAS), self.saldo, self.data],",
+     "ft.ResponsiveRow([self.nome, self.saldo, _campo_largo(self.tipo, COL_DUAS), self.data],", ALVOS_D4),
+    ("D4_8 todas as sub-abas levam a primeira secao", TC,
+     "aba(t, self._escolher(i), icone=ICONES_CADASTROS[i])", "aba(t, self._escolher(0), icone=ICONES_CADASTROS[i])", ALVOS_D4),
+    ("D4_9 todas as sub-abas aparecem selecionadas", COMP,
+     "botao.bgcolor = tema.DOURADO if selecionada else tema.SUPERFICIE", "botao.bgcolor = tema.DOURADO", ALVOS_D4),
+    ("D4_10 Inativar oferecido para item ja inativo (catalogos)", TC,
+     "self.btn_inativar.visible = bool(item and item.ativo)", "self.btn_inativar.visible = bool(item)", ALVOS_D4),
+    ("D4_11 Inativar oferecido para funcionario ja inativo", TFUN,
+     "self.btn_inativar.visible = bool(item and item.ativo)", "self.btn_inativar.visible = bool(item)", ALVOS_D4),
+    ("D4_12 inicializacao de meios sempre desabilitada", TC,
+     "self.btn.disabled = not lista.faltantes", "self.btn.disabled = True", ALVOS_D4),
+    ("D4_14 homonimos de funcionarios perdem o numero na lista", TFUN,
+     "return item.nome + item.rotulo[len(prefixo):] if", "return item.nome if", ALVOS_D4),
+    ("D4_13 lista de contas esconde tipo e saldo inicial", TC,
+     'detalhe=f"{i.tipo} · saldo inicial {i.saldo_inicial} · aberta em {i.data_abertura}"', 'detalhe=f"aberta em {i.data_abertura}"', ALVOS_D4),
+]
+
+# M4.2-D5: acabamento visual. Só comportamento que carrega significado: aviso de filtro não aplicado, indicadores por largura, ID completo,
+# aviso de escopo presente, mensagem no painel certo, ordem do par de painéis, título de Funcionários, detalhes do erro e progresso real.
+TI = RAIZ / "src" / "casa_v2" / "tela_inicio.py"
+MAIN = RAIZ / "src" / "casa_v2" / "main.py"
+ALVOS_D5 = ["tests/test_d5_acabamento.py", "tests/test_d3_movimentacoes_pendencias.py", "tests/test_c2_ajustes_interface.py",
+            "tests/test_inicializacao.py", "tests/test_inicio_premium.py"]
+MUTACOES_D5 = [
+    ("D5_1 aviso de filtro nao aplicado some", COMP,
+     "        self.aviso.visible = nao_aplicado\n", "        self.aviso.visible = False\n", ALVOS_D5),
+    ("D5_2 indicadores secundarios sempre em duas colunas", TF,
+     "secundarios = 2 if largura >= LARGURA_CARTOES_EM_PARES else 1", "secundarios = 2", ALVOS_D5),
+    ("D5_3 ID da obrigacao truncado", TF,
+     'f"ID: {item.obrigacao_id}", size=tokens.TAM_AUXILIAR', 'f"ID: {item.obrigacao_id[:8]}", size=tokens.TAM_AUXILIAR', ALVOS_D5),
+    ("D5_4 aviso de escopo removido da tela", TF,
+     "                self.aviso_escopo,", "                ft.Container(),", ALVOS_D5),
+    ("D5_5 erro de cadastro aparece no painel de gerenciamento", TC,
+     'self.cad_id, self.nome, onde="cadastro")', 'self.cad_id, self.nome, onde="gerenciar")', ALVOS_D5),
+    ("D5_6 mensagem duplicada em todos os paineis", TC,
+     "slot.controls = [self.status] if nome == onde else []", "slot.controls = [self.status]", ALVOS_D5),
+    ("D5_7 mensagem de abrir conta posta no painel de gerenciar", TC,
+     '                self.slots["cadastro"]],', '                self.slots["gerenciar"]],', ALVOS_D5),
+    ("D5_8 ordem do par de paineis trocada", TC,
+     "self.controle.content = ft.Row([self.esquerdo, self.direito], spacing=tokens.ESPACO_L,",
+     "self.controle.content = ft.Row([self.direito, self.esquerdo], spacing=tokens.ESPACO_L,", ALVOS_D5),
+    ("D5_9 limite do par de paineis fora do lugar", TC,
+     "largura >= LARGURA_PAR_DE_PAINEIS", "largura > LARGURA_PAR_DE_PAINEIS", ALVOS_D5),
+    ("D5_10 titulo repetido na aba Cadastro de Funcionarios", TFUN,
+     "self.titulo_secao.visible = self.descricao_secao.visible = indice != 0", "self.titulo_secao.visible = self.descricao_secao.visible = True", ALVOS_D5),
+    ("D5_11 detalhes tecnicos do erro sempre abertos", MAIN,
+     "spacing=tokens.ESPACO_XS, visible=False)", "spacing=tokens.ESPACO_XS, visible=True)", ALVOS_D5),
+    ("D5_12 separar_detalhe apaga a mensagem", MAIN,
+     "    return mensagem, \"\"", "    return \"\", \"\"", ALVOS_D5),
+    ("D5_13 progresso desligado dos passos reais", TI,
+     "self.barra.value = (3 - len(pendentes)) / 3", "self.barra.value = 0", ALVOS_D5),
+    ("D5_14 aba selecionada sem marca de borda", COMP,
+     "if selecionada else None,\n        padding", "if False else None,\n        padding", ALVOS_D5),
+    ("D5_15 concordancia de categorias perdida", TC,
+     '"cadastrados" if entidade == "fornecedor" else "cadastradas"', '"cadastrados"', ALVOS_D5),
+]
+
 CFG = RAIZ / "src" / "casa_v2" / "aplicacao" / "configuracao.py"
 CAD = RAIZ / "src" / "casa_v2" / "aplicacao" / "cadastros.py"
 CNT = RAIZ / "src" / "casa_v2" / "aplicacao" / "contas_financeiras.py"
@@ -820,6 +929,38 @@ MUTACOES_M2 = [
 ]
 
 # ---------------------------------------------------------------------------------------------- isolamento
+ENC = RAIZ / "src" / "casa_v2" / "encerramento.py"
+ALVOS_E21 = ["tests/test_encerramento_asyncio.py", "tests/test_e21_homonimos_selecionado.py"]
+MUTACOES_E21 = [
+    ("E31_1 soquete protegido nao tolera conexao reiniciada no shutdown", ENC,
+     "        except ConnectionError:               # o par", "        except KeyboardInterrupt:               # o par", ALVOS_E21),
+    ("E31_2 soquete protegido tolera qualquer OSError no shutdown", ENC,
+     "        except ConnectionError:               # o par", "        except OSError:               # o par", ALVOS_E21),
+    ("E31_3 erro de conexao do callback e suprimido", ENC,
+     "            original(self, exc)\n        except BaseException:", "            original(self, exc)\n        except ConnectionError:\n            pass\n        except BaseException:", ALVOS_E21),
+    ("E31_4 callback executado duas vezes", ENC,
+     "        try:\n            original(self, exc)\n", "        try:\n            self._protocol.connection_lost(exc)\n            original(self, exc)\n", ALVOS_E21),
+    ("E31_5 soquete real nao e devolvido apos falha nao relacionada", ENC,
+     "                self._sock = sock\n            raise", "                pass\n            raise", ALVOS_E21),
+    ("E31_6 marca de idempotencia nao gravada", ENC,
+     "    setattr(protegido, _MARCA, True)\n", "    pass\n", ALVOS_E21),
+    ("E31_7 protecao nunca e aplicada", ENC,
+     "    classe._call_connection_lost = _envolver(original)\n    return True", "    return False", ALVOS_E21),
+    ("E31_8 soquete protegido nao fecha o soquete real", ENC,
+     "        return self._real.close()", "        return None", ALVOS_E21),
+    ("E31_9 soquete protegido nao chama o shutdown real", ENC,
+     "            return self._real.shutdown(*args)", "            return None", ALVOS_E21),
+    ("E31_10 runtime incompativel aceito em silencio", ENC,
+     "    if codigo is None or not _NOMES_ESPERADOS <= set(codigo.co_names):", "    if False:", ALVOS_E21),
+    ("E21_6 protecao nao e aplicada no ponto de entrada", MAIN,
+     "    proteger_encerramento_asyncio()             # A1", "    pass             # A1", ALVOS_E21),
+    ("E21_8 Selecionado dos catalogos sem a numeracao dos homonimos", TC,
+     'f"Selecionado: {item.titulo} · {item.situacao}" if item else "Nenhum item selecionado"',
+     'f"Selecionado: {item.nome} · {item.situacao}" if item else "Nenhum item selecionado"', ALVOS_E21),
+    ("E21_9 Selecionado de funcionarios sem a numeracao dos homonimos", TFUN,
+     'f"Selecionado: {titulo_funcionario(item)} · {item.situacao}" if item', 'f"Selecionado: {item.nome} · {item.situacao}" if item', ALVOS_E21),
+]
+
 ISOLADO = "CDL_MUTACAO_ISOLADO"
 TOKEN = "CDL_MUTACAO_TOKEN"
 MARCA = ".cdl-mutacao-snapshot.json"      # criada so por executar_isolado, na raiz da copia
@@ -989,7 +1130,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

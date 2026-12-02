@@ -6,12 +6,12 @@ from typing import Callable
 
 import flet as ft
 
-from .componentes import aba, marcar_aba, titulo_pagina
+from .componentes import aba, cartao_interno, linha_cadastro, marcar_aba, titulo_pagina
 from .interface.adaptadores import AdaptadorFuncionarios, AdaptadorHistorico, cadastros_de_pagamento
 from .interface.fluxos import FluxoPagamento, FluxoEstorno
 from .interface.mensagens import ler_seguro
 from .interface.submissao import Intencao
-from .interface import tema
+from .interface import tema, tokens
 from .navegacao import (
     EstruturaNavegacao,
     ItemNavegacao,
@@ -20,6 +20,13 @@ from .navegacao import (
     estilo_primario,
     painel,
 )
+
+
+def titulo_funcionario(item) -> str:
+    """Título da linha: o nome e, só se houver homônimos, o número que o serviço acrescenta ao rótulo. O rótulo do serviço traz
+    também a situação ("Maria Souza · Ativo (2)"), que a linha já mostra no selo; fora desse formato, mostra o rótulo inteiro."""
+    prefixo = f"{item.nome} · {item.situacao}"
+    return item.nome + item.rotulo[len(prefixo):] if item.rotulo.startswith(prefixo) else item.rotulo
 
 
 class TelaFuncionarios:
@@ -34,13 +41,13 @@ class TelaFuncionarios:
         self._mensagem_de_pagamento_registrado = False
         self.itens = ()
         self.linhas_historico = ()
-        self.status = ft.Text(color=tema.SECUNDARIO)
+        self.status = ft.Text(color=tema.SECUNDARIO, visible=False)      # D5: sem mensagem, não ocupa linha
         self.selecionado = ft.Text("Nenhum funcionário selecionado", size=15, weight=ft.FontWeight.BOLD)
         self.nome_atual = ft.Text("Selecione um funcionário para editar.", color=tema.SECUNDARIO)
         self.selecao = ft.Dropdown(label="Funcionário", options=[], on_select=self.selecionar)
         self.nome = ft.TextField(label="Nome", on_change=self.alterar_nome)
         self.novo_nome = ft.TextField(label="Novo nome", on_change=self.alterar_renomeacao)
-        self.lista = ft.Column()
+        self.lista = ft.Column(spacing=tokens.ESPACO_S)
         self.conta = ft.Dropdown(label="Conta", options=[], on_select=self.mudar_pagamento)
         self.meio = ft.Dropdown(label="Meio de pagamento", options=[], on_select=self.mudar_pagamento)
         self.categoria = ft.Dropdown(label="Categoria", options=[], on_select=self.mudar_pagamento)
@@ -71,7 +78,7 @@ class TelaFuncionarios:
 
     def atualizar_selecionado(self):
         item = next((i for i in self.itens if i.id == self.selecao.value), None)
-        self.selecionado.value = f"Selecionado: {item.nome} · {item.situacao}" if item else "Nenhum funcionário selecionado"
+        self.selecionado.value = f"Selecionado: {titulo_funcionario(item)} · {item.situacao}" if item else "Nenhum funcionário selecionado"
         self.nome_atual.value = f"Nome atual: {item.nome}" if item else "Selecione um funcionário para editar."
         self.btn_ativar.visible = bool(item and not item.ativo)
         self.btn_inativar.visible = bool(item and item.ativo)
@@ -94,6 +101,7 @@ class TelaFuncionarios:
             self._mensagem_de_pagamento_registrado = False
             self.status.value = ""
             self.status.color = tema.SECUNDARIO
+            self.status.visible = False
 
     def atualizar_confirmacao_pagamento(self):
         r = self.pagamento.resumo
@@ -122,14 +130,14 @@ class TelaFuncionarios:
         self._mensagem_de_pagamento_registrado = False
         self.status.value = desfecho.mensagem
         self.status.color = tema.SUCESSO if desfecho.ok else tema.ALERTA
+        self.status.visible = bool(desfecho.mensagem)
 
     def atualizar_lista(self):
-        self.lista.controls = [ft.Container(content=ft.ResponsiveRow([
-            ft.Text(i.nome, col={"xs": 8, "sm": 9}, weight=ft.FontWeight.W_500),
-            ft.Text(i.situacao + (" · Selecionado" if i.id == self.selecao.value else ""),
-                    col={"xs": 4, "sm": 3}, color=tema.SUCESSO if i.ativo else tema.SECUNDARIO),
-        ], spacing=8), padding=10, bgcolor=tema.HOVER if i.id == self.selecao.value else tema.SUPERFICIE,
-            border_radius=8) for i in self.itens] or [ft.Text("Cadastre o primeiro funcionário para começar.")]
+        # o número dos homônimos vem do rótulo desambiguado pelo serviço (o mesmo do seletor); a situação fica só no selo.
+        self.lista.controls = [linha_cadastro(titulo_funcionario(i), i.situacao, i.ativo, selecionado=i.id == self.selecao.value)
+                               for i in self.itens] or [
+            cartao_interno(ft.Text("Cadastre o primeiro funcionário para começar.", color=tema.SECUNDARIO),
+                           borda=ft.Border.all(1, tema.BORDA))]
 
     def carregar(self):
         lista, erro = ler_seguro(self.funcionarios.listar)
@@ -241,6 +249,7 @@ class TelaFuncionarios:
         item = next((i for i in self.itens if i.id == self.selecao.value), None)
         if item is None:
             self.status.value = "Selecione um funcionário."
+            self.status.visible = True
         else:
             pedido = (item.id, ativo)
             if self.situacao_id.concluida and pedido != self.situacao_pedido:
@@ -313,8 +322,10 @@ class TelaFuncionarios:
         async def escolher(e):
             for n, secao in enumerate(self.secoes):
                 secao.visible = n == indice
+            # D5 (UX-11): na aba Cadastro o título e a descrição só repetiriam a sub-aba e o painel; Pagamento e Histórico os mantêm.
+            self.titulo_secao.visible = self.descricao_secao.visible = indice != 0
             self.titulo_secao.value, self.descricao_secao.value = (
-                ("Funcionários", "Cadastre e gerencie os funcionários do negócio."),
+                ("Cadastro de funcionários", "Cadastre e gerencie os funcionários do negócio."),
                 ("Pagamentos", "Informe o pagamento e confira a prévia antes de confirmar."),
                 ("Histórico e estornos", "Consulte pagamentos e solicite estornos integrais."),
             )[indice]
@@ -327,8 +338,9 @@ class TelaFuncionarios:
         self.carregar()
         self.limpar_previa_pagamento()
         self.atualizar_selecao_pagamento()
-        self.titulo_secao = titulo_pagina("Funcionários")
+        self.titulo_secao = titulo_pagina("Cadastro de funcionários")
         self.descricao_secao = ft.Text("Cadastre e gerencie os funcionários do negócio.", color=tema.SECUNDARIO)
+        self.titulo_secao.visible = self.descricao_secao.visible = False          # aba Cadastro (ver ``navegar``)
         primario = estilo_primario()
         for botao in (self.btn_confirmar_pagamento, self.btn_previa_estorno, self.btn_confirmar_estorno):
             botao.style = primario
@@ -349,13 +361,14 @@ class TelaFuncionarios:
             self.btn_previa_estorno, self.previa_est, self.confirmacao_est, self.btn_confirmar_estorno],
             "Confira a prévia antes de confirmar o estorno integral.", {"xs": 12, "md": 6})
         self.secoes = [
-            ft.Column([ft.ResponsiveRow([cadastro, edicao], spacing=16, run_spacing=16),
-                       painel("Funcionários cadastrados", [self.lista])], spacing=16),
+            ft.Column([ft.ResponsiveRow([cadastro, edicao], spacing=tokens.ESPACO_L, run_spacing=tokens.ESPACO_L),
+                       painel("Funcionários cadastrados", [self.lista])], spacing=tokens.ESPACO_L),
             ft.Column([ft.ResponsiveRow([lancamento, previa_pag], spacing=16, run_spacing=16)], visible=False),
             ft.Column([ft.ResponsiveRow([historico, estorno], spacing=16, run_spacing=16)], visible=False),
         ]
-        self.navegacao = [aba(texto, self.navegar(i), i == 0)
-                          for i, texto in enumerate(("Cadastro", "Pagamento", "Histórico e estorno"))]
+        self.navegacao = [aba(texto, self.navegar(i), i == 0, icone=icone, secundaria=True)
+                          for i, (texto, icone) in enumerate((("Cadastro", ft.Icons.PERSON_ADD), ("Pagamento", ft.Icons.PAYMENTS),
+                                                              ("Histórico e estorno", ft.Icons.HISTORY)))]
         return ft.Column([self.titulo_secao, self.descricao_secao, ft.Row(self.navegacao, wrap=True, spacing=8),
             self.status, ft.Container(content=ft.ResponsiveRow([
                 ft.Container(content=self.selecionado, col={"xs": 12, "sm": 5}),

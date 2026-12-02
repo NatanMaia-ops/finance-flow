@@ -260,7 +260,7 @@ class AplicacaoCasaDoLeite:
             itens=ITENS_PRINCIPAIS,
             ativo_inicial=MODULO_INICIO,
             ao_selecionar=self.selecionar_modulo,
-            ouvintes_largura=(self.financeiro.ajustar_largura,),
+            ouvintes_largura=(self.financeiro.ajustar_largura, lambda largura: self.area_cadastros.ajustar_largura(largura)),
         )
         self.container_financeiro = ft.Container(expand=True, visible=True)
         self.container_funcionarios = ft.Container(expand=True, visible=False)
@@ -374,7 +374,8 @@ class AplicacaoCasaDoLeite:
         configurar_pagina(self.page, TITULOS_JANELA[MODULO_INICIO])
         self.financeiro.definir_movimentacoes(
             entrada=self.form_entrada.construir(), obrigacao=self.form_obrigacao.construir(),
-            painel_pagamento=self.painel_pagamento.conteudo, ao_pagar=self._abrir_pagamento)
+            painel_pagamento=self.painel_pagamento.conteudo, ao_pagar=self._abrir_pagamento,
+            ao_nova_obrigacao=lambda: self.ir_para("obrigacao"))
         self.financeiro.definir_inicio(self.painel_inicio.construir(), self.painel_inicio.atalhos)
         self.container_financeiro.content = self.financeiro.construir_conteudo()
         self.financeiro.definir_abas_visiveis(False)

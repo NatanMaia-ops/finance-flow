@@ -568,7 +568,11 @@ def test_b4_obrigacao_quitada_tem_fundo_recuado_e_em_aberto_continua_em_destaque
         titulo = lambda cont: next(c for c in _percorrer(cont) if isinstance(c, ft.Text) and c.weight == ft.FontWeight.BOLD)
         assert titulo(ca).color == tema.TEXTO and titulo(cq).color == tema.SECUNDARIO
         textos_q = _textos_visiveis(cq)
-        assert "Situação: Quitada" in textos_q and "Saldo em aberto: R$ 0,00" in textos_q    # continua consultável e legível
+        # D3: o estado vira selo (texto "Quitada") e rótulo e valor do saldo são dois textos do mesmo par; continua consultável e legível
+        assert "Quitada" in textos_q
+        par = next(c for c in _percorrer(cq) if isinstance(c, ft.Column)
+                   and [x.value for x in c.controls if isinstance(x, ft.Text)][:1] == ["Saldo em aberto"])
+        assert [x.value for x in par.controls] == ["Saldo em aberto", "R$ 0,00"]
         assert not any(isinstance(c, ft.Button) and c.content == "Pagar" for c in _percorrer(cq))   # sem ação de pagar
         assert any(isinstance(c, ft.Button) and c.content == "Pagar" for c in _percorrer(ca))
     finally:
