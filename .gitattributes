@@ -5,3 +5,7 @@
 # o Git nao pode converter fins de linha destes dois arquivos.
 src/casa_v2/dominio/domain.py -text
 src/casa_v2/dominio/calculations.py -text
+
+# Preservacao literal dos arquivos de licenciamento
+web_local/licencas/** -text
+

@@ -7,6 +7,7 @@ ação destrutiva: o arquivo é preservado. A lógica de caminho e de segurança
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 from datetime import date
 from typing import Callable
@@ -51,6 +52,7 @@ class Inicializador:
         self.repo = None
         self.app: AplicacaoCasaDoLeite | None = None
         self._criando = False
+        self._encerrando = False
         self.btn_criar: ft.Button | None = None
         self.detalhes_erro: ft.Column | None = None
         self.btn_detalhes: ft.TextButton | None = None
@@ -132,7 +134,8 @@ class Inicializador:
     def _entrar(self, repo) -> None:
         self.repo = repo
         self.page.controls.clear()
-        self.app = AplicacaoCasaDoLeite(self.page, repo, hoje=self._hoje, pasta_backups=self.caminhos.backups)
+        self.app = AplicacaoCasaDoLeite(self.page, repo, hoje=self._hoje, pasta_backups=self.caminhos.backups,
+                                    ao_encerrar=self.encerrar_aplicacao)
         self.app.montar()
 
         async def fechar(e):
@@ -144,6 +147,23 @@ class Inicializador:
         if self.repo is not None:
             self.repo.fechar()
             self.repo = None
+
+    async def encerrar_aplicacao(self) -> None:
+        """Rotina do botão "Encerrar aplicação" do menu: espera o backup em andamento terminar, fecha a janela e fecha o banco.
+        A janela é fechada antes do banco para que uma falha ao fechá-la deixe a aplicação funcionando (o erro sobe para o menu);
+        ``on_close`` também fecha o banco, e ``fechar_banco`` é idempotente."""
+        if self._encerrando:
+            return
+        self._encerrando = True
+        try:
+            painel = getattr(self.app, "painel_backup", None)
+            while painel is not None and painel.em_andamento:
+                await asyncio.sleep(0.1)
+            await self.page.window.close()
+        except BaseException:
+            self._encerrando = False
+            raise
+        self.fechar_banco()
 
     async def criar(self, e) -> None:
         if self._criando:                       # um clique só: a criação não se repete

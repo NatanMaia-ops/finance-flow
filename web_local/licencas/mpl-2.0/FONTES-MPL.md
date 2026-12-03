@@ -1,0 +1,17 @@
+# Componentes sob MPL-2.0 e indicação das fontes correspondentes
+
+A MPL-2.0 é de nível de arquivo: quem distribui o componente **sem modificação** mantém o aviso e indica onde obter a fonte. Nada abaixo foi modificado pelo Casa do Leite. O texto integral está em `MPL-2.0.txt` (cópia do texto oficial em mozilla.org, conferida contra o `NOTICES` do flet-web: o texto oficial, com espaços, quebras e linhas de traços normalizados, aparece inteiro dentro do `NOTICES`).
+
+| Componente | Versão distribuída | Onde está na instalação | Fonte correspondente (forma preferida para modificação) | Verificação feita em 02/12/2026 |
+|---|---|---|---|---|
+| certifi (cacert.pem, derivado do banco de raízes da Mozilla) | 2026.11.20 | `.venv\Lib\site-packages\certifi\cacert.pem` | O próprio `cacert.pem` (texto PEM) e o sdist https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz ; repositório https://github.com/certifi/python-certifi (tag 2026.11.20, existe: HTTP 200) | SHA-256 do sdist `af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e` (igual ao PyPI). `cacert.pem` do sdist e o instalado no ambiente de referência: ambos `bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1` |
+| Pyodide (runtime Python/WASM servido pelo flet-web, pasta `flet_web\web\pyodide`) | 314.0.7 (`package.json`) | `.venv\Lib\site-packages\flet_web\web\pyodide\` (`pyodide.asm.wasm`, `pyodide.asm.mjs`, `pyodide.js`, `pyodide.mjs`, `python_cli_entry.mjs`) | https://github.com/pyodide/pyodide , tag 314.0.7; release https://github.com/pyodide/pyodide/releases/tag/314.0.7 (`pyodide-core-314.0.7.tar.bz2`, SHA-256 `2abdcc2e35208af406e07724cffa85bc582ced97e9028383ecf5462541393f95`) | **Verificado:** os arquivos do runtime são idênticos, por SHA-256, ao tar oficial do core e à CDN https://cdn.jsdelivr.net/pyodide/v314.0.7/full/ . Detalhes em `..\pyodide-314.0.7\ORIGEM.md`. Não foi recompilado o `.wasm` a partir do código-fonte; a fonte correspondente é a tag |
+| micropip (dentro de `pyodide\`) | 0.11.1 | `pyodide\micropip-0.11.1-py3-none-any.whl` | wheel puro Python, a fonte é o próprio conteúdo do wheel; https://github.com/pyodide/micropip | **Verificado:** wheel idêntico por SHA-256 ao da CDN do Pyodide 314.0.7; licença no METADATA: "Mozilla Public License Version 2.0" |
+| Pacotes Dart `autotrie`, `dbus`, `geoclue`, `gsettings`, `nm`, `upower` | versões no pubspec do Flet 1.1.2, não identificadas | só citados no `assets\NOTICES` (lista compartilhada entre plataformas, são pacotes de Linux) | https://pub.dev/packages/<nome> | O nome de nenhum deles aparece em `main.dart.js` (busca textual, 0 ocorrências); isso **não prova ausência** em código minificado. Se algum estiver compilado no cliente Web, a fonte é a do pub.dev na versão do Flet 1.1.2 |
+
+## O que a distribuição deve conter
+1. Esta pasta `licencas\` inteira junto da aplicação, e o `LEIA-ME.md` dela acessível ao cliente.
+2. O `NOTICES` do flet-web (copiado em `pacotes\flet-web-1.1.2\NOTICES` e mantido no ambiente em `flet_web\web\assets\NOTICES`).
+3. Os arquivos MPL acima **sem modificação** (o instalador usa `pip --require-hashes` e portanto os bytes são os do PyPI).
+4. A indicação das fontes (este arquivo).
+Se alguém modificar um arquivo coberto pela MPL, as modificações desse arquivo têm de ser disponibilizadas em MPL-2.0.

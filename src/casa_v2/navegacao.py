@@ -16,12 +16,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Callable
+from typing import Awaitable, Callable
 
 import flet as ft
 
 from .interface import tema, tokens
-from .componentes import PESO_NORMAL, PESO_SEMIBOLD, estilo_primario, painel, tema_da_pagina, titulo_pagina  # noqa: F401  (reexportados: as telas importam daqui)
+from .componentes import PESO_NORMAL, PESO_SEMIBOLD, estilo_primario, estilo_secundario, painel, tema_da_pagina, titulo_pagina  # noqa: F401  (reexportados: as telas importam daqui)
 
 MODULO_INICIO = "inicio"
 MODULO_MOVIMENTACOES = "movimentacoes"
@@ -89,6 +89,7 @@ class EstruturaNavegacao:
         ativo_inicial: str = MODULO_PENDENCIAS,
         ao_selecionar: Callable[[str], object] | None = None,
         ouvintes_largura: tuple[Callable[[int | float | None], object], ...] = (),
+        ao_encerrar: Callable[[], Awaitable[object]] | None = None,
     ):
         self.page = page
         self.itens = itens
@@ -97,6 +98,13 @@ class EstruturaNavegacao:
         self._ouvintes_largura = tuple(ouvintes_largura)
         self.botoes_laterais: dict[str, ft.TextButton] = {}
         self.botoes_compactos: dict[str, ft.Button] = {}
+        # Encerrar aplicação (M5.1-G): só existe quando a sessão fornece a rotina de encerramento seguro; telas isoladas não o têm.
+        self._ao_encerrar = ao_encerrar
+        self._encerrando = False
+        self._dialogo_encerrar: ft.AlertDialog | None = None
+        self.botao_encerrar: ft.OutlinedButton | None = None
+        self.botao_encerrar_compacto: ft.OutlinedButton | None = None
+        self.aviso_encerramento = ft.Text("", color=tema.DOURADO, size=tokens.TAM_AUXILIAR, visible=False)
         self.sidebar = self._montar_sidebar()
         self.barra_compacta = self._montar_barra_compacta()
         self.area_conteudo = ft.Container(expand=True, max_width=tokens.CONTEUDO_MAXIMO, padding=tokens.PADDING_CONTEUDO,
@@ -119,6 +127,93 @@ class EstruturaNavegacao:
             alignment=ft.Alignment.CENTER_LEFT,
         )
 
+    # ------------------------------------------------------------ encerrar aplicação
+    @staticmethod
+    def _estilo_encerrar() -> ft.ButtonStyle:
+        """Contorno dourado sobre o marrom, mesma largura, altura e raio dos itens do menu; hover e pressionado em dourado translúcido."""
+        return ft.ButtonStyle(
+            bgcolor={ft.ControlState.PRESSED: ft.Colors.with_opacity(0.26, tema.DOURADO),
+                     ft.ControlState.HOVERED: ft.Colors.with_opacity(0.14, tema.DOURADO),
+                     ft.ControlState.DEFAULT: tema.MARROM},
+            overlay_color=ft.Colors.TRANSPARENT,
+            side={ft.ControlState.DISABLED: ft.BorderSide(1, ft.Colors.with_opacity(0.4, tema.DOURADO)),
+                  ft.ControlState.DEFAULT: ft.BorderSide(1, tema.DOURADO)},
+            shape=ft.RoundedRectangleBorder(radius=tokens.RAIO_CONTROLE),
+            padding=ft.Padding.symmetric(horizontal=tokens.ESPACO_M, vertical=tokens.ESPACO_M),
+            alignment=ft.Alignment.CENTER_LEFT,
+        )
+
+    def _montar_botao_encerrar(self, *, compacto: bool) -> ft.OutlinedButton:
+        icone = ft.Icon(ft.Icons.LOGOUT, size=tokens.ICONE_NAVEGACAO, color=tema.DOURADO)
+        rotulo = ft.Text("Encerrar aplicação", color=tema.BRANCO, weight=PESO_NORMAL)
+        return ft.OutlinedButton(
+            content=ft.Row([icone, rotulo], spacing=10, tight=compacto),
+            style=self._estilo_encerrar(),
+            height=tokens.ALTURA_BOTAO_REFERENCIA,
+            **({} if compacto else {"width": LARGURA_ITEM_MENU}),
+            on_click=self._pedir_encerramento,
+        )
+
+    def _montar_dialogo_encerrar(self) -> ft.AlertDialog:
+        self._botao_efetivar = ft.Button("Encerrar aplicação", style=estilo_primario(), on_click=self._efetivar_encerramento)
+        return ft.AlertDialog(
+            modal=True,
+            bgcolor=tema.SUPERFICIE,
+            shape=ft.RoundedRectangleBorder(radius=tokens.RAIO_CARTAO),
+            title=ft.Text("Encerrar o Casa do Leite?", size=tokens.TAM_TITULO_SECAO, weight=PESO_SEMIBOLD, color=tema.TEXTO),
+            content=ft.Text("O banco será fechado com segurança. Se uma cópia de segurança estiver em andamento, o sistema "
+                            "espera ela terminar antes de fechar.", color=tema.SECUNDARIO, size=tokens.TAM_TEXTO),
+            actions=[ft.OutlinedButton("Continuar trabalhando", on_click=self._cancelar_encerramento), self._botao_efetivar],
+            actions_alignment=ft.MainAxisAlignment.END,
+        )
+
+    async def _pedir_encerramento(self, e) -> None:
+        if self._encerrando or self._dialogo_encerrar is not None:
+            return
+        self._dialogo_encerrar = self._montar_dialogo_encerrar()
+        self.page.show_dialog(self._dialogo_encerrar)
+
+    async def _cancelar_encerramento(self, e) -> None:
+        if self._encerrando:
+            return
+        self._fechar_dialogo()
+
+    def _fechar_dialogo(self) -> None:
+        self._dialogo_encerrar = None
+        self.page.pop_dialog()
+
+    def _definir_encerrando(self, ativo: bool) -> None:
+        """Durante o encerramento o menu e o conteúdo ficam inertes: nenhum clique novo, nenhum segundo encerramento."""
+        for botao in (self.botao_encerrar, self.botao_encerrar_compacto):
+            if botao is not None:
+                botao.disabled = ativo
+                icone, rotulo = botao.content.controls
+                icone.color = ft.Colors.with_opacity(0.6, tema.DOURADO) if ativo else tema.DOURADO
+                rotulo.value = "Encerrando com segurança…" if ativo else "Encerrar aplicação"
+                rotulo.color = ft.Colors.with_opacity(0.8, tema.BRANCO) if ativo else tema.BRANCO
+        self.area_conteudo.disabled = ativo
+        for botao in [*self.botoes_laterais.values(), *self.botoes_compactos.values()]:
+            botao.disabled = ativo
+
+    async def _efetivar_encerramento(self, e) -> None:
+        if self._encerrando:                            # clique repetido: um único encerramento
+            return
+        self._encerrando = True
+        self.aviso_encerramento.visible = False
+        self._botao_efetivar.disabled = True
+        self._definir_encerrando(True)
+        self._fechar_dialogo()
+        self.page.update()
+        try:
+            await self._ao_encerrar()
+        except Exception as exc:                        # nunca silencioso: o menu volta a funcionar e o motivo fica à vista
+            self._encerrando = False
+            self._definir_encerrando(False)
+            self.aviso_encerramento.value = ("Não foi possível encerrar por este botão. Feche pelo botão da barra de título. "
+                                             f"({type(exc).__name__})")
+            self.aviso_encerramento.visible = True
+            self.page.update()
+
     def _montar_sidebar(self) -> ft.Container:
         controles_menu, rodape = [], []
         for item in self.itens:
@@ -136,10 +231,18 @@ class EstruturaNavegacao:
             self.botoes_laterais[item.chave] = bloco
             (rodape if item.rodape else controles_menu).append(bloco)
 
-        # Sistema (rodapé) fica abaixo de um espaço flexível e de um divisor: separado da operação financeira. Sem item de rodapé
-        # (telas isoladas) o menu é o de sempre, sem espaçador.
-        separacao = [ft.Container(expand=True), ft.Divider(height=1, color=tema.DOURADO),
-                     ft.Text("ADMINISTRAÇÃO", color=tema.DOURADO, size=tokens.TAM_AUXILIAR), *rodape] if rodape else []
+        # Sistema (rodapé) fica abaixo de um espaço flexível e de um divisor: separado da operação financeira; "Encerrar aplicação"
+        # fecha o menu, abaixo de Sistema. Sem item de rodapé nem encerramento (telas isoladas) o menu é o de sempre, sem espaçador.
+        encerrar = []
+        if self._ao_encerrar is not None:
+            self.botao_encerrar = self._montar_botao_encerrar(compacto=False)
+            encerrar = [self.botao_encerrar, self.aviso_encerramento]
+        separacao = []
+        if rodape or encerrar:
+            separacao = [ft.Container(expand=True), ft.Divider(height=1, color=tema.DOURADO)]
+            if rodape:
+                separacao.append(ft.Text("ADMINISTRAÇÃO", color=tema.DOURADO, size=tokens.TAM_AUXILIAR))
+            separacao += [*rodape, *encerrar]
         return ft.Container(
             width=LARGURA_MENU,
             bgcolor=tema.MARROM,
@@ -152,7 +255,7 @@ class EstruturaNavegacao:
                 ft.Text("OPERAÇÃO", color=tema.DOURADO, size=tokens.TAM_AUXILIAR),
                 *controles_menu,
                 *separacao,
-            ], spacing=tokens.ESPACO_M, expand=bool(rodape)),
+            ], spacing=tokens.ESPACO_M, expand=bool(separacao)),
         )
 
     def _montar_barra_compacta(self) -> ft.Container:
@@ -171,16 +274,20 @@ class EstruturaNavegacao:
             )
             self.botoes_compactos[item.chave] = btn
             botoes.append(btn)
+        cabecalho = [
+            ft.Icon(ft.Icons.AGRICULTURE, color=tema.DOURADO, size=24),
+            ft.Text("Casa do Leite", color=tema.BRANCO, size=17, weight=ft.FontWeight.BOLD),
+            ft.Text("· Gestão Financeira Rural", color=tema.DOURADO, size=12),
+        ]
+        if self._ao_encerrar is not None:      # janela reduzida: a mesma ação, no cabeçalho da faixa
+            self.botao_encerrar_compacto = self._montar_botao_encerrar(compacto=True)
+            cabecalho.append(self.botao_encerrar_compacto)
         return ft.Container(
             visible=False,
             bgcolor=tema.MARROM,
             padding=tokens.ESPACO_M,
             content=ft.Column([
-                ft.Row([
-                    ft.Icon(ft.Icons.AGRICULTURE, color=tema.DOURADO, size=24),
-                    ft.Text("Casa do Leite", color=tema.BRANCO, size=17, weight=ft.FontWeight.BOLD),
-                    ft.Text("· Gestão Financeira Rural", color=tema.DOURADO, size=12),
-                ], wrap=True, spacing=8),
+                ft.Row(cabecalho, wrap=True, spacing=8),
                 ft.Row(botoes, spacing=4, vertical_alignment=ft.CrossAxisAlignment.STRETCH, intrinsic_height=True),
             ], spacing=8),
         )
@@ -243,7 +350,8 @@ class EstruturaNavegacao:
 class AplicacaoCasaDoLeite:
     """Aplicação desktop Flet com as cinco áreas: Início, Movimentações, Pendências, Cadastros e Sistema."""
 
-    def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today, pasta_backups=None):
+    def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today, pasta_backups=None,
+                 ao_encerrar: Callable[[], Awaitable[object]] | None = None):
         from .tela_financeiro import TelaFinanceiro
         from .tela_funcionarios import TelaFuncionarios
         from .tela_cadastros import AreaCadastros
@@ -261,6 +369,7 @@ class AplicacaoCasaDoLeite:
             ativo_inicial=MODULO_INICIO,
             ao_selecionar=self.selecionar_modulo,
             ouvintes_largura=(self.financeiro.ajustar_largura, lambda largura: self.area_cadastros.ajustar_largura(largura)),
+            ao_encerrar=ao_encerrar,
         )
         self.container_financeiro = ft.Container(expand=True, visible=True)
         self.container_funcionarios = ft.Container(expand=True, visible=False)

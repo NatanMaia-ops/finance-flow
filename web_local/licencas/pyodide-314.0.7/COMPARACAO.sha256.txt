@@ -1,0 +1,21 @@
+# Pyodide 314.0.7: SHA-256 completo, distribuido x oficial (comparado em 02/12/2026)
+# oficial = pyodide-core-314.0.7.tar.bz2 (release do GitHub) ou, para wheels e python_stdlib, a CDN jsdelivr /pyodide/v314.0.7/full/
+
+arquivo                            situacao   sha256 distribuido / sha256 oficial
+ffi.d.ts                           IDENTICO   1f55e2a59cee5306dd19788368823d2863098aa4eb3e6cf8d7f460482d1e266e / 1f55e2a59cee5306dd19788368823d2863098aa4eb3e6cf8d7f460482d1e266e
+micropip-0.11.1-py3-none-any.whl   IDENTICO   e2d52886594fd4cd0d0847110a1c34ae0134d3a970eb4496d3b5eb31ee2d8af6 / e2d52886594fd4cd0d0847110a1c34ae0134d3a970eb4496d3b5eb31ee2d8af6
+package.json                       IDENTICO   40ca48e43ce4ddc68412d5b7a7ca9e2477cd4f0e672277ae468ac2245717079b / 40ca48e43ce4ddc68412d5b7a7ca9e2477cd4f0e672277ae468ac2245717079b
+packaging-26.1-py3-none-any.whl    IDENTICO   565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303 / 565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303
+pyodide-lock.json                  IDENTICO   5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010 / 5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010
+pyodide.asm.mjs                    IDENTICO   f7cdc8ece80678ceb712f8e65ebe6d3a83203a180c399865f49612a051693635 / f7cdc8ece80678ceb712f8e65ebe6d3a83203a180c399865f49612a051693635
+pyodide.asm.wasm                   IDENTICO   cc36e3cab04fdfc9a63ff13eb52eae2b911bf46c025cc7b281f394bd3de1d5e6 / cc36e3cab04fdfc9a63ff13eb52eae2b911bf46c025cc7b281f394bd3de1d5e6
+pyodide.d.ts                       IDENTICO   7c3ca5a978f3c5dd5229758b91849a62a5866b23869615a95e2e00082d402ff1 / 7c3ca5a978f3c5dd5229758b91849a62a5866b23869615a95e2e00082d402ff1
+pyodide.js                         IDENTICO   3141b814715a72e59b51b1b18b9ceae5bf19f7c852417e431bb0a34feadf825c / 3141b814715a72e59b51b1b18b9ceae5bf19f7c852417e431bb0a34feadf825c
+pyodide.mjs                        IDENTICO   6f1d60f7bf529beb300f0f47983c921d3982363640ba20af0e38efdddbc66109 / 6f1d60f7bf529beb300f0f47983c921d3982363640ba20af0e38efdddbc66109
+python                             IDENTICO   75c993490871f2e2d6b4e41481bfc9f1f509a15b69a230cb1d6c8c43f3c98633 / 75c993490871f2e2d6b4e41481bfc9f1f509a15b69a230cb1d6c8c43f3c98633
+python.bat                         IDENTICO   42d08a330aafc75b049da7c8f1f8f2c00f4445339536bfb6792511ed603a11c9 / 42d08a330aafc75b049da7c8f1f8f2c00f4445339536bfb6792511ed603a11c9
+python.exe                         IDENTICO   ff250e09d613d6718b5fb5775ce78608ccf44cd45461d4116bbb5bd4e0e13e24 / ff250e09d613d6718b5fb5775ce78608ccf44cd45461d4116bbb5bd4e0e13e24
+python_cli_entry.mjs               IDENTICO   7dd7ff1284371feefda711c809e469a896cf4a1c1eee1597a91804ffdd45fe68 / 7dd7ff1284371feefda711c809e469a896cf4a1c1eee1597a91804ffdd45fe68
+python_stdlib.zip                  DIFERENTE  744e1f77d5c348a93b1122ac728fb98dab0063f1424150c27d0788196b97328f / fa1957e5777068fc4f7437f96d860ae2fbe9c19732ba06c84e004ec16dd7dd7a
+
+pyodide-core-314.0.7.tar.bz2 sha256 2abdcc2e35208af406e07724cffa85bc582ced97e9028383ecf5462541393f95
