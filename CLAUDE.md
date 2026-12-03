@@ -2,9 +2,9 @@
 
 ## Papel
 
-Você é o autor do código do Casa do Leite Financeiro V2 (empresa real, laticínio). Arquitetura: Python + SQLite + Flet Desktop (interface de Funcionários no DEV-01C1 e navegação/consultas financeiras no DEV-01C2; dependências de UI em `requirements-ui.txt`). Trabalha só nesta pasta. O domínio (`src/casa_v2/dominio`) é a fonte única das regras de dinheiro; a interface só exibe. Idioma: português. Direto, sem emojis, sem listas desnecessárias.
+Você é o autor do código do Casa do Leite Financeiro V2 (empresa real, laticínio). Arquitetura: Python + SQLite + Flet, com distribuição Web local por ASGI e Uvicorn. A interface Desktop permanece como referência de desenvolvimento. Trabalha só nesta pasta. O domínio (`src/casa_v2/dominio`) é a fonte única das regras de dinheiro; a interface só exibe. Idioma: português. Direto, sem emojis, sem listas desnecessárias.
 
-Estado: POC SQLite validada (`docs/RELATORIO-POC.md`), não pronta para produção.
+Estado vigente: MVP 1.0.2 instalado no ambiente do cliente, em validação operacional.
 
 ## Projetos legados (somente leitura)
 
@@ -12,11 +12,11 @@ Estado: POC SQLite validada (`docs/RELATORIO-POC.md`), não pronta para produç�
 
 ## Repositório e branches
 
-- Nunca `git push`. Remoto só por decisão do Rodrigo.
+- Nunca `git push`. Remoto só por decisão do responsável pelo projeto.
 - Vários agentes no mesmo repositório: um único escritor por vez, revisores somente leitura, mutação só isolada. Regras completas em `docs/PROTOCOLO_AGENTES.md`.
 - Branch base: `main`. Cada tarefa em branch própria.
-- Você nunca faz merge, tag, push, `reset`, `clean`, `rebase`, `gc`, `update-ref`, `branch -d/-D`, `tag -d`, `worktree remove`, `stash drop/clear`, `git rm`, nem apaga arquivos. Merge e tag são do Rodrigo.
-- Commit só quando o Rodrigo pedir. Commits pequenos, um por intenção, mensagem em português.
+- Você nunca faz merge, tag, push, `reset`, `clean`, `rebase`, `gc`, `update-ref`, `branch -d/-D`, `tag -d`, `worktree remove`, `stash drop/clear`, `git rm`, nem apaga arquivos. Merge e tag são do responsável pelo projeto.
+- Commit só quando o responsável pelo projeto autorizar. Commits pequenos, um por intenção, mensagem em português.
 - Antes de começar, confira `git branch --show-current` e `git status`. Branch errada: pare e diga.
 
 ## Dados e segurança
@@ -64,4 +64,47 @@ Estado: POC SQLite validada (`docs/RELATORIO-POC.md`), não pronta para produç�
 4. Para todo número e toda afirmação de causa: comando e saída colados. Sem prova, diga "hipótese".
 5. Contas de testes que fecham com a linha de base.
 6. O que NÃO foi testado.
-7. Pendências novas. Não aprove merge nem comece outra etapa: aguarde a revisão independente e a confirmação do Rodrigo.
+7. Pendências novas. Não aprove merge nem comece outra etapa: aguarde a revisão independente e a confirmação do responsável pelo projeto.
+
+
+## Estado vigente - versão 1.0.2 (03/12/2026)
+
+- MVP financeiro implementado e instalado no ambiente do cliente.
+- Distribuição oficial: Web local, sem servidor remoto.
+- Runtime: Python 3.14.7 x64, SQLite 3.50.4, Flet e Flet Web 1.1.2.
+- Instalação oficial: web_local/instalar.py.
+- Montagem do pacote: web_local/montar_pacote.py.
+- Lançador: web_local/iniciar_web.py.
+- Segurança ASGI: web_local/guarda.py.
+- Ciclo de vida: web_local/ciclo_vida.py.
+- Os scripts PowerShell anteriores da distribuição estão descontinuados.
+- Baseline histórica M5.1-G: 1653 testes aprovados e 4 pulados.
+- Versão 1.0.2: 59 testes direcionados aprovados.
+- Dez ciclos de fechamento e reabertura aprovados em laboratório.
+- Dois ciclos de fechamento direto aprovados no cliente.
+- Atualização sintética com preservação byte a byte do banco e da testemunha.
+- Os 55 arquivos Python distribuídos correspondem ao workspace por SHA-256.
+- A regressão financeira completa não foi repetida na versão 1.0.2.
+- O oráculo V1 permanece não executado nesta etapa.
+
+### Restrições vigentes
+
+- Preservar os arquivos protegidos do núcleo financeiro.
+- Não acessar dados reais em atividades de desenvolvimento.
+- Não enfraquecer mecanismos de segurança do Windows.
+- Não modificar diretamente dependências em site-packages.
+- Revalidar a supervisão Web antes de atualizar o Flet.
+- Atualizações no cliente exigem backup verificado e encerramento completo.
+- Não versionar pacotes, bancos, backups ou evidências sensíveis.
+- Publicação exclusivamente em repositório privado autorizado.
+- Não publicar referências internas de checkpoints dos agentes.
+
+### Pendências
+
+- Concluir a validação operacional e o aceite do cliente.
+- Confirmar o backup externo no ambiente operacional.
+- Registrar as ressalvas de licenciamento e distribuição.
+- Consolidar os commits e realizar a publicação privada autorizada.
+
+Os registros anteriores deste documento são históricos.
+Em caso de divergência sobre o estado atual, prevalece esta seção.

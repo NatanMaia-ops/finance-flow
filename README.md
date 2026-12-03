@@ -1,51 +1,181 @@
-# Casa do Leite V2 — MVP em preparação (SQLite + Flet Desktop)
+# Casa do Leite V2
 
-Código-fonte do MVP da V2, nascido de uma POC SQLite validada (`docs/RELATORIO-POC.md`). **Ainda não é produto distribuível**: não há empacotamento, o oráculo V1 não foi executado e a homologação do cliente está pendente. Não usa dados reais; os testes e as validações usam só dados sintéticos. Estado vigente, baseline e requisitos da próxima etapa (M4.3): `CLAUDE.md`.
-Sem API, sem rede, sem exportação Excel. O núcleo usa Python + `sqlite3` da biblioteca padrão; a interface Flet Desktop opcional (`requirements-ui.txt`) cobre Funcionários (DEV-01C1) e Consultas Financeiras / Navegação (DEV-01C2).
+Sistema de gestão financeira rural desenvolvido para operação local, com foco em simplicidade, integridade financeira e segurança operacional.
 
-Documentos: `docs/RELATORIO-POC.md` (resultado e recomendação), `docs/INVENTARIO.md`, `docs/ESQUEMA.md` (gerado do código),
-`docs/GARANTIAS.md` (o que o SQLite não dá), `docs/COMPARACAO.md`, `docs/FUNCIONARIOS.md` (cadastro de funcionários, DEV-01B1),
-`docs/INTERFACE_FUNCIONARIOS.md` (DEV-01C1), `docs/CONSULTAS_FINANCEIRAS.md` (DEV-01C2), `docs/M1_FUNDACAO_OPERACIONAL.md` (M1), `docs/MOVIMENTACOES.md` (M2), `docs/ESTRUTURA_INTERFACE.md` e `docs/DESIGN_SYSTEM.md` (interface Rural Premium), `docs/BACKUP_OPERACIONAL.md` (M4.1), `docs/ENCERRAMENTO_DESKTOP.md` (ciclo de vida do processo), `docs/A2_DESEMPENHO_HISTORICO.md` (carregamento seletivo e paginação do histórico),
-`docs/MUTACAO.md` (prova por mutação isolada), `docs/PROTOCOLO_AGENTES.md` (convivência entre agentes), `evidence/`.
+**Versão atual:** 1.0.2
+**Estado:** MVP instalado no ambiente do cliente, em validação operacional.
+**Distribuição:** privada.
 
-## Preparar o ambiente (uma vez)
+## Funcionalidades
 
-Requer Python 3.14.7 e SQLite 3.37 ou superior (tabelas `STRICT`; o 3.14.7 traz 3.50.4). O núcleo usa só a biblioteca padrão; o `pytest` é a única dependência, e só para testes.
+- Painel de posição financeira.
+- Controle de caixas e contas bancárias.
+- Registro de entradas financeiras.
+- Registro de obrigações e pagamentos de fornecedores.
+- Controle de pagamentos e estornos de funcionários.
+- Histórico financeiro unificado.
+- Cadastro de funcionários, fornecedores, categorias e meios de pagamento.
+- Backup operacional com testemunha de integridade.
+- Interface Rural Premium.
+
+## Stack tecnológica
+
+| Tecnologia | Finalidade |
+|---|---|
+| Python 3.14.7 | Linguagem principal |
+| SQLite 3.50.4 | Persistência local |
+| Flet 1.1.2 | Interface gráfica |
+| Flet Web | Interface executada no navegador |
+| FastAPI / Uvicorn | Infraestrutura Web local |
+| Pytest | Testes automatizados |
+| PowerShell | Automação e manutenção no Windows |
+| Git | Controle de versão |
+
+## Arquitetura
+
+A aplicação utiliza uma arquitetura modular, separando domínio, persistência, serviços de aplicação e interface.
+
+```mermaid
+flowchart TD
+    A[Navegador local] <-->|HTTP e WebSocket| B[Guarda ASGI]
+    B <--> C[Flet Web / Uvicorn]
+    C <--> D[Interface]
+    D <--> E[Servicos de aplicacao]
+    E <--> F[Dominio financeiro]
+    E <--> G[Persistencia]
+    G <--> H[(SQLite)]
+    G --> I[Testemunha de integridade]
+    G --> J[Backups]
+```
+
+A versão distribuída utiliza um servidor Web local vinculado ao loopback. Não depende de um servidor remoto para realizar operações financeiras.
+
+## Segurança e integridade
+
+- Controle de acesso por token inicial de uso único.
+- Sessão autorizada com cookie protegido.
+- Validação de Host e Origin.
+- Proteção contra múltiplas instâncias.
+- Supervisão do ciclo de vida das conexões WebSocket.
+- Encerramento coordenado de operações e backups.
+- Dependências com versões e hashes fixados.
+- Manifesto SHA-256 para verificação dos pacotes.
+- Separação entre arquivos da aplicação e dados financeiros.
+- Ledger, auditoria e testemunha de integridade.
+
+## Estrutura do projeto
+
+```text
+src/casa_v2/
+    dominio/          Regras e cálculos financeiros
+    persistencia/     SQLite, repositórios e integridade
+    aplicacao/        Serviços e casos de uso
+    interface/        Adaptadores e fluxos de interface
+
+web_local/            Lançador, segurança e instalação Web
+    licencas/         Avisos e licenças de terceiros
+
+tests/                Testes automatizados
+    apoio/            Infraestrutura de testes
+    oraculo/          Comparação com o motor legado
+    medidas/          Desempenho e testes de mutação
+
+docs/                 Documentação técnica
+evidence/             Evidências selecionadas de engenharia
+```
+
+## Ambiente de desenvolvimento
+
+Requisitos:
+
+- Python 3.14.7 de 64 bits.
+- SQLite 3.37 ou superior.
+- Windows como plataforma de distribuição homologada.
 
 ```powershell
-cd C:\Projetos\Casa-do-Leite-V2
-py -3.14 -m venv .venv      # ou o caminho de qualquer Python 3.14.7, por exemplo:
-# & 'C:\Users\<usuario>\AppData\Local\Python\pythoncore-3.14-64\python.exe' -m venv .venv   (exemplo local; ajuste)
+py -3.14 -m venv .venv
+
 .\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements-dev.txt
+
+.\.venv\Scripts\python.exe -m pip install --require-hashes -r web_local\requirements-web.txt
+
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-## Rodar
+## Executar em desenvolvimento
+
+Utilize exclusivamente um diretório de dados descartável para testes.
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m pytest -q tests                      # baseline da A2 (A2.1 + A2.2): 1587 passam, 4 puladas (CDL_ENGINE_ROOT não definido), sem oráculo; números de etapas anteriores são históricos
-$env:CDL_ENGINE_ROOT = 'C:\Projetos\Casa-do-Leite-Excel'              # exemplo: raiz do motor antigo na sua máquina, usada só para leitura
-.\.venv\Scripts\python.exe -B -m pytest -q tests -rs                  # com o oráculo golden: o oráculo V1 não foi executado na M4.2
-.\.venv\Scripts\python.exe -B tests\medidas\medir.py                  # medidas de desempenho -> evidence\medidas.json
+$dados = Join-Path $env:TEMP ("CasaLeite-Dev-" + [guid]::NewGuid().ToString("N"))
+
+.\.venv\Scripts\python.exe -B web_local\iniciar_web.py --dados $dados
 ```
 
-O oráculo roda em processo separado, com o mesmo interpretador da `.venv`, e só lê a raiz antiga.
+## Testes
 
-## Mapa
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests
+```
 
+Testes direcionados ao ciclo de vida Web:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_web_local_ciclo_vida.py tests/test_web_local_guarda.py
 ```
-src/casa_v2/dominio/       domain.py e calculations.py: cópia literal do motor antigo (SHA-256 fixado)
-src/casa_v2/persistencia/  esquema (DDL gerado de uma especificação), mapeamento, repositorio, backup, testemunha
-src/casa_v2/aplicacao/     servicos.py: criar obrigação, registrar pagamento, consultar posição;
-                           funcionarios.py, pagamentos_funcionarios.py, estornos_funcionarios.py, historico_funcionarios.py;
-                           consultas_financeiras.py: posição, pendências, histórico unificado e cadastros (DEV-01C2);
-                           M1: configuracao.py, cadastros.py, contas_financeiras.py, _valores.py;
-                           M2: movimentacoes.py (entradas, obrigações e pagamentos de fornecedor)
-src/casa_v2/interface/     adaptadores, fluxos, consultas, formatação, mensagens, submissão e tema (sem Flet e sem SQL)
-src/casa_v2/               interface Flet (navegacao, telas, componentes), main.py (python -m casa_v2 [--dados PASTA]) e
-                           encerramento.py (proteção do encerramento do processo; ver docs/ENCERRAMENTO_DESKTOP.md)
-tests/                     testes; apoio/ (gerador, processo filho), oraculo/ (motor antigo, somente leitura),
-                           medidas/ (medir.py: desempenho; mutacao.py: prova por mutação em snapshot isolado)
-evidence/                  saídas pequenas da POC (texto e JSON)
-CLAUDE.md                  regras permanentes do projeto
-requirements-dev.txt       dependências de teste com hash; pytest.ini: configuração do pytest
-```
+
+### Evidências de qualidade
+
+| Etapa | Resultado registrado |
+|---|---|
+| Baseline integrada M5.1-G | 1653 aprovados, 4 ignorados |
+| Validação direcionada 1.0.2 | 59 testes aprovados |
+| Ciclos de encerramento e reabertura em laboratório | 10 de 10 aprovados |
+| Fechamento direto do navegador em produção | Dois ciclos aprovados |
+| Atualização com preservação de banco sintético | Aprovada |
+| Integridade do núcleo financeiro | Preservada |
+
+Os números acima representam validações realizadas em etapas distintas. A regressão financeira completa não foi repetida na versão 1.0.2.
+
+Os testes dependentes do motor legado exigem configuração específica de CDL_ENGINE_ROOT.
+
+## Instalação e distribuição
+
+A distribuição utiliza um pacote verificado por SHA-256, com instalação em ambiente Python dedicado.
+
+Consulte [web_local/LEIA-ME_INSTALACAO.md](web_local/LEIA-ME_INSTALACAO.md).
+
+Diretórios operacionais no Windows:
+
+- Aplicação: `%LOCALAPPDATA%\Programs\CasaDoLeiteWeb`
+- Dados financeiros: `%LOCALAPPDATA%\Casa do Leite`
+
+Os dados financeiros não devem ser incluídos no controle de versão.
+
+## Documentação técnica
+
+- [Garantias de integridade](docs/GARANTIAS.md)
+- [Esquema de persistência](docs/ESQUEMA.md)
+- [Fundação operacional](docs/M1_FUNDACAO_OPERACIONAL.md)
+- [Movimentações financeiras](docs/MOVIMENTACOES.md)
+- [Consultas financeiras](docs/CONSULTAS_FINANCEIRAS.md)
+- [Design System](docs/DESIGN_SYSTEM.md)
+- [Backup operacional](docs/BACKUP_OPERACIONAL.md)
+- [Testes de mutação](docs/MUTACAO.md)
+- [Desempenho do histórico](docs/A2_DESEMPENHO_HISTORICO.md)
+
+## Limitações e manutenção
+
+- Operação local e individual.
+- Sem sincronização entre computadores.
+- Sem integração bancária.
+- Cheques fora do escopo atual do MVP.
+- Restauração de backups mediante manutenção assistida.
+- Dependência de estruturas internas do Flet 1.1.2 para supervisão do ciclo de vida Web.
+- Atualizações do Flet exigem revalidação dos mecanismos de encerramento e segurança.
+
+## Licenciamento
+
+Projeto de distribuição privada. A disponibilização do código-fonte não implica autorização de redistribuição.
+
+Os avisos e licenças das dependências de terceiros estão disponíveis em [web_local/licencas/](web_local/licencas/).
