@@ -52,3 +52,58 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# Diretorios temporarios de homologacao
+.tmp_*/
+/Tempcasa-d2-pytest/
+pytest-of-*/
+
+# Distribuicao e instalacoes descartaveis
+/entrega/
+*.exe
+*.msi
+*.msix
+
+# Sidecars adicionais do SQLite
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Logs e cobertura
+*.log
+logs/
+.coverage
+.coverage.*
+htmlcov/
+
+# Credenciais e configuracoes sensiveis
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Artefatos de testes Web
+playwright-report/
+test-results/
+
+
+# Scripts de distribuicao descontinuados na M5.1-F
+/web_local/New-Pacote.ps1
+/web_local/iniciar.ps1
+/web_local/instalar.ps1
+
+# Evidencias locais ainda nao auditadas
+/evidence/M4-*/
+/evidence/M5-*/
+/evidence/d2_*
+/evidence/m4d2-trabalho/
+
+# Evidencias documentais locais
+/evidence/M4-2D2-parcial-manifesto.sha256
+/evidence/M4-4C-consolidacao.md
