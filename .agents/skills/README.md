@@ -16,6 +16,7 @@ Skills próprias ficam em `.agents/skills/<nome>/SKILL.md` (uma cópia só, vers
 | Escrever serviço ou regra | `casa-python-implementation`, `casa-integridade-financeira`, `test-driven-development` (com a ressalva abaixo) |
 | Persistência, SQLite, recuperação | `sqlite-integrity-review`, `casa-data-lifecycle` |
 | Decidir quanto testar, mutação, tempo | `casa-test-optimization`, `casa-testes-regressao` |
+| Rodar suíte com protegidos e relatório, diagnóstico de arquitetura, Web isolada, CI | `docs/FERRAMENTAS_ENGENHARIA.md` (escolha pela escada de `casa-test-optimization`) |
 | Bug ou teste que falha | `systematic-debugging` |
 | Revisar incremento ou diff | `increment-review`, `financial-regression-review` |
 | Desenhar tela e fluxo | `casa-ux-workflow`, `casa-flet-ui` (`frontend-design`, `web-design-guidelines` só como princípios) |
@@ -37,5 +38,7 @@ Skills próprias ficam em `.agents/skills/<nome>/SKILL.md` (uma cópia só, vers
 | `webapp-testing` | Playwright em Flet Web isolado | `with_server.py` usa `shell=True`; exemplos com `/tmp`; só `localhost`; usar o Python do ambiente auxiliar |
 | `pywinauto` | automação da janela | escrita para a versão 0.6.9 (a instalada), com Python 3.5–3.7 listado; só no processo iniciado pelo teste; sem `pip install` |
 | `find-skills` | descobrir skills | usa `npx skills add` e rede: instalar skill exige autorização do Rodrigo |
+
+Não há skill própria para Git, segurança ou ferramentas de engenharia: as regras de Git estão em `CLAUDE.md` e `docs/PROTOCOLO_AGENTES.md`, as de segurança em `casa-integridade-financeira`, e o manual das ferramentas em `docs/FERRAMENTAS_ENGENHARIA.md`. Não crie skill nova que repita esses documentos.
 
 Não use mais skills do que a tarefa pede. Em dúvida, comece por `casa-mvp-delivery` e por `casa-contexto-arquitetura`.

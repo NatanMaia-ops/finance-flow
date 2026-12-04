@@ -16,7 +16,7 @@ Esta skill define o método. Ela **ainda não foi exercitada neste projeto**: os
 
 1. **Flet Integration Testing (`flet test`):** primeiro recurso, por ser o mecanismo do próprio Flet. O comando está disponível (confirmado pelo responsável, não executado aqui): confira `flet test --help` e a documentação instalada antes de escrever o primeiro teste.
 2. **pywinauto (UI Automation):** janela do app já aberto. A árvore de controles de um app Flutter pode ser pobre; se `print_control_identifiers()` não expõe os controles, registre isso e passe adiante. Skill global `pywinauto` como referência, respeitando as regras abaixo.
-3. **Playwright em Flet Web isolado:** servidor local só em `localhost`, porta própria, banco temporário. Serve para fluxo e captura. `webapp-testing/scripts/with_server.py` usa `shell=True`: passe só comandos escritos por você. Não prova o comportamento da janela desktop.
+3. **Playwright em Flet Web isolado:** servidor local só em `localhost`, porta própria, banco temporário. Para subir o Web com dados isolados use o supervisor `scripts/executar_web.py` (`SessaoWeb`; `docs/FERRAMENTAS_ENGENHARIA.md`, seção 3): sem trace, HAR nem vídeo na autorização inicial (a URL carrega o token descartável) e feche o navegador antes de encerrar a sessão. Serve para fluxo e captura. `webapp-testing/scripts/with_server.py` usa `shell=True`: passe só comandos escritos por você. Não prova o comportamento da janela desktop.
 4. **PyAutoGUI:** último recurso, para captura ou clique por imagem quando o resto falha.
 
 ## Regras de segurança

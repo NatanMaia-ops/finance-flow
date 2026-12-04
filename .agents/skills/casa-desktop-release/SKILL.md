@@ -5,7 +5,7 @@ description: Orientar o empacotamento, a instalação limpa, a atualização e a
 
 # Entrega desktop Windows — Casa do Leite V2
 
-Estado: **nada disto foi definido nem executado**. O `CLAUDE.md` proíbe gerar executáveis, instalar dependências e criar ambiente virtual sem autorização; esta skill só orienta o planejamento e o checklist. Peça autorização expressa antes de qualquer empacotamento.
+Estado: a distribuição oficial vigente é a **Web local** (`web_local/instalar.py`, `web_local/montar_pacote.py`, `web_local/iniciar_web.py`; `CLAUDE.md`, seção Estado vigente). O restante desta skill é o checklist de planejamento originalmente escrito para um executável desktop; use-o como lista de verificação e ajuste ao pacote Web. O `CLAUDE.md` proíbe gerar executáveis, instalar dependências e criar ambiente virtual sem autorização. Peça autorização expressa antes de qualquer empacotamento ou atualização no cliente.
 
 ## Pontos a decidir com o Rodrigo (antes de empacotar)
 

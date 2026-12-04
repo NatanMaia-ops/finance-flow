@@ -68,101 +68,49 @@ jobs:
           .\.venv\Scripts\python.exe -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verificar baseline do nucleo protegido
+      # A validacao central (scripts/validar.py) concentra: baseline do nucleo
+      # protegido (HEAD, indice e conteudo normalizado), hashes fisicos antes e
+      # depois (tambem apos falha dos testes), arvore limpa antes e depois, HEAD
+      # estavel, isolamento de LOCALAPPDATA e CASA_DO_LEITE_DADOS, ausencia de
+      # CDL_ENGINE_ROOT e uma unica execucao do pytest. Os relatorios vao para um
+      # diretorio novo fora do repositorio e dos dados.
+      - name: Validar (baseline, regressao e integridade)
         run: |
-          $Protegidos = @{
-            'src/casa_v2/dominio/domain.py' = '6f2d165cd8e40cca265c6394cffc736ca4c9622d'
-            'src/casa_v2/dominio/calculations.py' = '97af55bedbffe6441755167869bb4fd860ca241a'
-            'src/casa_v2/persistencia/esquema.py' = '2970e32726ed859fe6a2b713d8360d67199fe20a'
-          }
+          $Relatorios = Join-Path $env:RUNNER_TEMP "cdl-relatorios"
 
-          $Hashes = foreach ($Arquivo in $Protegidos.Keys) {
-            $Blob = git rev-parse "HEAD:$Arquivo"
-
-            if ($LASTEXITCODE -ne 0) {
-              exit $LASTEXITCODE
-            }
-
-            if ($Blob -ne $Protegidos[$Arquivo]) {
-              throw "Baseline protegida alterada: $Arquivo"
-            }
-
-            $Hash = (Get-FileHash -LiteralPath $Arquivo -Algorithm SHA256).Hash
-
-            [PSCustomObject]@{
-              Arquivo = $Arquivo
-              Hash = $Hash
-            }
-          }
-
-          $Hashes | ConvertTo-Json |
-            Set-Content "$env:RUNNER_TEMP\cdl-protected.json"
-
-          Write-Host "PROTECTED_BASELINE: PASS"
-
-      - name: Executar regressao
-        run: |
-          $Lab = Join-Path $env:RUNNER_TEMP "cdl-tests"
-
-          New-Item -ItemType Directory `
-            -Path "$Lab\localappdata" -Force | Out-Null
-
-          $env:CASA_DO_LEITE_DADOS = "$Lab\dados"
-          $env:LOCALAPPDATA = "$Lab\localappdata"
-
-          Remove-Item Env:CDL_ENGINE_ROOT `
-            -ErrorAction SilentlyContinue
-
-          .\.venv\Scripts\python.exe -B -m pytest tests `
-            -q -ra `
-            --durations=30 `
-            --basetemp "$Lab\pytest" `
-            --junitxml "$Lab\junit.xml"
+          .\.venv\Scripts\python.exe -B scripts/validar.py `
+            --modo completo `
+            --ci `
+            --commit-esperado "$env:GITHUB_SHA" `
+            --relatorios "$Relatorios\validador"
 
           exit $LASTEXITCODE
 
-      - name: Verificar hashes apos regressao
-        if: always()
+      # Analise estatica (nao executa pytest). Reprova so violacoes de
+      # independencia do dominio; os ciclos conhecidos da interface sao apenas
+      # relatados. Roda mesmo se a validacao falhou, desde que o ambiente exista.
+      - name: Diagnostico arquitetural
+        if: ${{ !cancelled() && hashFiles('.venv/Scripts/python.exe') != '' }}
         run: |
-          $Manifesto = "$env:RUNNER_TEMP\cdl-protected.json"
+          $Relatorios = Join-Path $env:RUNNER_TEMP "cdl-relatorios"
 
-          if (-not (Test-Path -LiteralPath $Manifesto)) {
-            throw "Manifesto de integridade ausente."
-          }
+          .\.venv\Scripts\python.exe -B scripts/diagnostico.py `
+            --falhar-violacoes `
+            --relatorios "$Relatorios\diagnostico"
 
-          $Antes = Get-Content -LiteralPath $Manifesto -Raw |
-            ConvertFrom-Json
+          exit $LASTEXITCODE
 
-          foreach ($Item in $Antes) {
-            $Atual = (Get-FileHash `
-              -LiteralPath $Item.Arquivo `
-              -Algorithm SHA256).Hash
-
-            if ($Atual -ne $Item.Hash) {
-              throw "Arquivo protegido alterado: $($Item.Arquivo)"
-            }
-          }
-
-          Write-Host "PROTECTED_FILES_INTEGRITY: PASS"
-
-      - name: Verificar integridade da arvore
-        if: always()
-        run: |
-          git diff --exit-code HEAD --
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $Alteracoes = @(git status --porcelain)
-
-          if ($Alteracoes.Count -gt 0) {
-            $Alteracoes
-            throw "Working tree alterada durante o CI."
-          }
-
-      - name: Publicar relatorio dos testes
+      # Publicacao nominal: somente os tres relatorios autorizados. Bancos,
+      # testemunhas, logs, ambientes virtuais e diretorios temporarios nao entram,
+      # mesmo que algum arquivo inesperado apareca na pasta de relatorios.
+      - name: Publicar relatorios
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: relatorio-regressao-windows
-          path: ${{ runner.temp }}/cdl-tests/junit.xml
+          name: relatorios-engenharia-windows
+          path: |
+            ${{ runner.temp }}/cdl-relatorios/validador/resultado.json
+            ${{ runner.temp }}/cdl-relatorios/validador/junit.xml
+            ${{ runner.temp }}/cdl-relatorios/diagnostico/diagnostico.json
           retention-days: 7
           if-no-files-found: warn

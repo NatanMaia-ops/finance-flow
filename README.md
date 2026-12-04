@@ -66,6 +66,9 @@ A versão distribuída utiliza um servidor Web local vinculado ao loopback. Não
 ## Estrutura do projeto
 
 ```text
+scripts/              Ferramentas de engenharia (validador, diagnóstico, supervisor Web)
+.github/workflows/    Integração contínua
+.agents/skills/       Skills dos agentes de desenvolvimento
 src/casa_v2/
     dominio/          Regras e cálculos financeiros
     persistencia/     SQLite, repositórios e integridade
@@ -118,6 +121,20 @@ $dados = Join-Path $env:TEMP ("CasaLeite-Dev-" + [guid]::NewGuid().ToString("N")
 .\.venv\Scripts\python.exe -B -m pytest -q tests
 ```
 
+Validação completa com verificação dos arquivos protegidos e relatórios (ferramenta central; local e CI):
+
+```powershell
+.\.venv\Scripts\python.exe -B scripts\validar.py --modo completo
+```
+
+Outras ferramentas (detalhes, argumentos e códigos de saída em [docs/FERRAMENTAS_ENGENHARIA.md](docs/FERRAMENTAS_ENGENHARIA.md)):
+
+```powershell
+.\.venv\Scripts\python.exe -B scripts\validar.py --modo integridade
+.\.venv\Scripts\python.exe -B scripts\diagnostico.py --falhar-violacoes
+.\.venv\Scripts\python.exe -B scripts\executar_web.py
+```
+
 Testes direcionados ao ciclo de vida Web:
 
 ```powershell
@@ -128,7 +145,8 @@ Testes direcionados ao ciclo de vida Web:
 
 | Etapa | Resultado registrado |
 |---|---|
-| Baseline integrada M5.1-G | 1653 aprovados, 4 ignorados |
+| Baseline integrada M5.1-G (histórica) | 1653 aprovados, 4 ignorados |
+| Baseline completa homologada (EME-03D) | 1977 aprovados, 4 ignorados, sem falhas nem warnings |
 | Validação direcionada 1.0.2 | 59 testes aprovados |
 | Ciclos de encerramento e reabertura em laboratório | 10 de 10 aprovados |
 | Fechamento direto do navegador em produção | Dois ciclos aprovados |
@@ -137,7 +155,9 @@ Testes direcionados ao ciclo de vida Web:
 
 Os números acima representam validações realizadas em etapas distintas. A regressão financeira completa não foi repetida na versão 1.0.2.
 
-Os testes dependentes do motor legado exigem configuração específica de CDL_ENGINE_ROOT.
+Os 4 testes ignorados dependem do motor legado (`CDL_ENGINE_ROOT`), que o validador remove do ambiente: o oráculo V1 não é executado nessa baseline.
+
+A integração das ferramentas ao CI (`.github/workflows/ci.yml`) ainda não foi homologada remotamente.
 
 ## Instalação e distribuição
 
@@ -161,6 +181,8 @@ Os dados financeiros não devem ser incluídos no controle de versão.
 - [Consultas financeiras](docs/CONSULTAS_FINANCEIRAS.md)
 - [Design System](docs/DESIGN_SYSTEM.md)
 - [Backup operacional](docs/BACKUP_OPERACIONAL.md)
+- [Ferramentas de engenharia e CI](docs/FERRAMENTAS_ENGENHARIA.md)
+- [Protocolo entre agentes](docs/PROTOCOLO_AGENTES.md)
 - [Testes de mutação](docs/MUTACAO.md)
 - [Desempenho do histórico](docs/A2_DESEMPENHO_HISTORICO.md)
 
@@ -173,6 +195,7 @@ Os dados financeiros não devem ser incluídos no controle de versão.
 - Restauração de backups mediante manutenção assistida.
 - Dependência de estruturas internas do Flet 1.1.2 para supervisão do ciclo de vida Web.
 - Atualizações do Flet exigem revalidação dos mecanismos de encerramento e segurança.
+- Ferramentas de engenharia: homologadas só em Windows; pendências conhecidas em [docs/FERRAMENTAS_ENGENHARIA.md](docs/FERRAMENTAS_ENGENHARIA.md#6-pendências-e-riscos-conhecidos-não-resolvidos).
 
 ## Licenciamento
 

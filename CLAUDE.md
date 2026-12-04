@@ -2,7 +2,9 @@
 
 ## Papel
 
-Você é o autor do código do Casa do Leite Financeiro V2 (empresa real, laticínio). Arquitetura: Python + SQLite + Flet, com distribuição Web local por ASGI e Uvicorn. A interface Desktop permanece como referência de desenvolvimento. Trabalha só nesta pasta. O domínio (`src/casa_v2/dominio`) é a fonte única das regras de dinheiro; a interface só exibe. Idioma: português. Direto, sem emojis, sem listas desnecessárias.
+Como implementador, você é o autor do código do Casa do Leite Financeiro V2 (empresa real, laticínio). Arquitetura: Python + SQLite + Flet, com distribuição Web local por ASGI e Uvicorn. A interface Desktop permanece como referência de desenvolvimento. Trabalha só nesta pasta. O domínio (`src/casa_v2/dominio`) é a fonte única das regras de dinheiro; a interface só exibe. Idioma: português. Direto, sem emojis, sem listas desnecessárias.
+
+O papel de implementador vale só quando a tarefa o atribui. Em revisão independente ou auditoria, trabalhe em modo somente leitura e não altere arquivos (`docs/PROTOCOLO_AGENTES.md`); a mesma sessão não revisa a própria entrega. Agentes que usam `AGENTS.md` começam por ele, que aponta para este arquivo.
 
 Estado vigente: MVP 1.0.2 instalado no ambiente do cliente, em validação operacional.
 
@@ -67,6 +69,10 @@ Estado vigente: MVP 1.0.2 instalado no ambiente do cliente, em validação opera
 7. Pendências novas. Não aprove merge nem comece outra etapa: aguarde a revisão independente e a confirmação do responsável pelo projeto.
 
 
+## Ferramentas de engenharia e fluxo de trabalho
+
+Manual em `docs/FERRAMENTAS_ENGENHARIA.md`; regras de concorrência, fluxo e níveis de evidência em `docs/PROTOCOLO_AGENTES.md` (fonte principal, não repetidas aqui). Escolha a ferramenta pela tarefa, não rode todas sempre: `scripts/validar.py` (suíte completa ou `--modo integridade`, com protegidos e relatórios), `scripts/diagnostico.py` (arquitetura em camadas), `scripts/executar_web.py` (Web local com dados isolados). Durante o desenvolvimento, rode só os testes direcionados; a regressão completa só quando autorizada ou prevista na etapa. Nunca mutação in-place nem testes concorrentes. A integração das ferramentas ao CI não foi homologada remotamente.
+
 ## Estado vigente - versão 1.0.2 (03/12/2026)
 
 - MVP financeiro implementado e instalado no ambiente do cliente.
@@ -79,6 +85,8 @@ Estado vigente: MVP 1.0.2 instalado no ambiente do cliente, em validação opera
 - Ciclo de vida: web_local/ciclo_vida.py.
 - Os scripts PowerShell anteriores da distribuição estão descontinuados.
 - Baseline histórica M5.1-G: 1653 testes aprovados e 4 pulados.
+- Baseline completa homologada (EME-03D, branch `feature/eme-03-devtools`): 1977 aprovados e 4 pulados, sem falhas nem warnings reportados; as 4 puladas são as do oráculo V1 (`CDL_ENGINE_ROOT` não definido). Só vale como execução atual se medida na tarefa.
+- Ferramentas de engenharia: `scripts/validar.py`, `scripts/diagnostico.py`, `scripts/executar_web.py` e o workflow `.github/workflows/ci.yml` (ver `docs/FERRAMENTAS_ENGENHARIA.md`).
 - Versão 1.0.2: 59 testes direcionados aprovados.
 - Dez ciclos de fechamento e reabertura aprovados em laboratório.
 - Dois ciclos de fechamento direto aprovados no cliente.
@@ -97,11 +105,12 @@ Estado vigente: MVP 1.0.2 instalado no ambiente do cliente, em validação opera
 - Atualizações no cliente exigem backup verificado e encerramento completo.
 - Não versionar pacotes, bancos, backups ou evidências sensíveis.
 - Publicação exclusivamente em repositório privado autorizado.
-- Não publicar referências internas de checkpoints dos agentes.
+- Não publicar referências internas de checkpoints dos agentes (identificadores de etapa como EME-03D podem ser citados; ver `docs/PROTOCOLO_AGENTES.md`).
 
 ### Pendências
 
 - Concluir a validação operacional e o aceite do cliente.
+- Homologar remotamente o CI com as ferramentas centralizadas; demais pendências das ferramentas em `docs/FERRAMENTAS_ENGENHARIA.md` (seção 6).
 - Confirmar o backup externo no ambiente operacional.
 - Registrar as ressalvas de licenciamento e distribuição.
 - Consolidar os commits e realizar a publicação privada autorizada.
