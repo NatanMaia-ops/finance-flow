@@ -1,10 +1,22 @@
-"""Diagnostico estatico da arquitetura do Casa do Leite V2."""
+"""Diagnostico estatico da arquitetura do Casa do Leite V2.
+
+Somente analise estatica (nao executa pytest). O relatorio JSON vai para um
+laboratorio temporario ou, com `--relatorios DIR`, para um diretorio absoluto novo
+ou vazio, fora do repositorio e de qualquer pasta de dados.
+
+Politica de falha (`--falhar-violacoes`): so as violacoes de independencia do dominio
+reprovam. Os ciclos conhecidos da interface sao relatados e nao bloqueiam.
+
+Codigos de saida: 0 ok; 1 violacao do dominio (com a opcao) ou erro; 2 diretorio de
+relatorios invalido (nada e analisado).
+"""
 
 from __future__ import annotations
 
 import argparse
 import ast
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,6 +30,10 @@ from importlib.util import resolve_name
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class ErroRelatorios(RuntimeError):
+    """Diretorio de relatorios invalido ou nao criavel."""
+
+
 def git(*args: str) -> str:
     resultado = subprocess.run(
         ["git", *args],
@@ -29,6 +45,64 @@ def git(*args: str) -> str:
     )
 
     return resultado.stdout.strip()
+
+
+def _normalizado(caminho: Path) -> Path:
+    return Path(os.path.normcase(os.path.realpath(caminho)))
+
+
+def _relacionados(a: Path, b: Path) -> bool:
+    return a == b or a in b.parents or b in a.parents
+
+
+def preparar_relatorios(destino) -> Path:
+    """Diretorio novo ou vazio, absoluto, fora do repositorio e dos caminhos de dados.
+
+    So compara caminhos: nada de dados e acessado.
+    """
+    caminho = Path(str(destino))
+
+    if not caminho.is_absolute():
+        raise ErroRelatorios("Diretorio de relatorios deve ser absoluto.")
+
+    alvo = Path(os.path.realpath(caminho))  # caixa original preservada
+    comparavel = _normalizado(alvo)
+
+    proibidos = [ROOT]
+
+    dados = os.environ.get("CASA_DO_LEITE_DADOS")
+
+    if dados and dados.strip():
+        proibidos.append(Path(dados))
+
+    local = os.environ.get("LOCALAPPDATA")
+
+    if local and local.strip():
+        proibidos.append(Path(local) / "Casa do Leite")
+
+    for proibido in proibidos:
+        if _relacionados(comparavel, _normalizado(proibido)):
+            raise ErroRelatorios(
+                "Diretorio de relatorios em caminho nao permitido "
+                "(repositorio ou dados)."
+            )
+
+    try:
+        if alvo.exists():
+            if not alvo.is_dir() or any(alvo.iterdir()):
+                raise ErroRelatorios(
+                    "Diretorio de relatorios deve ser novo ou vazio."
+                )
+        else:
+            alvo.mkdir(parents=True)
+
+    except OSError as exc:
+        raise ErroRelatorios(
+            f"Diretorio de relatorios nao pode ser criado: "
+            f"{type(exc).__name__}."
+        ) from None
+
+    return alvo
 
 
 def arquivos_python() -> list[str]:
@@ -322,9 +396,17 @@ def diagnosticar() -> dict:
     }
 
 
-def principal() -> int:
+def principal(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description=__doc__
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+
+    parser.add_argument(
+        "--relatorios",
+        metavar="DIR",
+        default=None,
+        help="diretorio absoluto, novo ou vazio, para diagnostico.json",
     )
 
     parser.add_argument(
@@ -333,14 +415,27 @@ def principal() -> int:
         help="Retorna erro se o dominio violar a arquitetura.",
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    try:
+        if args.relatorios is not None:
+            lab = preparar_relatorios(args.relatorios)
+        else:
+            lab = None
+
+    except ErroRelatorios as exc:
+        print(f"ERRO_RELATORIOS: {exc}", file=sys.stderr)
+        print("DIAGNOSTICO_EXIT_CODE: 2")
+
+        return 2
 
     try:
         relatorio = diagnosticar()
 
-        lab = Path(
-            tempfile.mkdtemp(prefix="CDL-diagnostico-")
-        )
+        if lab is None:
+            lab = Path(
+                tempfile.mkdtemp(prefix="CDL-diagnostico-")
+            )
 
         destino = lab / "diagnostico.json"
 
