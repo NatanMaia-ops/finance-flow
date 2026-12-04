@@ -341,32 +341,32 @@ class TestSimuladosConfiguracao:
         s.processo.returncode = 0  # permite encerrar sem espera
 
     @pytest.mark.parametrize("url", [
-        URL,
-        f"http://127.0.0.1:1/autorizar?{TOKEN}",
-        f"http://127.0.0.1:65535/autorizar?{TOKEN}",
+        pytest.param(URL, id="porta_50123"),
+        pytest.param(f"http://127.0.0.1:1/autorizar?{TOKEN}", id="porta_minima"),
+        pytest.param(f"http://127.0.0.1:65535/autorizar?{TOKEN}", id="porta_maxima"),
     ])
     def test_url_valida(self, url):
         assert ex.porta_da_url(url) == int(url.split(":")[2].split("/")[0])
 
     @pytest.mark.parametrize("url", [
-        f"https://127.0.0.1:5000/autorizar?{TOKEN}",
-        f"http://localhost:5000/autorizar?{TOKEN}",
-        f"http://0.0.0.0:5000/autorizar?{TOKEN}",
-        f"http://127.0.0.1.evil.com:5000/autorizar?{TOKEN}",
-        f"http://u:p@127.0.0.1:5000/autorizar?{TOKEN}",
-        f"http://127.0.0.1/autorizar?{TOKEN}",
-        f"http://127.0.0.1:0/autorizar?{TOKEN}",
-        f"http://127.0.0.1:99999/autorizar?{TOKEN}",
-        f"http://127.0.0.1:5000/outra?{TOKEN}",
-        "http://127.0.0.1:5000/autorizar",
-        "http://127.0.0.1:5000/autorizar?",
-        "http://127.0.0.1:5000/autorizar?curto",
-        f"http://127.0.0.1:5000/autorizar?{TOKEN}&x=1",
-        f"http://127.0.0.1:5000/autorizar?{TOKEN}#f",
-        f"http://127.0.0.1:5000/autorizar;p?{TOKEN}",
-        f"http://127.0.0.1:5000/autorizar?{'é' * 20}",
-        "",
-        "lixo",
+        pytest.param(f"https://127.0.0.1:5000/autorizar?{TOKEN}", id="esquema_https"),
+        pytest.param(f"http://localhost:5000/autorizar?{TOKEN}", id="host_localhost"),
+        pytest.param(f"http://0.0.0.0:5000/autorizar?{TOKEN}", id="host_zerado"),
+        pytest.param(f"http://127.0.0.1.evil.com:5000/autorizar?{TOKEN}", id="host_com_sufixo_externo"),
+        pytest.param(f"http://u:p@127.0.0.1:5000/autorizar?{TOKEN}", id="credenciais_na_url"),
+        pytest.param(f"http://127.0.0.1/autorizar?{TOKEN}", id="sem_porta"),
+        pytest.param(f"http://127.0.0.1:0/autorizar?{TOKEN}", id="porta_zero"),
+        pytest.param(f"http://127.0.0.1:99999/autorizar?{TOKEN}", id="porta_acima_do_limite"),
+        pytest.param(f"http://127.0.0.1:5000/outra?{TOKEN}", id="caminho_diferente"),
+        pytest.param("http://127.0.0.1:5000/autorizar", id="sem_consulta"),
+        pytest.param("http://127.0.0.1:5000/autorizar?", id="consulta_vazia"),
+        pytest.param("http://127.0.0.1:5000/autorizar?curto", id="token_curto"),
+        pytest.param(f"http://127.0.0.1:5000/autorizar?{TOKEN}&x=1", id="parametro_extra"),
+        pytest.param(f"http://127.0.0.1:5000/autorizar?{TOKEN}#f", id="fragmento"),
+        pytest.param(f"http://127.0.0.1:5000/autorizar;p?{TOKEN}", id="parametro_de_caminho"),
+        pytest.param(f"http://127.0.0.1:5000/autorizar?{'é' * 20}", id="token_nao_ascii"),
+        pytest.param("", id="vazia"),
+        pytest.param("lixo", id="texto_livre"),
     ])
     def test_url_invalida_sem_eco(self, url):
         with pytest.raises(ex.FalhaSupervisor) as exc:

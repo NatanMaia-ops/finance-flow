@@ -168,7 +168,7 @@ A URL de autorização e o cookie de sessão não são persistidos em arquivo, r
 - Dependências: `requirements-dev.txt` e `web_local/requirements-web.txt` com `--require-hashes --only-binary=:all:` e `pip check`.
 - Validação: um único passo, `scripts/validar.py --modo completo --ci --commit-esperado $GITHUB_SHA --relatorios $RUNNER_TEMP\cdl-relatorios\validador`. A suíte roda uma vez, dentro dele.
 - Diagnóstico: `scripts/diagnostico.py --falhar-violacoes --relatorios $RUNNER_TEMP\cdl-relatorios\diagnostico`, executado mesmo se a validação falhou (só não se o job for cancelado ou o venv não existir).
-- Artefato `relatorios-engenharia-windows`: a pasta `cdl-relatorios` (`resultado.json`, `junit.xml`, `diagnostico.json`), publicado sempre (`if: always()`), retenção de 7 dias, `if-no-files-found: warn`.
+- Artefato `relatorios-engenharia-windows`: upload **nominal** de três arquivos em `cdl-relatorios` (`validador/resultado.json`, `validador/junit.xml`, `diagnostico/diagnostico.json`), publicado sempre (`if: always()`), retenção de 7 dias, `if-no-files-found: warn`. Qualquer outro arquivo na pasta não é publicado.
 - Política de falha: o passo que falha deixa o job vermelho; nada é transformado em sucesso. O `CDL_ENGINE_ROOT` não é definido.
 - Custo: GitHub Free, repositório privado, sem serviços adicionais. A estimativa de impacto na duração é de poucos segundos, não medida remotamente.
 
@@ -194,7 +194,7 @@ Regras:
 
 - **BUG-002:** dependência externa do Rive (CDN) na interface Flet Web; fora do escopo das ferramentas.
 - **Homologação remota do CI:** pendente (seção 4).
-- **JUnit e credenciais:** o pytest pode embutir valores de string em mensagens de falha de `assert`; não foi verificado se isso expõe credenciais descartáveis dos testes do supervisor no `junit.xml`. Mitigação existente: dados sintéticos, repositório privado, retenção de 7 dias.
+- **JUnit, console e credenciais (mitigado, não eliminado):** foram inspecionados 19 relatórios históricos (JUnit, `resultado.json`, `diagnostico.json` e `relatorio.json` do supervisor); nenhuma credencial operacional foi identificada na amostra. Só apareceu um token sintético fixo de fixture nos nomes de 13 testes, por parametrização. Uma reprodução com marcador artificial confirmou que o JUnit e o console do pytest podem expor valores por introspecção de `assert`, mensagens de exceção, `repr` de objetos, mensagens explícitas e parametrizações; `print`, stderr e `logging` capturados não entram no JUnit, mas aparecem no console. Mitigações: ids neutros nas parametrizações do supervisor que usavam o token sintético (o valor deixou de aparecer nos nomes dos testes) e upload nominal dos três relatórios. **Risco residual:** valores em mensagens de falha continuam possíveis, e não existe sanitização geral dos relatórios nem do log do job. Hoje os valores envolvidos são sintéticos ou efêmeros (os testes do guarda usam tokens e cookies de formato real, gerados em processo e descartados ao fim do teste). Não coloque credenciais reais em testes; mantenha o repositório privado e a retenção curta.
 - **Dependência de console** nos testes de sinal do supervisor.
 - **Encerramento por sinal não gracioso** (código 3, sem `finally`) e limitação sobre **descendentes** de processos encerrados.
 - **Espera sem limite** no modo manual do supervisor e em operações e backups ativos durante o encerramento do launcher (`docs/BACKUP_OPERACIONAL.md`, `docs/ENCERRAMENTO_DESKTOP.md`).

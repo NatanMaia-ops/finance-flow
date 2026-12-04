@@ -100,13 +100,17 @@ jobs:
 
           exit $LASTEXITCODE
 
-      # Somente resultado.json, junit.xml e diagnostico.json: bancos, testemunhas,
-      # logs, ambientes virtuais e diretorios temporarios ficam fora desta pasta.
+      # Publicacao nominal: somente os tres relatorios autorizados. Bancos,
+      # testemunhas, logs, ambientes virtuais e diretorios temporarios nao entram,
+      # mesmo que algum arquivo inesperado apareca na pasta de relatorios.
       - name: Publicar relatorios
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: relatorios-engenharia-windows
-          path: ${{ runner.temp }}/cdl-relatorios
+          path: |
+            ${{ runner.temp }}/cdl-relatorios/validador/resultado.json
+            ${{ runner.temp }}/cdl-relatorios/validador/junit.xml
+            ${{ runner.temp }}/cdl-relatorios/diagnostico/diagnostico.json
           retention-days: 7
           if-no-files-found: warn
