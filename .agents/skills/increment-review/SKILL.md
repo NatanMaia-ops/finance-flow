@@ -36,4 +36,6 @@ Não confundir aprovação técnica em relatório com permissão para executar u
 
 Concorrência: antes de validar, confira processos concorrentes e o estado Git conforme `docs/PROTOCOLO_AGENTES.md`; revisor trabalha em modo somente leitura e não aceita resultado de execução com alteração externa inesperada. Mutação, quando autorizada, só no harness isolado (`docs/MUTACAO.md`).
 
+Mudanças em `scripts/` ou `.github/workflows/`: confira contra `docs/FERRAMENTAS_ENGENHARIA.md` e distinga teste simulado, teste real, homologação local e homologação remota (`docs/PROTOCOLO_AGENTES.md`); análise estática não é homologação do CI.
+
 Proporção (MVP, `casa-mvp-delivery`): revise contra os critérios de aceite da etapa e só levante o que é problema concreto de integridade, regressão ou escopo. Imperfeição arquitetural sem impacto é OPCIONAL e vai para o registro de dívidas, não reprova. Não abra novo ciclo de auditoria sem um problema concreto. Para afirmar sucesso, use a disciplina de `verification-before-completion` (evidência fresca ou evidência reutilizada declarada, conforme `casa-test-optimization`).
