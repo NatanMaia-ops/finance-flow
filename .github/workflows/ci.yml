@@ -1,0 +1,168 @@
+name: CI - Casa do Leite
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regressao:
+    name: Regressao Windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        shell: pwsh
+
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Configurar Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14.7"
+          architecture: "x64"
+          check-latest: false
+
+      - name: Preparar ambiente virtual
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          .\.venv\Scripts\python.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          .\.venv\Scripts\python.exe -c "import sqlite3; print('SQLite:', sqlite3.sqlite_version)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Instalar dependencias verificadas
+        run: |
+          .\.venv\Scripts\python.exe -m pip install `
+            --require-hashes `
+            --only-binary=:all: `
+            -r requirements-dev.txt `
+            -r web_local/requirements-web.txt
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          .\.venv\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verificar baseline do nucleo protegido
+        run: |
+          $Protegidos = @{
+            'src/casa_v2/dominio/domain.py' = '6f2d165cd8e40cca265c6394cffc736ca4c9622d'
+            'src/casa_v2/dominio/calculations.py' = '97af55bedbffe6441755167869bb4fd860ca241a'
+            'src/casa_v2/persistencia/esquema.py' = '2970e32726ed859fe6a2b713d8360d67199fe20a'
+          }
+
+          $Hashes = foreach ($Arquivo in $Protegidos.Keys) {
+            $Blob = git rev-parse "HEAD:$Arquivo"
+
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+
+            if ($Blob -ne $Protegidos[$Arquivo]) {
+              throw "Baseline protegida alterada: $Arquivo"
+            }
+
+            $Hash = (Get-FileHash -LiteralPath $Arquivo -Algorithm SHA256).Hash
+
+            [PSCustomObject]@{
+              Arquivo = $Arquivo
+              Hash = $Hash
+            }
+          }
+
+          $Hashes | ConvertTo-Json |
+            Set-Content "$env:RUNNER_TEMP\cdl-protected.json"
+
+          Write-Host "PROTECTED_BASELINE: PASS"
+
+      - name: Executar regressao
+        run: |
+          $Lab = Join-Path $env:RUNNER_TEMP "cdl-tests"
+
+          New-Item -ItemType Directory `
+            -Path "$Lab\localappdata" -Force | Out-Null
+
+          $env:CASA_DO_LEITE_DADOS = "$Lab\dados"
+          $env:LOCALAPPDATA = "$Lab\localappdata"
+
+          Remove-Item Env:CDL_ENGINE_ROOT `
+            -ErrorAction SilentlyContinue
+
+          .\.venv\Scripts\python.exe -B -m pytest tests `
+            -q -ra `
+            --durations=30 `
+            --basetemp "$Lab\pytest" `
+            --junitxml "$Lab\junit.xml"
+
+          exit $LASTEXITCODE
+
+      - name: Verificar hashes apos regressao
+        if: always()
+        run: |
+          $Manifesto = "$env:RUNNER_TEMP\cdl-protected.json"
+
+          if (-not (Test-Path -LiteralPath $Manifesto)) {
+            throw "Manifesto de integridade ausente."
+          }
+
+          $Antes = Get-Content -LiteralPath $Manifesto -Raw |
+            ConvertFrom-Json
+
+          foreach ($Item in $Antes) {
+            $Atual = (Get-FileHash `
+              -LiteralPath $Item.Arquivo `
+              -Algorithm SHA256).Hash
+
+            if ($Atual -ne $Item.Hash) {
+              throw "Arquivo protegido alterado: $($Item.Arquivo)"
+            }
+          }
+
+          Write-Host "PROTECTED_FILES_INTEGRITY: PASS"
+
+      - name: Verificar integridade da arvore
+        if: always()
+        run: |
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $Alteracoes = @(git status --porcelain)
+
+          if ($Alteracoes.Count -gt 0) {
+            $Alteracoes
+            throw "Working tree alterada durante o CI."
+          }
+
+      - name: Publicar relatorio dos testes
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: relatorio-regressao-windows
+          path: ${{ runner.temp }}/cdl-tests/junit.xml
+          retention-days: 7
+          if-no-files-found: warn
