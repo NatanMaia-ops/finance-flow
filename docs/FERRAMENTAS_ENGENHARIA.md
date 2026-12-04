@@ -119,7 +119,7 @@ Sobe o launcher de produção (`web_local/iniciar_web.py`, sem modificá-lo) em 
 
 ### API reutilizável
 
-`SessaoWeb(espera_espontanea=15, espera_sinal=5)` é de uso único e funciona como gerenciador de contexto:
+`SessaoWeb(espera_espontanea=15, espera_sinal=5, interprete=None)` é de uso único e funciona como gerenciador de contexto:
 
 ```python
 from scripts.executar_web import SessaoWeb  # com pythonpath da raiz, como em pytest.ini
@@ -130,6 +130,8 @@ with SessaoWeb() as sessao:
 ```
 
 Principais membros: `iniciar(timeout)`, `aguardar(timeout=None)`, `encerrar(timeout=None, imediato=False)`, `url`, `porta`, `banco`, `lab`, `modo_encerramento`, `saida_limpa`, `termino_confirmado`, `relatorio()`, `escrever_relatorio()`, `prazo_maximo_iniciar()` e `prazo_maximo_encerramento()`. Saída normal do bloco concede a espera espontânea; exceção no bloco encerra de imediato e a exceção do bloco prevalece sobre falha de limpeza. `repr` nunca inclui a URL.
+
+`interprete` (opcional, EME-04B) escolhe o Python que executa o launcher; o padrão (`None`) é `sys.executable`, de modo que os consumidores existentes não mudam. Aceita só `str` ou `os.PathLike` com caminho absoluto de um arquivo existente; qualquer outro valor (relativo, diretório, vazio, byte nulo, número, booleano, bytes, lista) levanta `ValueError("Interprete invalido.")` sem ecoar o valor e antes de criar o laboratório. O comando continua uma lista de argumentos, sem shell, e o valor não entra no ambiente nem no relatório. Serve para conduzir a sessão a partir de outro ambiente virtual (por exemplo, o ambiente auxiliar do Playwright) mantendo o launcher no Python da V2.
 
 ### Laboratório, prontidão e autorização
 
@@ -149,7 +151,19 @@ Máximo de `encerrar()` com os padrões: 15 + 5 + 3 x 5 + 2 = 37 s; com a espera
 
 ### Proteção das credenciais e Playwright
 
-A URL de autorização e o cookie de sessão não são persistidos em arquivo, relatório nem mensagem de erro. Para futuros testes de navegador: não habilitar trace, HAR, vídeo nem captura de rede durante a autorização inicial; não registrar a URL no log do teste; fechar o navegador e chamar `aguardar(timeout)` ou `encerrar(espera_espontanea)` antes do encerramento forçado. Situação do Playwright, verificada por leitura em 04/12/2026 (nada foi instalado nem executado): o ambiente auxiliar `C:\Projetos\Casa-do-Leite-V2-ui-tools` (Python 3.14.7, separado da `.venv` da V2) contém `playwright` 1.65.2, `pywinauto` 0.6.9, `pyautogui` 0.9.54 e `pillow` 13.0.0, e o cache do usuário em `%LOCALAPPDATA%\ms-playwright` tem Chromium, Chromium headless shell, ffmpeg e winldd. Já a `.venv` da V2 **não** depende de Playwright: ele não consta de `requirements-dev.txt` nem de `web_local/requirements-web.txt`. Estar instalado não é autorização: o uso exige autorização expressa do responsável pelo projeto e segue a skill `casa-desktop-interactive-testing`. A integração do supervisor com Playwright (EME-04) é futura e **não foi homologada**.
+A URL de autorização e o cookie de sessão não são persistidos em arquivo, relatório nem mensagem de erro. Para futuros testes de navegador: não habilitar trace, HAR, vídeo nem captura de rede durante a autorização inicial; não registrar a URL no log do teste; fechar o navegador e chamar `aguardar(timeout)` ou `encerrar(espera_espontanea)` antes do encerramento forçado. Situação do Playwright, verificada por leitura em 04/12/2026 (nada foi instalado nem executado): o ambiente auxiliar `C:\Projetos\Casa-do-Leite-V2-ui-tools` (Python 3.14.7, separado da `.venv` da V2) contém `playwright` 1.65.2, `pywinauto` 0.6.9, `pyautogui` 0.9.54 e `pillow` 13.0.0, e o cache do usuário em `%LOCALAPPDATA%\ms-playwright` tem Chromium, Chromium headless shell, ffmpeg e winldd. Já a `.venv` da V2 **não** depende de Playwright: ele não consta de `requirements-dev.txt` nem de `web_local/requirements-web.txt`. Estar instalado não é autorização: o uso exige autorização expressa do responsável pelo projeto e segue a skill `casa-desktop-interactive-testing`. O resultado da prova de conceito (EME-04) está na subseção seguinte.
+
+### Playwright: prova de conceito (EME-04)
+
+**Decisão: ferramenta auxiliar de diagnóstico e verificação assistida. Não está homologada para execução permanente nem como suíte E2E obrigatória; a suíte fica adiada (EME-05) e não bloqueia a FIN-01.** Quem precisar usá-lo segue a skill `casa-desktop-interactive-testing` e a autorização expressa do responsável pelo projeto.
+
+- **Ambiente:** auxiliar, separado da `.venv` da V2 (Python 3.14.7, Playwright 1.65.2, Chromium 159.0.8154.6 headless, Pillow). A sessão Web é conduzida com `SessaoWeb(interprete=<python da .venv>)`; o driver roda no ambiente auxiliar e importa o supervisor (só biblioteca padrão). O Flet verificado foi o 1.1.2. Rede do navegador restrita ao loopback (`--host-resolver-rules`), sem trace, HAR nem vídeo, token só em memória.
+- **Viabilidade (EME-04A a C):** o Flutter Web desenha em canvas; a árvore semântica só existe depois da ativação programática do `flt-semantics-placeholder` (foco por script e Enter). Isso é recurso de diagnóstico e **não prova acessibilidade para um usuário real**. Com ela, `get_by_role` e `fill()` funcionam nos campos de texto, e foi demonstrado um fluxo completo pela interface (início da operação, conta com saldo zero, entrada de R$ 123,45, histórico e saldo consolidado, encerramento pelo botão), com verificação posterior da persistência (integridade, testemunha, 12345 centavos) feita sobre cópias do banco.
+- **Reprodutibilidade (EME-04D e D.2): reprovada.** Duas séries de três execuções, com driver congelado: 4 sucessos em 6 execuções definitivas; as duas falhas ocorreram na confirmação da conta (a segunda, na geração da prévia). **Causa raiz não estabelecida** (hipótese não provada: o valor aparece na árvore, mas o estado interno do campo no Flutter não foi atualizado). O controle negativo do verificador funcionou e o verificador passou a classificar bancos incompletos sem exceção.
+- **Fragilidades:** as listas de conta e meio são botões sem nome acessível, localizados por posição (`nth`), e a seleção não aparece na árvore; o preenchimento de campos às vezes exigiu nova tentativa. Dar nomes acessíveis à interface não foi feito (EME-05).
+- **BUG-002 segue aberto:** o `rive_native.js` do CDN é bloqueado offline, sem efeito observável nos fluxos exercitados.
+- **Evidências:** diretório externo `C:\Projetos\Casa-do-Leite-V2-evidencias\EME-04\` (subpastas EME-04B, C, D e D2, com relatórios sintéticos, scripts dos drivers e `SHA256SUMS.txt`). Os drivers são descartáveis, ficam fora do repositório e da suíte convencional.
+- A baseline completa não foi atualizada por esta etapa; o valor de 1991 testes só vale depois de confirmado em execução.
 
 ### Limitações
 
@@ -193,6 +207,7 @@ Regras:
 ## 6. Pendências e riscos conhecidos (não resolvidos)
 
 - **BUG-002:** dependência externa do Rive (CDN) na interface Flet Web; fora do escopo das ferramentas.
+- **Playwright (EME-04):** auxiliar apenas; reprodutibilidade reprovada (4 de 6), causa raiz não estabelecida, seletores posicionais frágeis; suíte E2E adiada (EME-05).
 - **Homologação remota do CI:** pendente (seção 4).
 - **JUnit, console e credenciais (mitigado, não eliminado):** foram inspecionados 19 relatórios históricos (JUnit, `resultado.json`, `diagnostico.json` e `relatorio.json` do supervisor); nenhuma credencial operacional foi identificada na amostra. Só apareceu um token sintético fixo de fixture nos nomes de 13 testes, por parametrização. Uma reprodução com marcador artificial confirmou que o JUnit e o console do pytest podem expor valores por introspecção de `assert`, mensagens de exceção, `repr` de objetos, mensagens explícitas e parametrizações; `print`, stderr e `logging` capturados não entram no JUnit, mas aparecem no console. Mitigações: ids neutros nas parametrizações do supervisor que usavam o token sintético (o valor deixou de aparecer nos nomes dos testes) e upload nominal dos três relatórios. **Risco residual:** valores em mensagens de falha continuam possíveis, e não existe sanitização geral dos relatórios nem do log do job. Hoje os valores envolvidos são sintéticos ou efêmeros (os testes do guarda usam tokens e cookies de formato real, gerados em processo e descartados ao fim do teste). Não coloque credenciais reais em testes; mantenha o repositório privado e a retenção curta.
 - **Dependência de console** nos testes de sinal do supervisor.

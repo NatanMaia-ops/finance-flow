@@ -191,14 +191,55 @@ def _validar_timeout(valor, maximo: float, nome: str = "Timeout") -> float:
     return float(valor)
 
 
+def _validar_interprete(valor) -> str:
+    """Interprete Python informado explicitamente: caminho absoluto de um arquivo existente.
+
+    Nunca ecoa o valor recebido na mensagem de erro.
+    """
+    if (
+        isinstance(valor, bool)
+        or not isinstance(valor, (str, os.PathLike))
+    ):
+        raise ValueError("Interprete invalido.")
+
+    try:
+        caminho = os.fspath(valor)
+    except TypeError:
+        raise ValueError("Interprete invalido.") from None
+
+    if (
+        not isinstance(caminho, str)
+        or not caminho.strip()
+        or "\0" in caminho
+        or not os.path.isabs(caminho)
+        or not os.path.isfile(caminho)
+    ):
+        raise ValueError("Interprete invalido.")
+
+    return caminho
+
+
 class SessaoWeb:
-    """Uma unica execucao do launcher em laboratorio isolado. Nao reutilizavel."""
+    """Uma unica execucao do launcher em laboratorio isolado. Nao reutilizavel.
+
+    `interprete` (opcional) escolhe o Python que executa o launcher, util quando a
+    sessao e conduzida a partir de outro ambiente virtual (por exemplo, um driver de
+    navegador sem as dependencias do aplicativo). O launcher nunca e executado por shell.
+    """
 
     def __init__(
         self,
         espera_espontanea: float = ESPERA_ESPONTANEA_PADRAO,
         espera_sinal: float = ESPERA_SINAL_PADRAO,
+        interprete=None,
     ):
+        # `interprete`: caminho absoluto do Python que executa o launcher. Padrao
+        # (None): o interprete deste processo (`sys.executable`). Validado antes de
+        # criar o laboratorio, para nao deixar pasta temporaria em caso de erro.
+        self._interprete = (
+            None if interprete is None else _validar_interprete(interprete)
+        )
+
         self._espera_espontanea = _validar_timeout(
             espera_espontanea, TIMEOUT_ENCERRAMENTO_MAX, "Espera espontanea"
         )
@@ -429,7 +470,7 @@ class SessaoWeb:
         self._iniciada = True
 
         comando = [
-            sys.executable,
+            self._interprete or sys.executable,
             "-B",
             str(LAUNCHER),
             "--dados",
