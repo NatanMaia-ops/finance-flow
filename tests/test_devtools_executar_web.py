@@ -340,6 +340,111 @@ class TestSimuladosConfiguracao:
         assert s.porta == 50123
         s.processo.returncode = 0  # permite encerrar sem espera
 
+    # ---- interprete explicito do launcher (EME-04B)
+
+    def _comando_do_launcher(self, monkeypatch, **kw):
+        capturado = {}
+
+        class P(ProcFalso):
+            def __init__(self, comando, **k):
+                super().__init__(stdout=io.StringIO(URL + "\n"))
+                capturado["comando"] = comando
+                capturado["kw"] = k
+
+            def poll(self):
+                return None
+
+        monkeypatch.setattr(ex.subprocess, "Popen", P)
+        monkeypatch.setattr(ex, "sondar_http", lambda *a, **k: True)
+        s = ex.SessaoWeb(**kw)
+        s._ler_saida = lambda: None
+        s._mensagens.put(URL)
+        s.iniciar(timeout=5)
+        s.processo.returncode = 0  # permite encerrar sem espera
+        return s, capturado
+
+    def test_interprete_padrao_e_o_do_processo_atual(self, monkeypatch):
+        s, cap = self._comando_do_launcher(monkeypatch)
+
+        assert s._interprete is None
+        assert cap["comando"][0] == sys.executable
+
+    def test_interprete_explicito_substitui_apenas_o_primeiro_argumento(
+        self, monkeypatch, tmp_path
+    ):
+        py = tmp_path / "outro-python.exe"
+        py.write_bytes(b"")
+
+        s, cap = self._comando_do_launcher(monkeypatch, interprete=py)
+
+        cmd = cap["comando"]
+        assert cmd[0] == str(py)
+        assert cmd[1:3] == ["-B", str(ex.LAUNCHER)]
+        assert cmd[3:] == [
+            "--dados", str(s.dados),
+            "--sem-navegador", "--mostrar-url-para-validacao",
+        ]
+        assert isinstance(cmd, list) and all(isinstance(a, str) for a in cmd)
+        assert "shell" not in cap["kw"]
+        assert cap["kw"]["cwd"] == ex.ROOT
+
+    def test_interprete_aceita_texto_e_caminho_com_espacos(
+        self, monkeypatch, tmp_path
+    ):
+        pasta = tmp_path / "pasta com espacos"
+        pasta.mkdir()
+        py = pasta / "meu python.exe"
+        py.write_bytes(b"")
+
+        s, cap = self._comando_do_launcher(monkeypatch, interprete=str(py))
+
+        # um unico elemento da lista, sem aspas nem divisao
+        assert cap["comando"][0] == str(py)
+        assert cap["comando"].count(str(py)) == 1
+        assert len(cap["comando"]) == 7
+
+    def test_interprete_nao_altera_ambiente_nem_relatorio(
+        self, monkeypatch, tmp_path
+    ):
+        py = tmp_path / "py-secreto-no-caminho.exe"
+        py.write_bytes(b"")
+
+        s, cap = self._comando_do_launcher(monkeypatch, interprete=py)
+
+        assert cap["kw"]["env"]["LOCALAPPDATA"] == str(s.lab / "localappdata")
+        assert "py-secreto-no-caminho" not in repr(s)
+        assert "py-secreto-no-caminho" not in json.dumps(s.relatorio())
+
+    @pytest.mark.parametrize("fabrica", [
+        pytest.param(lambda p: p / "nao-existe.exe", id="inexistente"),
+        pytest.param(lambda p: p, id="diretorio"),
+        pytest.param(lambda p: "python.exe", id="relativo"),
+        pytest.param(lambda p: "", id="vazio"),
+        pytest.param(lambda p: "   ", id="so_espacos"),
+        pytest.param(lambda p: str(p / "x") + chr(0), id="byte_nulo"),
+        pytest.param(lambda p: 123, id="inteiro"),
+        pytest.param(lambda p: True, id="booleano"),
+        pytest.param(lambda p: b"python.exe", id="bytes"),
+        pytest.param(lambda p: ["python.exe"], id="lista"),
+    ])
+    def test_interprete_invalido_e_recusado_sem_criar_laboratorio(
+        self, fabrica, monkeypatch, tmp_path
+    ):
+        monkeypatch.setattr(
+            ex.tempfile, "mkdtemp",
+            lambda **k: pytest.fail("nao deve criar laboratorio"),
+        )
+        monkeypatch.setattr(
+            ex.subprocess, "Popen",
+            lambda *a, **k: pytest.fail("nao deve iniciar processo"),
+        )
+
+        with pytest.raises(ValueError) as exc:
+            ex.SessaoWeb(interprete=fabrica(tmp_path))
+
+        assert str(exc.value) == "Interprete invalido."
+        assert str(tmp_path) not in str(exc.value)
+
     @pytest.mark.parametrize("url", [
         pytest.param(URL, id="porta_50123"),
         pytest.param(f"http://127.0.0.1:1/autorizar?{TOKEN}", id="porta_minima"),
