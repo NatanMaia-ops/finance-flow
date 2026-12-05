@@ -111,7 +111,10 @@ def test_aviso_de_escopo_continua_com_o_mesmo_texto_mas_vem_depois_do_conteudo(t
         fin = app.financeiro
         filhos = app.container_financeiro.content.controls
         assert filhos[-1] is fin.aviso_escopo and filhos.index(fin.aviso_escopo) > filhos.index(fin.secoes[0])
-        assert fin.aviso_escopo.value.startswith("Ainda não existem: correção retroativa da data")        # FIN-03
+        # FIN-05C: anulação e retificação (inclusive de data e de transferências) passaram a existir e saíram do aviso
+        assert fin.aviso_escopo.value.startswith("Ainda não existem: eventos de cheque")
+        assert "retificação de transferências" not in fin.aviso_escopo.value
+        assert "correção retroativa da data" not in fin.aviso_escopo.value
     finally:
         repo.fechar()
 

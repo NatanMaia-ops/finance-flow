@@ -448,8 +448,9 @@ class TelaFinanceiro:
         self.painel_gestao_obrigacao, self.painel_gestao_pagamento = painel_obrigacao, painel_pagamento
         self.gestao_pagamento_aberto = pagamento_aberto
         self.ao_gerir_obrigacao, self.ao_gerir_pagamento = ao_gerir_obrigacao, ao_gerir_pagamento
-        self.aviso_escopo.value = ("Ainda não existem: correção retroativa da data de um lançamento, eventos de cheque, "
-                                   "exclusão física de registros e retificação de transferências.")
+        # FIN-05C: anulação e retificação (inclusive de data) passaram a existir; o aviso lista só o que continua fora.
+        self.aviso_escopo.value = ("Ainda não existem: eventos de cheque, exclusão física de registros, estorno e retificação "
+                                   "de entradas e retificação de pagamento de funcionário para data anterior.")
 
     def definir_transferencias(self, painel: ft.Control, ao_abrir: Callable[[], None] | None = None) -> None:
         """FIN-04: liga o painel de transferências como sub-aba de Movimentações (antes de ``construir_conteudo``)."""
@@ -816,16 +817,27 @@ class TelaFinanceiro:
             esquerda.append(ft.Text(f"Observação: {item.observacao}", size=tokens.TAM_AUXILIAR, color=tema.SECUNDARIO))
         if item.detalhe_eventos:
             esquerda.append(ft.Text(item.detalhe_eventos, size=tokens.TAM_AUXILIAR, color=_cor_situacao_pagamento(item)))
+        if item.vinculo:                                   # FIN-05C: substituto de uma retificação ou correção
+            esquerda.append(ft.Text(item.vinculo, size=tokens.TAM_AUXILIAR, color=tema.SECUNDARIO))
         direita = [ft.Text(item.valor, size=tokens.TAM_TITULO_SECAO, weight=PESO_SEMIBOLD, color=tema.TEXTO,
                            text_align=ft.TextAlign.RIGHT), situacao]
-        # FIN-03: só pagamento efetivo, sem cheque, aceita estorno e correção (o estado vem do serviço de consulta).
+        # FIN-03/FIN-05C: só pagamento efetivo, sem cheque, aceita estorno, correção, anulação e retificação (o estado vem do
+        # serviço de consulta); neutralizado não oferece nova neutralização, mas continua visível com o detalhe.
         if (self.ao_gerir_pagamento is not None and not item.inativo_financeiro and not item.eh_cheque
                 and not item.pendente_compensacao):
             esquerda.append(ft.Row([
                 ft.OutlinedButton("Estornar", icon=ft.Icons.UNDO, style=estilo_secundario(),
+                                  tooltip="O dinheiro voltou: devolve o valor ao saldo na data informada",
                                   on_click=self._acao_pagamento(item, "estornar_fornecedor")),
                 ft.OutlinedButton("Corrigir", icon=ft.Icons.EDIT, style=estilo_secundario(),
+                                  tooltip="Estorna e registra outro pagamento, os dois na mesma data",
                                   on_click=self._acao_pagamento(item, "corrigir_fornecedor")),
+                ft.OutlinedButton("Anular", icon=ft.Icons.BLOCK, style=estilo_secundario(),
+                                  tooltip="Lançado por engano: deixa de valer desde a data original",
+                                  on_click=self._acao_pagamento(item, "anular_fornecedor")),
+                ft.OutlinedButton("Retificar", icon=ft.Icons.EDIT_CALENDAR, style=estilo_secundario(),
+                                  tooltip="Dado errado (data, valor, conta ou meio): substitui desde a data original",
+                                  on_click=self._acao_pagamento(item, "retificar_fornecedor")),
             ], wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_XS))
         return cartao_interno(ft.ResponsiveRow([
             ft.Column(esquerda, spacing=tokens.ESPACO_XS, col={"xs": 12, "md": 8}),

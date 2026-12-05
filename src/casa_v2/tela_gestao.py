@@ -16,10 +16,12 @@ import flet as ft
 from .componentes import PESO_SEMIBOLD, rotulo_valor
 from .interface import tema, tokens
 from .interface.formatacao import formatar_data, formatar_reais
-from .interface.gestao import (CANCELAR_OBRIGACAO, CORRIGIR_FORNECEDOR, CORRIGIR_FUNCIONARIO, EDITAR_OBRIGACAO,
-                               ESTORNAR_FORNECEDOR, ESTORNAR_FUNCIONARIO, EXPLICACAO_CORRECAO, EXPLICACAO_ESTORNO,
-                               ContextoObrigacao, ContextoPagamento, FluxoGestao, contexto_de_obrigacao,
-                               contexto_de_pagamento)
+from .interface.gestao import (ANULACOES, ANULAR_FORNECEDOR, ANULAR_FUNCIONARIO, CANCELAR_OBRIGACAO, CORRIGIR_FORNECEDOR,
+                               CORRIGIR_FUNCIONARIO, DO_FUNCIONARIO, EDITAR_OBRIGACAO, ESTORNAR_FORNECEDOR,
+                               ESTORNAR_FUNCIONARIO, EXPLICACAO_ANULACAO, EXPLICACAO_CORRECAO, EXPLICACAO_ESTORNO,
+                               EXPLICACAO_RETIFICACAO, LIMITE_FUNCIONARIO, RETIFICACOES, RETIFICAR_FORNECEDOR,
+                               RETIFICAR_FUNCIONARIO, ContextoObrigacao, ContextoPagamento, FluxoGestao,
+                               contexto_de_obrigacao, contexto_de_pagamento)
 from .interface.mensagens import ler_seguro
 from .interface.movimentacoes import cadastros_de_movimentacao
 from .navegacao import estilo_primario
@@ -31,18 +33,23 @@ TITULOS = {
     ESTORNAR_FORNECEDOR: "Estornar pagamento", ESTORNAR_FUNCIONARIO: "Estornar pagamento",
     CORRIGIR_FORNECEDOR: "Corrigir pagamento", CORRIGIR_FUNCIONARIO: "Corrigir pagamento",
     EDITAR_OBRIGACAO: "Editar obrigação", CANCELAR_OBRIGACAO: "Cancelar obrigação", DETALHES: "Detalhes da obrigação",
+    ANULAR_FORNECEDOR: "Anular pagamento lançado por engano", ANULAR_FUNCIONARIO: "Anular pagamento lançado por engano",
+    RETIFICAR_FORNECEDOR: "Retificar pagamento", RETIFICAR_FUNCIONARIO: "Retificar pagamento",
 }
 AJUDA = {
     ESTORNAR_FORNECEDOR: EXPLICACAO_ESTORNO, ESTORNAR_FUNCIONARIO: EXPLICACAO_ESTORNO,
     CORRIGIR_FORNECEDOR: EXPLICACAO_CORRECAO, CORRIGIR_FUNCIONARIO: EXPLICACAO_CORRECAO,
+    ANULAR_FORNECEDOR: EXPLICACAO_ANULACAO, ANULAR_FUNCIONARIO: EXPLICACAO_ANULACAO,
+    RETIFICAR_FORNECEDOR: EXPLICACAO_RETIFICACAO, RETIFICAR_FUNCIONARIO: EXPLICACAO_RETIFICACAO + " " + LIMITE_FUNCIONARIO,
     EDITAR_OBRIGACAO: "Muda o cadastro da obrigação. Os pagamentos não são alterados. O valor e o fornecedor só mudam "
                       "enquanto não houve pagamento.",
     CANCELAR_OBRIGACAO: "Cancelar deixa a obrigação sem saldo em aberto. Se houver pagamentos, eles são estornados na "
                         "mesma data, e isso exige a sua confirmação.",
 }
-_DATA = {ESTORNAR_FORNECEDOR, ESTORNAR_FUNCIONARIO, CORRIGIR_FORNECEDOR, CORRIGIR_FUNCIONARIO, CANCELAR_OBRIGACAO}
-_MOTIVO = _DATA
-_CORRECAO = {CORRIGIR_FORNECEDOR, CORRIGIR_FUNCIONARIO}
+_DATA = {ESTORNAR_FORNECEDOR, ESTORNAR_FUNCIONARIO, CORRIGIR_FORNECEDOR, CORRIGIR_FUNCIONARIO, CANCELAR_OBRIGACAO,
+         *RETIFICACOES}
+_MOTIVO = _DATA | set(ANULACOES)          # anulação: só motivo; a data é a do próprio pagamento, definida pelo serviço
+_CORRECAO = {CORRIGIR_FORNECEDOR, CORRIGIR_FUNCIONARIO, *RETIFICACOES}
 
 
 class PainelGestao:
@@ -134,8 +141,9 @@ class PainelGestao:
         self.titulo.value, self.contexto.value, self.ajuda.value = titulo, contexto, AJUDA.get(modo, "")
         self.status.value = ""
         self.detalhes.visible = modo == DETALHES
-        for g in (self.grupo_data_motivo,):
-            g.visible = modo in _DATA
+        self.grupo_data_motivo.visible = modo in _MOTIVO
+        self.data.visible = modo in _DATA
+        self.data.label = "Data corrigida (dd/mm/aaaa)" if modo in RETIFICACOES else "Data (dd/mm/aaaa)"
         self.grupo_pagamento.visible = modo in _CORRECAO
         self.grupo_obrigacao.visible = modo == EDITAR_OBRIGACAO
         self.formulario.visible = modo != DETALHES
@@ -149,14 +157,16 @@ class PainelGestao:
         if erro:
             modo = ESTORNAR_FORNECEDOR
         else:
-            modo = {ESTORNAR_FORNECEDOR: ESTORNAR_FUNCIONARIO if ctx.funcionario else ESTORNAR_FORNECEDOR,
-                    CORRIGIR_FORNECEDOR: CORRIGIR_FUNCIONARIO if ctx.funcionario else CORRIGIR_FORNECEDOR}[modo]
+            modo = DO_FUNCIONARIO[modo] if ctx.funcionario else modo
         self._preparar(modo, f"{TITULOS[modo]}: {descricao}", "")
         if erro:
             _informar(self.status, erro)
             self.formulario.visible = False
         else:
-            self.contexto.value = f"Pagamento de {formatar_reais(ctx.valor_centavos)} em {formatar_data(ctx.data)}."
+            self.contexto.value = (f"Registro original: pagamento de {formatar_reais(ctx.valor_centavos)} em "
+                                   f"{formatar_data(ctx.data)}.")
+            if modo in RETIFICACOES:
+                self.data.value = formatar_data(ctx.data)        # parte da data original; o operador digita a corrigida
             if modo in _CORRECAO:
                 self._opcoes_pagamento()
                 self.conta.value, self.meio.value, self.categoria_func.value = ctx.conta_id, ctx.meio_id, ctx.categoria_id

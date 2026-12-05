@@ -17,8 +17,9 @@ from .interface import tema, tokens
 from .interface.formatacao import formatar_data, formatar_reais
 from .interface.mensagens import ler_seguro
 from .interface.movimentacoes import cadastros_de_movimentacao
-from .interface.transferencias import (CORRIGIR, ESTORNAR, EXPLICACAO_CORRECAO, EXPLICACAO_ESTORNO, EXPLICACAO_REGISTRO,
-                                       REGISTRAR, ContextoTransferencia, FluxoTransferencia, LinhaTransferenciaVisao,
+from .interface.transferencias import (ANULAR, CORRIGIR, ESTORNAR, EXPLICACAO_ANULACAO, EXPLICACAO_CORRECAO,
+                                       EXPLICACAO_ESTORNO, EXPLICACAO_REGISTRO, EXPLICACAO_RETIFICACAO, REGISTRAR, RETIFICAR,
+                                       ContextoTransferencia, FluxoTransferencia, LinhaTransferenciaVisao,
                                        contexto_de_transferencia, linhas_de_transferencias)
 from .paginacao import TAMANHO_PAGINA, Paginador
 from .tela_financeiro import COL_INTEIRA, COL_METADE, _campo_largo
@@ -27,10 +28,14 @@ from .tela_movimentacoes import _campo, _divisor, _dropdown, _grupo, _informar, 
 DETALHES = "detalhes"
 LIMITE_LINHAS = TAMANHO_PAGINA           # linhas por página (só apresentação); todas as transferências ficam acessíveis pelas páginas
 TITULOS = {REGISTRAR: "Nova transferência", ESTORNAR: "Estornar transferência", CORRIGIR: "Corrigir transferência",
+           ANULAR: "Anular transferência lançada por engano", RETIFICAR: "Retificar transferência",
            DETALHES: "Detalhes da transferência"}
-AJUDA = {REGISTRAR: EXPLICACAO_REGISTRO, ESTORNAR: EXPLICACAO_ESTORNO, CORRIGIR: EXPLICACAO_CORRECAO}
-_COM_DATA_MOTIVO = {ESTORNAR, CORRIGIR}
-_COM_CONTAS = {REGISTRAR, CORRIGIR}
+AJUDA = {REGISTRAR: EXPLICACAO_REGISTRO, ESTORNAR: EXPLICACAO_ESTORNO, CORRIGIR: EXPLICACAO_CORRECAO,
+         ANULAR: EXPLICACAO_ANULACAO, RETIFICAR: EXPLICACAO_RETIFICACAO}
+_COM_DATA_MOTIVO = {ESTORNAR, CORRIGIR}                  # data do estorno ou da correção (campo próprio) e motivo
+_COM_MOTIVO = {ESTORNAR, CORRIGIR, ANULAR, RETIFICAR}    # anulação: sem data (é a da transferência, definida pelo serviço)
+_COM_CONTAS = {REGISTRAR, CORRIGIR, RETIFICAR}
+_COM_DATA_REGISTRO = {REGISTRAR, RETIFICAR}              # retificação: a data da transferência substituta (data corrigida)
 
 
 class PainelTransferencias:
@@ -140,11 +145,19 @@ class PainelTransferencias:
             esquerda.append(ft.Text(item.detalhe_vinculo, size=tokens.TAM_AUXILIAR, color=tema.SECUNDARIO))
         botoes = [ft.OutlinedButton("Detalhes", icon=ft.Icons.LIST_ALT, style=estilo_secundario(),
                                     on_click=self._acao(item, DETALHES))]
-        if not item.estornada:
+        if not item.estornada:                 # neutralizada não oferece nova neutralização (Detalhes continua)
             botoes += [ft.OutlinedButton("Estornar", icon=ft.Icons.UNDO, style=estilo_secundario(),
+                                         tooltip="Desfaz no sistema, com o valor voltando às contas na data informada",
                                          on_click=self._acao(item, ESTORNAR)),
                        ft.OutlinedButton("Corrigir", icon=ft.Icons.EDIT, style=estilo_secundario(),
-                                         on_click=self._acao(item, CORRIGIR))]
+                                         tooltip="Estorna e registra outra transferência, as duas na mesma data",
+                                         on_click=self._acao(item, CORRIGIR)),
+                       ft.OutlinedButton("Anular", icon=ft.Icons.BLOCK, style=estilo_secundario(),
+                                         tooltip="Lançada por engano: deixa de valer desde a data original",
+                                         on_click=self._acao(item, ANULAR)),
+                       ft.OutlinedButton("Retificar", icon=ft.Icons.EDIT_CALENDAR, style=estilo_secundario(),
+                                         tooltip="Dado errado (data, contas ou valor): substitui desde a data original",
+                                         on_click=self._acao(item, RETIFICAR))]
         return cartao_interno(ft.Column([
             ft.ResponsiveRow([
                 ft.Column(esquerda, spacing=tokens.ESPACO_XS, col={"xs": 12, "md": 8}),
@@ -188,13 +201,15 @@ class PainelTransferencias:
         self.detalhes.visible = modo == DETALHES
         self.formulario.visible = modo != DETALHES
         self.grupo_contas.visible = modo in _COM_CONTAS
-        self.grupo_data_motivo.visible = modo in _COM_DATA_MOTIVO
+        self.grupo_data_motivo.visible = modo in _COM_MOTIVO
         self.valor.visible = self.obs.visible = modo in _COM_CONTAS
         self.origem.visible = self.destino.visible = modo in _COM_CONTAS
         self.data.value = self.data_evento.value = formatar_data(self._hoje())
         self.motivo.value = ""
-        self.data.visible = modo == REGISTRAR
-        self.motivo.visible = modo in _COM_DATA_MOTIVO
+        self.data.visible = modo in _COM_DATA_REGISTRO
+        self.data.label = "Data corrigida (dd/mm/aaaa)" if modo == RETIFICAR else "Data (dd/mm/aaaa)"
+        self.data_evento.visible = modo in _COM_DATA_MOTIVO
+        self.motivo.visible = modo in _COM_MOTIVO
         self._limpar_previa()
 
     # ---------------------------------------------------------------- abertura
@@ -219,19 +234,22 @@ class PainelTransferencias:
             _informar(self.status, erro)
             self.formulario.visible = self.detalhes.visible = False
         else:
-            self.contexto.value = (f"Transferência de {formatar_reais(ctx.valor_centavos)} em {formatar_data(ctx.data)}"
-                                   + (" · estornada" if ctx.estornada else "") + ".")
+            self.contexto.value = (f"Registro original: transferência de {formatar_reais(ctx.valor_centavos)} em "
+                                   f"{formatar_data(ctx.data)}" + (" · estornada" if ctx.estornada else "") + ".")
             if modo == DETALHES:
                 item = next((i for i in self.itens if i.transferencia_id == transferencia_id), None)
                 self.detalhes.controls = [rotulo_valor(r, v, col={"xs": 12}) for r, v in (
                     ("Data", formatar_data(ctx.data)), ("Valor", formatar_reais(ctx.valor_centavos)),
                     ("Origem e destino", f"{item.origem} para {item.destino}" if item else ""),
                     ("Situação", item.situacao if item else ""), ("Observação", ctx.observacao or "—"),
+                    *((("Motivo da neutralização", item.motivo),) if item and item.estornada and item.motivo else ()),
                     *((("Vínculo", item.detalhe_vinculo),) if item and item.detalhe_vinculo else ()))]
-            elif modo == CORRIGIR:
+            elif modo in (CORRIGIR, RETIFICAR):
                 self.origem.value, self.destino.value = ctx.origem_id, ctx.destino_id
                 self.valor.value = formatar_reais(ctx.valor_centavos).removeprefix("R$ ")
                 self.obs.value = ctx.observacao
+                if modo == RETIFICAR:
+                    self.data.value = formatar_data(ctx.data)     # parte da data original; o operador digita a corrigida
         self.painel_acao.visible = True
 
     async def fechar(self, e=None) -> None:
@@ -252,7 +270,8 @@ class PainelTransferencias:
         self.page.update()
 
     def _campos(self) -> dict:
-        c: dict = {"data": (self.data.value if self.modo == REGISTRAR else self.data_evento.value) or "", "motivo": self.motivo.value or "", "valor": self.valor.value or "",
+        c: dict = {"data": (self.data.value if self.modo in _COM_DATA_REGISTRO else self.data_evento.value) or "",
+                   "motivo": self.motivo.value or "", "valor": self.valor.value or "",
                    "observacao": self.obs.value or "", "conta_origem_id": self.origem.value,
                    "conta_destino_id": self.destino.value}
         if self.transferencia is not None:

@@ -27,6 +27,19 @@ class Traducao:
 
 # Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
 _REGRAS_NEGOCIO = (
+    # Anulação e retificação retroativas (FIN-05C): vêm antes de tudo, porque "anterior", "data" e "sem alteracao" das regras
+    # gerais mascarariam estas. A recusa de data anterior para funcionário é a limitação temporária da FIN-05B (FIN-06B).
+    ("retificacao funcionario: data anterior ao pagamento original", "Para pagamento de funcionário, a data corrigida não "
+     "pode ser anterior à data original nesta versão. Use a data original ou uma posterior."),
+    ("transferencia: retificacao sem alteracao", "Nada foi alterado em relação à transferência original. Mude algum dado "
+     "ou feche."),
+    ("retificacao: sem alteracao", "Nada foi alterado em relação ao pagamento original. Mude algum dado ou feche."),
+    ("previa: conteudo diferente do apresentado", "A prévia apresentada não corresponde mais à operação. Gere uma nova "
+     "prévia."),
+    ("previa: conteudo invalido", "A prévia apresentada não é válida. Gere uma nova prévia."),
+    ("vinculos: operacao registrada incoerente", "O histórico de anulações e retificações não pôde ser conferido, então "
+     "nada foi exibido. Procure o responsável."),
+    ("historico: leitura concorrente", "Os dados mudaram durante a consulta. Atualize a tela."),
     # Transferências entre contas (FIN-04): vêm antes de tudo, porque as regras gerais (data futura, inativo, inexistente,
     # motivo, anterior à abertura) mascarariam estas.
     ("transferencia: origem e destino iguais", "A conta de origem e a de destino precisam ser diferentes."),
@@ -138,7 +151,8 @@ _REGRAS_NEGOCIO = (
     ("funcionario.nome", "Nome inválido: informe de 1 a 200 caracteres."),
     ("nome", "Nome inválido: informe de 1 a 200 caracteres."),
 )
-_RECARREGAR = frozenset({"estorno_transferencia: transferencia ja estornada", "transferencia: inexistente", "pagamento ja estornado", "estorno: pagamento ja estornado", "obrigacao: ja cancelada", "nao pertence a este funcionario", "pagamento inexistente",
+_RECARREGAR = frozenset({"previa: conteudo diferente do apresentado", "previa: conteudo invalido",
+                         "historico: leitura concorrente", "estorno_transferencia: transferencia ja estornada", "transferencia: inexistente", "pagamento ja estornado", "estorno: pagamento ja estornado", "obrigacao: ja cancelada", "nao pertence a este funcionario", "pagamento inexistente",
                          "obrigacao: quitada", "obrigacao: cancelada", "acima do saldo em aberto", "excede"})
 _GENERICA = "Os dados informados não puderam ser aceitos. Confira o preenchimento."
 _ESTADO_ANTIGO = "Os dados mudaram desde que a tela foi carregada. Atualize e tente de novo."
@@ -186,6 +200,7 @@ class Desfecho:
     previa_obsoleta: bool = False    # descartar a prévia e pedir outra
     recarregar: bool = False         # recarregar lista ou histórico
     dados: dict = field(default_factory=dict)
+    replay: bool = False             # FIN-05C: a operação já estava concluída; nada foi gravado agora (dados guardados)
 
 
 def desfecho_de_erro(exc: BaseException) -> Desfecho:

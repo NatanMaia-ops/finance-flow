@@ -1152,7 +1152,8 @@ MUTACOES_FIN03 = [
     ('I14 pedido fora do hash de idempotencia', GF3, 'request_hash=hash_pedido(tipo, pedido),\n                                  transformar=transformar, esperado_revisao=previa.revisao,', 'request_hash=hash_pedido(tipo, {}),\n                                  transformar=transformar, esperado_revisao=previa.revisao,', ALVOS_FIN03),
     ('I15 dia da previa nao conferido', GF3, '            if hoje != previa.referencia:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")\n            fx =', '            if False:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")\n            fx =', ALVOS_FIN03),
     ('I16 adaptador confirma sem a marca do operador', IG3, '        if resumo.exige_confirmacao and confirmou is not True:', '        if False:', ALVOS_FIN03),
-    ('I17 funcionario estornado pelo servico de fornecedor', TG3, 'ESTORNAR_FORNECEDOR: ESTORNAR_FUNCIONARIO if ctx.funcionario else ESTORNAR_FORNECEDOR', 'ESTORNAR_FORNECEDOR: ESTORNAR_FORNECEDOR', ALVOS_FIN03),
+    # FIN-05C: o roteamento para o modo de funcionário passou a ser o mapa DO_FUNCIONARIO (interface/gestao.py); mesma intenção.
+    ('I17 funcionario estornado pelo servico de fornecedor', IG3, 'DO_FUNCIONARIO = {ESTORNAR_FORNECEDOR: ESTORNAR_FUNCIONARIO,', 'DO_FUNCIONARIO = {ESTORNAR_FORNECEDOR: ESTORNAR_FORNECEDOR,', ALVOS_FIN03),
     ('I18 tela libera valor e fornecedor com pagamentos', TG3, '                bloqueado = ctx.tem_pagamentos', '                bloqueado = False', ALVOS_FIN03),
     ('I19 previa nao invalidada ao mudar um campo', TG3, '    async def mudou(self, e) -> None:\n        self._limpar_previa()', '    async def mudou(self, e) -> None:\n        pass', ALVOS_FIN03),
     ('I20 tela oferece cancelamento para obrigacao com cheque', TF3, 'if item.obrigacao_id not in self._com_cheque:', 'if True:', ALVOS_FIN03),
@@ -1218,8 +1219,10 @@ MUTACOES_FIN04 = [
     ('E9 correcao perde o vinculo com a original', TR4, 'pedido["observacao"], hoje, trf.id)', 'pedido["observacao"], hoje, None)', ALVOS_FIN04),
     ('A1 tela confirma sem exigir a marca do saldo negativo', IT4, '        if resumo.exige_confirmacao and confirmou is not True:', '        if False:', ALVOS_FIN04),
     ('A2 tela nao envia o token da previa', IT4, '        token = previa.token_confirmacao if resumo.exige_confirmacao else None', '        token = None', ALVOS_FIN04),
-    ('A3 estornada continua com Estornar e Corrigir', TT4, '        if not item.estornada:\n            botoes +=', '        if True:\n            botoes +=', ALVOS_FIN04),
-    ('A4 data do estorno ignorada pela tela', TT4, '(self.data.value if self.modo == REGISTRAR else self.data_evento.value)', 'self.data.value', ALVOS_FIN04),
+    # FIN-05C: trechos de A3, A4 e A11 atualizados ao código atual (comentário na linha, conjunto _COM_DATA_REGISTRO e o aviso
+    # retroativo que repete o formato); mesma intenção de cada mutante.
+    ('A3 estornada continua com Estornar e Corrigir', TT4, '        if not item.estornada:                 # neutralizada', '        if True:                 # neutralizada', ALVOS_FIN04),
+    ('A4 data do estorno ignorada pela tela', TT4, '(self.data.value if self.modo in _COM_DATA_REGISTRO else self.data_evento.value)', 'self.data.value', ALVOS_FIN04),
     ('A5 editar campo nao invalida a previa', TT4, '    async def mudou(self, e) -> None:\n        self._limpar_previa()\n', '    async def mudou(self, e) -> None:\n', ALVOS_FIN04),
     ('A6 correcao nao parte dos dados da original', TT4, '                self.valor.value = formatar_reais(ctx.valor_centavos).removeprefix("R$ ")', '                self.valor.value = ""', ALVOS_FIN04),
     ('A7 pagina da lista acima de 50', TT4, 'LIMITE_LINHAS = TAMANHO_PAGINA ', 'LIMITE_LINHAS = 500 ', ALVOS_FIN04),
@@ -1239,7 +1242,7 @@ MUTACOES_FIN04 = [
     ('F31 saldo zero tratado como negativo', ST4, '            if x1 >= 0:\n                continue', '            if x1 > 0:\n                continue', ALVOS_FIN04),
     ('F32 data de hoje fora da avaliacao', ST4, '        datas = ({ini, efetiva, hoje} |', '        datas = ({ini, efetiva} |', ALVOS_FIN04),
     ('A10 nova transferencia nao volta para a primeira pagina', TT4, '            self.pag.reiniciar()                                 # a nova transferência (ou a substituta) aparece no topo\n', '', ALVOS_FIN04),
-    ('A11 aviso sem a data do pior saldo', IT4, '({formatar_reais(c.pior_depois)} em {formatar_data(c.pior_data)})', '({formatar_reais(c.pior_depois)})', ALVOS_FIN04),
+    ('A11 aviso sem a data do pior saldo', IT4, '({formatar_reais(c.pior_depois)} em {formatar_data(c.pior_data)})"\n                              for c in _contas_negativas(p))\n            aviso = f"Atenção: ficará com saldo negativo: {nomes}. Para registrar', '({formatar_reais(c.pior_depois)})"\n                              for c in _contas_negativas(p))\n            aviso = f"Atenção: ficará com saldo negativo: {nomes}. Para registrar', ALVOS_FIN04),
     ('A12 previa sem a linha do pior saldo negativo', IT4, '        if c.pior_data is not None:                  # saldo negativo criado ou agravado em qualquer data até hoje', '        if False:', ALVOS_FIN04),
     ('A13 lista ignora a pagina atual (sempre as 50 primeiras)', TT4, 'for i in self.pag.fatia(self.itens)]', 'for i in self.itens[:LIMITE_LINHAS]]', ALVOS_FIN04),
 ]
@@ -1350,6 +1353,40 @@ MUTACOES_FIN05BR2 = [
     ('W14 estorno de operacao nao financeira reivindicado por neutralizacao', VF5, '            elif reivindicado is not None:\n                raise _incoerente()', '            elif False:\n                raise _incoerente()', ALVOS_FIN05BR2),
     ('W15 estorno inserido por neutralizacao sem ser reivindicado por ela', VF5, '                if reivindicado is None or reivindicado[1] != op_ins:', '                if reivindicado is not None and reivindicado[1] != op_ins:', ALVOS_FIN05BR2),
     ('W16 vinculos ignoram a procedencia (indeterminada por padrao)', VF5, '            if tipo_ins in NATUREZA_POR_TIPO:\n                if reivindicado', '            if False:\n                if reivindicado', ALVOS_FIN05BR2),
+]
+
+# FIN-05C: integração das anulações, retificações e vínculos na interface (só adaptadores e telas; serviços intactos).
+SUB5C = RAIZ / "src" / "casa_v2" / "interface" / "submissao.py"
+IG5C = RAIZ / "src" / "casa_v2" / "interface" / "gestao.py"
+IC5C = RAIZ / "src" / "casa_v2" / "interface" / "consultas.py"
+IT5C = RAIZ / "src" / "casa_v2" / "interface" / "transferencias.py"
+MS5C = RAIZ / "src" / "casa_v2" / "interface" / "mensagens.py"
+TG5C = RAIZ / "src" / "casa_v2" / "tela_gestao.py"
+TT5C = RAIZ / "src" / "casa_v2" / "tela_transferencias.py"
+TF5C = RAIZ / "src" / "casa_v2" / "tela_financeiro.py"
+ALVOS_FIN05C = ["tests/test_fin05c_interface.py"]
+MUTACOES_FIN05C = [
+    ('X1 replay sem o aviso de que nada foi duplicado', SUB5C, '    if replay:\n        texto = "Esta', '    if False:\n        texto = "Esta', ALVOS_FIN05C),
+    ('X2 desfecho nao marca o replay', SUB5C, 'replay=replay), resultado', 'replay=False), resultado', ALVOS_FIN05C),
+    ('X3 gestao retroativa sem aceite explicito obrigatorio', IG5C, 'return p, ResumoGestao(frase, tuple(linhas), aviso, True, rotulo)', 'return p, ResumoGestao(frase, tuple(linhas), aviso, p.exige_confirmacao, rotulo)', ALVOS_FIN05C),
+    ('X4 sucesso do replay de gestao anunciado como novo', IG5C, '        return ("Situação registrada anteriormente: " + feito) if replay else feito', '        return feito', ALVOS_FIN05C),
+    ('X5 anulacao mostra campo de data', TG5C, '        self.data.visible = modo in _DATA\n', '        self.data.visible = modo in _MOTIVO\n', ALVOS_FIN05C),
+    ('X6 pagamento de funcionario aberto no modo de fornecedor', TG5C, 'modo = DO_FUNCIONARIO[modo] if ctx.funcionario else modo', 'modo = modo', ALVOS_FIN05C),
+    ('X7 historico aceita vinculos divergentes', IC5C, '            if _coerente_com_vinculos(res.itens, vinculos):\n                break', '            if True:\n                break', ALVOS_FIN05C),
+    ('X8 situacao do pagamento ignora a natureza', IC5C, '(ROTULOS_NATUREZA_SITUACAO.get(neut.natureza, "Estornado") if neut', '("Estornado" if neut', ALVOS_FIN05C),
+    ('X9 substituto sem vinculo exibido', IC5C, '            sub = substitutos.get(i.pagamento_id)', '            sub = None', ALVOS_FIN05C),
+    ('X10 anulacao descrita como estorno comum', IC5C, '    if neut.natureza == vf.ANULACAO:\n        return f"Anulado', '    if False:\n        return f"Anulado', ALVOS_FIN05C),
+    ('X11 transferencias aceitam vinculos divergentes', IT5C, '        if all(l.estornada == (l.transferencia_id in vinculos)', '        if True or all(l.estornada == (l.transferencia_id in vinculos)', ALVOS_FIN05C),
+    ('X12 transferencia retificada descrita como estornada', IT5C, '    if natureza == vf.RETIFICACAO:\n        return f"Retificada', '    if False:\n        return f"Retificada', ALVOS_FIN05C),
+    ('X13 substituta de retificacao descrita como correcao', IT5C, 'verbo = "Retifica" if orig is not None and orig.natureza == vf.RETIFICACAO else "Corrige"', 'verbo = "Corrige"', ALVOS_FIN05C),
+    ('X14 previa retroativa de transferencia sem contas e negativos', IT5C, '        linhas = [*linhas, *_linhas_contas(p, self._hoje())]', '        linhas = list(linhas)', ALVOS_FIN05C),
+    ('X15 transferencia neutralizada oferece nova neutralizacao', TT5C, '        if not item.estornada:                 # neutralizada', '        if True:                 # neutralizada', ALVOS_FIN05C),
+    ('X16 retificacao de transferencia le a data do estorno', TT5C, '(self.data.value if self.modo in _COM_DATA_REGISTRO else self.data_evento.value)', '(self.data.value if self.modo == REGISTRAR else self.data_evento.value)', ALVOS_FIN05C),
+    ('X17 retificacao de transferencia sem a data original pre-preenchida', TT5C, '                    self.data.value = formatar_data(ctx.data)     # parte da data original', '                    pass     # parte da data original', ALVOS_FIN05C),
+    ('X18 pagamento neutralizado oferece acoes', TF5C, 'self.ao_gerir_pagamento is not None and not item.inativo_financeiro and not item.eh_cheque', 'self.ao_gerir_pagamento is not None and not item.eh_cheque', ALVOS_FIN05C),
+    ('X20 rotulo longo de confirmacao (cortado a 1280 px na homologacao)', IT5C, 'rotulo = f"Confirmo retificar esta transferência desde {formatar_data(d[\'original\'])} (muda saldos passados)"', 'rotulo = f"Confirmo retificar esta transferência: a original deixa de valer desde {formatar_data(d[\'original\'])} e os saldos de datas passadas mudam"', ALVOS_FIN05C),
+    ('X21 aviso de escopo volta a negar a retificacao', TF5C, '"Ainda não existem: eventos de cheque, exclusão física de registros, estorno e retificação "', '"Ainda não existem: correção retroativa da data de um lançamento, eventos de cheque, retificação de transferências, "', ALVOS_FIN05C),
+    ('X19 limite do funcionario sem mensagem propria', MS5C, '    ("retificacao funcionario: data anterior ao pagamento original", ', '    ("retificacao funcionario: regra desligada pelo mutante", ', ALVOS_FIN05C),
 ]
 
 ISOLADO = "CDL_MUTACAO_ISOLADO"
@@ -1521,7 +1558,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2, "--fin05b": MUTACOES_FIN05B, "--fin05br2": MUTACOES_FIN05BR2}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2, "--fin05b": MUTACOES_FIN05B, "--fin05br2": MUTACOES_FIN05BR2, "--fin05c": MUTACOES_FIN05C}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

@@ -72,6 +72,8 @@ def rodar(intencao: Intencao, operacao: Callable[[str], object], ao_sucesso: Cal
     except Exception as exc:
         return desfecho_de_erro(exc), None
     texto = ao_sucesso(resultado)
-    if getattr(resultado, "replay", False):
+    replay = getattr(resultado, "replay", False) is True
+    if replay:
         texto = "Esta operação já tinha sido registrada; nada foi duplicado. " + texto
-    return Desfecho(True, "sucesso", texto, recarregar=True, dados=dict(getattr(resultado, "dados", {}))), resultado
+    return Desfecho(True, "sucesso", texto, recarregar=True, dados=dict(getattr(resultado, "dados", {})),
+                    replay=replay), resultado

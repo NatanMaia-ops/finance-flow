@@ -28,15 +28,34 @@ CORRIGIR_FORNECEDOR = "corrigir_fornecedor"
 CORRIGIR_FUNCIONARIO = "corrigir_funcionario"
 EDITAR_OBRIGACAO = "editar_obrigacao"
 CANCELAR_OBRIGACAO = "cancelar_obrigacao"
+# FIN-05C: anulação e retificação retroativas (serviços da FIN-05B).
+ANULAR_FORNECEDOR = "anular_fornecedor"
+ANULAR_FUNCIONARIO = "anular_funcionario"
+RETIFICAR_FORNECEDOR = "retificar_fornecedor"
+RETIFICAR_FUNCIONARIO = "retificar_funcionario"
+ANULACOES = (ANULAR_FORNECEDOR, ANULAR_FUNCIONARIO)
+RETIFICACOES = (RETIFICAR_FORNECEDOR, RETIFICAR_FUNCIONARIO)
 MODOS = (ESTORNAR_FORNECEDOR, ESTORNAR_FUNCIONARIO, CORRIGIR_FORNECEDOR, CORRIGIR_FUNCIONARIO, EDITAR_OBRIGACAO,
-         CANCELAR_OBRIGACAO)
+         CANCELAR_OBRIGACAO, *ANULACOES, *RETIFICACOES)
+# Versão de fornecedor -> versão de funcionário de cada ação sobre pagamento (a tela pede pela de fornecedor).
+DO_FUNCIONARIO = {ESTORNAR_FORNECEDOR: ESTORNAR_FUNCIONARIO, CORRIGIR_FORNECEDOR: CORRIGIR_FUNCIONARIO,
+                  ANULAR_FORNECEDOR: ANULAR_FUNCIONARIO, RETIFICAR_FORNECEDOR: RETIFICAR_FUNCIONARIO}
 
 _CAMPOS = {"descricao": "Descrição", "vencimento": "Vencimento", "categoria": "Categoria", "fornecedor": "Fornecedor",
            "valor": "Valor"}
 EXPLICACAO_ESTORNO = ("Excluir um pagamento é estorná-lo: o valor volta ao saldo da conta na data informada. O registro "
                       "original e o histórico permanecem, e o saldo dos dias anteriores à data do estorno não muda.")
 EXPLICACAO_CORRECAO = ("Corrigir é estornar o pagamento e registrar outro, os dois na mesma data. Para mudar a data de "
-                       "um lançamento para trás não há correção: o histórico anterior não é reescrito.")
+                       "um lançamento, use Retificar.")
+EXPLICACAO_ANULACAO = ("Anular é para um pagamento lançado por engano: ele deixa de valer desde a data original, como se "
+                       "não tivesse acontecido. A data da anulação é sempre a do pagamento e é definida pelo sistema. "
+                       "O registro original continua no histórico; nada é apagado. Não é devolução de dinheiro pelo banco. "
+                       "Saldos e resultados de períodos passados mudam.")
+EXPLICACAO_RETIFICACAO = ("Retificar é para um pagamento lançado com dado errado (data, valor, conta ou meio): o original "
+                          "deixa de valer desde a data dele e um pagamento substituto entra na data corrigida, que pode ser "
+                          "anterior, igual ou posterior. Os dois ficam no histórico, ligados. Saldos e resultados de períodos "
+                          "passados mudam.")
+LIMITE_FUNCIONARIO = ("Pagamento de funcionário: nesta versão a data corrigida não pode ser anterior à data original.")
 
 
 @dataclass(frozen=True)
@@ -54,6 +73,18 @@ def _seta(antes: str, depois: str) -> str:
 
 def _contas(previa: PreviaGestao) -> list[tuple[str, str]]:
     return [(f"Saldo hoje, {nome}", _seta(formatar_reais(a), formatar_reais(d))) for nome, a, d in previa.contas]
+
+
+def linhas_pior_saldo(contas) -> list[tuple[str, str]]:
+    """Negativo criado ou agravado pela operação em qualquer data relevante (FIN-04B), conta a conta, como o serviço calculou."""
+    saida = []
+    for c in contas:
+        if getattr(c, "pior_data", None) is None:
+            continue
+        mais = f" ({c.ocorrencias} datas com saldo negativo)" if c.ocorrencias > 1 else ""
+        saida.append((f"Pior saldo negativo, {c.nome}", _seta(formatar_reais(c.pior_antes), formatar_reais(c.pior_depois))
+                      + f" em {formatar_data(c.pior_data)}" + mais))
+    return saida
 
 
 def _mudanca(campo: str, antes: str, depois: str) -> tuple[str, str]:
@@ -124,6 +155,8 @@ class FluxoGestao:
             return p, ResumoGestao(f"Estornar {formatar_reais(p.valor_centavos)} em {formatar_data(p.data)}. "
                                    + EXPLICACAO_ESTORNO, linhas, None, False, None)
         svc = self._svc
+        if modo in ANULACOES or modo in RETIFICACOES:
+            return self._montar_retroativa(modo, c)
         if modo == ESTORNAR_FORNECEDOR:
             p = svc.previa_estorno_pagamento_fornecedor(pagamento_id=c["pagamento_id"], data=converter_data(c["data"]),
                                                         motivo=c.get("motivo", ""))
@@ -187,6 +220,58 @@ class FluxoGestao:
                 aviso = f"Atenção: o saldo da conta ficará negativo: {ocorrencias}. Para registrar, confirme o saldo negativo."
         return p, ResumoGestao(frase, tuple(linhas), aviso, p.exige_confirmacao, rotulo)
 
+    def _montar_retroativa(self, modo: str, c: dict):
+        """Anulação ou retificação (FIN-05B). Datas, valores, contas e negativos vêm da prévia do serviço, sem recálculo; a
+        confirmação explícita é sempre exigida aqui (muda o passado), e o token só vai ao serviço quando ele o exige."""
+        svc = self._svc
+        if modo in ANULACOES:
+            if modo == ANULAR_FORNECEDOR:
+                p = svc.previa_anulacao_pagamento_fornecedor(pagamento_id=c["pagamento_id"], motivo=c.get("motivo", ""))
+            else:
+                p = svc.previa_anulacao_pagamento_funcionario(funcionario_id=c["funcionario_id"],
+                                                             pagamento_id=c["pagamento_id"], motivo=c.get("motivo", ""))
+            v, d = p.valores, p.datas
+            linhas = [("Data do pagamento original", formatar_data(d["original"])),
+                      ("Data da anulação (definida pelo sistema)", formatar_data(d["anulacao"])),
+                      ("Valor anulado", formatar_reais(v["valor"])), *_contas(p)]
+            if "saldo_aberto_antes" in v:
+                linhas.append(("Em aberto da obrigação", _seta(formatar_reais(v["saldo_aberto_antes"]),
+                                                               formatar_reais(v["saldo_aberto_depois"]))))
+            frase = (f"Anular o pagamento de {formatar_reais(v['valor'])} de {formatar_data(d['original'])}. "
+                     + EXPLICACAO_ANULACAO)
+            # rótulo curto (a homologação viu o longo cortado a 1280 px); a consequência completa está no aviso e na prévia
+            rotulo = f"Confirmo anular este pagamento desde {formatar_data(d['original'])} (muda períodos passados)"
+        else:
+            comum = dict(pagamento_id=c["pagamento_id"], data=converter_data(c["data"]), motivo=c.get("motivo", ""),
+                         conta_id=c["conta_id"], meio_id=c["meio_id"], valor_centavos=converter_reais(c["valor"]),
+                         observacao=c.get("observacao", ""))
+            if modo == RETIFICAR_FORNECEDOR:
+                p = svc.previa_retificacao_pagamento_fornecedor(**comum)
+            else:
+                p = svc.previa_retificacao_pagamento_funcionario(
+                    funcionario_id=c["funcionario_id"], categoria_id=c["categoria_id"], **comum)
+            v, d = p.valores, p.datas
+            linhas = [("Data original", formatar_data(d["original"])),
+                      ("Data corrigida", formatar_data(d["substituto"])),
+                      ("Valor original", formatar_reais(v["valor_antigo"])),
+                      ("Valor corrigido", formatar_reais(v["valor_novo"])), *_contas(p)]
+            if "saldo_aberto_antes" in v:
+                linhas.append(("Em aberto da obrigação", _seta(formatar_reais(v["saldo_aberto_antes"]),
+                                                               formatar_reais(v["saldo_aberto_depois"]))))
+            linhas += linhas_pior_saldo(p.ocorrencias)
+            frase = (f"Retificar o pagamento de {formatar_data(d['original'])}: o original deixa de valer desde essa data e "
+                     f"um substituto de {formatar_reais(v['valor_novo'])} entra em {formatar_data(d['substituto'])}. "
+                     + EXPLICACAO_RETIFICACAO)
+            rotulo = f"Confirmo retificar este pagamento desde {formatar_data(d['original'])} (muda períodos passados)"
+        aviso = ("Atenção: esta operação altera saldos e resultados de períodos passados. O registro original continua no "
+                 "histórico.")
+        if p.exige_confirmacao:                                   # FIN-04B/05B: negativo em data relevante (ou hoje)
+            ocorrencias = texto_pior_saldo(p.ocorrencias)
+            aviso = (f"Atenção: o saldo ficará negativo: {ocorrencias}. " if ocorrencias
+                     else "Atenção: o saldo da conta ficará negativo hoje. ") + aviso
+            rotulo += " e o saldo negativo"
+        return p, ResumoGestao(frase, tuple(linhas), aviso, True, rotulo)
+
     # ------------------------------------------------------------------ confirmação
     def confirmar(self, *, confirmou: bool = False) -> Desfecho:
         previa, resumo, modo = self._previa, self.resumo, self._modo
@@ -201,13 +286,33 @@ class FluxoGestao:
             token = previa.token_confirmacao if resumo.exige_confirmacao else None
             d, _ = rodar(self.intencao,
                          lambda op: self._svc.confirmar(operation_id=op, previa=previa, confirmacao=token),
-                         lambda r: _texto_sucesso(modo, previa))
+                         lambda r: _texto_sucesso(modo, previa, r))
         if d.ok or d.previa_obsoleta:
             self.invalidar()
         return d
 
 
-def _texto_sucesso(modo: str, previa: PreviaGestao) -> str:
+def _data_dos_dados(dados: dict, chave: str) -> str:
+    return formatar_data(date.fromisoformat(dados[chave]))
+
+
+def _texto_sucesso(modo: str, previa: PreviaGestao, resultado=None) -> str:
+    # FIN-05C: anulação e retificação descrevem o que o SERVIÇO devolveu (``Resultado.dados``), nunca a prévia; no replay os
+    # dados são os da operação já concluída, e ``rodar`` antepõe que nada foi duplicado.
+    if modo in ANULACOES or modo in RETIFICACOES:
+        dados = dict(getattr(resultado, "dados", {}) or {})
+        replay = getattr(resultado, "replay", False) is True
+        try:
+            valor = formatar_reais(int(dados["valor_centavos"]))
+            if modo in ANULACOES:
+                feito = (f"Pagamento de {valor} de {_data_dos_dados(dados, 'data')} anulado desde a data original. "
+                         "O registro original foi mantido.")
+            else:
+                feito = (f"Pagamento de {_data_dos_dados(dados, 'data_original')} retificado: o substituto de {valor} "
+                         f"está em {_data_dos_dados(dados, 'data')}. O registro original foi mantido.")
+        except (KeyError, TypeError, ValueError):
+            feito = "Operação concluída. Confira o histórico."
+        return ("Situação registrada anteriormente: " + feito) if replay else feito
     if modo == ESTORNAR_FORNECEDOR:
         return "Pagamento estornado. O registro original foi mantido e a obrigação voltou a refletir o saldo."
     if modo in (CORRIGIR_FORNECEDOR, CORRIGIR_FUNCIONARIO):

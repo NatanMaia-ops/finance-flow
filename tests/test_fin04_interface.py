@@ -97,7 +97,7 @@ def test_registro_pela_tela_com_previa_move_saldos_e_mantem_o_consolidado(tmp_pa
         led = repo.carregar().ledger
         assert len(led.transferencias) == 1 and led.transferencias[0].conta_origem_id == CAIXA
         assert len(_linhas(app)) == 1
-        assert set(_nomes(_linhas(app)[0])) == {"Detalhes", "Estornar", "Corrigir"}
+        assert set(_nomes(_linhas(app)[0])) == {"Detalhes", "Estornar", "Corrigir", "Anular", "Retificar"}  # FIN-05C: + Anular e Retificar
         assert "Efetiva" in " ".join(_textos_visiveis(_linhas(app)[0]))
     finally:
         repo.fechar()
@@ -275,7 +275,7 @@ def test_transferencias_antigas_ficam_acessiveis_pelas_paginas(tmp_path):
         _r(p.pag._proxima(None))                                              # última página: só a mais antiga
         linhas = _linhas(app)
         assert len(linhas) == 1 and any("mov0" in t for t in _textos_visiveis(linhas[0]))
-        assert {"Detalhes", "Estornar", "Corrigir"} == set(_nomes(linhas[0]))      # e ela continua operável
+        assert {"Detalhes", "Estornar", "Corrigir", "Anular", "Retificar"} == set(_nomes(linhas[0]))      # e ela continua operável
         _r(p.pag._anterior(None))
         assert p.pag.pagina == 2 and len(_linhas(app)) == 2
         p.carregar()                                                          # reler preserva a página

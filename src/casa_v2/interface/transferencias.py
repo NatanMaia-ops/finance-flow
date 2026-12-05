@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Callable
 
+from ..aplicacao import vinculos_financeiros as vf
 from ..aplicacao.transferencias import PreviaTransferencia, ServicoTransferencias
+from ..aplicacao.vinculos_financeiros import ServicoVinculosFinanceiros
 from ..persistencia.repositorio import RepositorioSqlite
 from .fluxos import _preparar_intencao
 from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais
@@ -21,13 +23,22 @@ from .submissao import Intencao, SubmissaoEmAndamento, rodar
 REGISTRAR = "registrar"
 ESTORNAR = "estornar"
 CORRIGIR = "corrigir"
-MODOS = (REGISTRAR, ESTORNAR, CORRIGIR)
+ANULAR = "anular"                        # FIN-05C: anulação retroativa (FIN-05B)
+RETIFICAR = "retificar"                  # FIN-05C: retificação retroativa (FIN-05B)
+MODOS = (REGISTRAR, ESTORNAR, CORRIGIR, ANULAR, RETIFICAR)
 
 EXPLICACAO_ESTORNO = ("Estornar desfaz o registro no sistema: o valor volta ao saldo das contas na data informada. Não executa "
                       "nenhuma transferência bancária real. O registro original e o histórico permanecem.")
 EXPLICACAO_CORRECAO = ("Corrigir é estornar a transferência e registrar outra, as duas na data informada. Não executa "
-                       "transferência bancária real. Para mudar a data de uma transferência para trás não há correção: o "
-                       "histórico anterior não é reescrito.")
+                       "transferência bancária real. Para mudar a data de uma transferência, use Retificar.")
+EXPLICACAO_ANULACAO = ("Anular é para uma transferência lançada por engano: ela deixa de valer desde a data original, nas "
+                       "duas contas. A data da anulação é sempre a da transferência e é definida pelo sistema. O registro "
+                       "original continua no histórico; nada é apagado. Não executa nenhuma operação bancária real. Saldos "
+                       "de datas passadas mudam.")
+EXPLICACAO_RETIFICACAO = ("Retificar é para uma transferência lançada com dado errado (data, contas ou valor): a original "
+                          "deixa de valer desde a data dela e uma substituta entra na data corrigida, que pode ser anterior, "
+                          "igual ou posterior. As duas ficam no histórico, ligadas. Não executa operação bancária real. "
+                          "Saldos de datas passadas mudam.")
 EXPLICACAO_REGISTRO = ("Registra, no sistema, que o dinheiro passou de uma conta para outra. Não executa transferência "
                        "bancária real. Não é receita nem despesa: o saldo consolidado não muda.")
 
@@ -49,9 +60,11 @@ class LinhaTransferenciaVisao:
     destino: str
     valor: str
     observacao: str
-    situacao: str                      # "Efetiva", "Estornada em ..." ou "Estornada por correção em ..."
+    situacao: str                      # "Efetiva", "Estornada em ...", "Anulada ...", "Retificada ...", "Corrigida ..."
     estornada: bool
     detalhe_vinculo: str               # "Corrige a transferência de ..." / "Corrigida por ..." ou ""
+    natureza: str | None = None        # FIN-05C: natureza da neutralização (ServicoVinculosFinanceiros); None se efetiva
+    motivo: str = ""
 
 
 @dataclass(frozen=True)
@@ -130,7 +143,30 @@ class FluxoTransferencia:
 
     def _montar(self, modo: str, c: dict):
         svc = self._svc
+        if modo == ANULAR:                       # sem data: a anulação é na data da própria transferência (serviço)
+            p = svc.previa_anulacao(transferencia_id=c["transferencia_id"], motivo=c.get("motivo", ""))
+            d = p.datas
+            frase = (f"Anular a transferência de {formatar_reais(p.valores['valor'])} de {formatar_data(d['original'])}. "
+                     + EXPLICACAO_ANULACAO)
+            linhas = [("Data da transferência original", formatar_data(d["original"])),
+                      ("Data da anulação (definida pelo sistema)", formatar_data(d["anulacao"])),
+                      ("Valor anulado", formatar_reais(p.valores["valor"]))]
+            # rótulo curto (a homologação viu o longo cortado a 1280 px); a consequência completa está no aviso e na prévia
+            rotulo = f"Confirmo anular esta transferência desde {formatar_data(d['original'])} (muda saldos passados)"
+            return p, self._resumo_retroativo(p, frase, linhas, rotulo)
         dia = converter_data(c["data"])
+        if modo == RETIFICAR:
+            p = svc.previa_retificacao(transferencia_id=c["transferencia_id"], data=dia, motivo=c.get("motivo", ""),
+                                       conta_origem_id=c["conta_origem_id"], conta_destino_id=c["conta_destino_id"],
+                                       valor_centavos=converter_reais(c["valor"]), observacao=c.get("observacao", ""))
+            v, d = p.valores, p.datas
+            frase = (f"Retificar a transferência de {formatar_data(d['original'])}: a original deixa de valer desde essa "
+                     f"data e uma substituta de {formatar_reais(v['valor_novo'])} entra em {formatar_data(d['substituto'])}. "
+                     + EXPLICACAO_RETIFICACAO)
+            linhas = [("Data original", formatar_data(d["original"])), ("Data corrigida", formatar_data(d["substituto"])),
+                      ("Valor original", formatar_reais(v["valor_antigo"])), ("Valor corrigido", formatar_reais(v["valor_novo"]))]
+            rotulo = f"Confirmo retificar esta transferência desde {formatar_data(d['original'])} (muda saldos passados)"
+            return p, self._resumo_retroativo(p, frase, linhas, rotulo)
         if modo == REGISTRAR:
             p = svc.previa_registro(conta_origem_id=c["conta_origem_id"], conta_destino_id=c["conta_destino_id"], data=dia,
                                     valor_centavos=converter_reais(c["valor"]), observacao=c.get("observacao", ""))
@@ -158,6 +194,18 @@ class FluxoTransferencia:
             rotulo = "Confirmo o saldo negativo"
         return p, ResumoTransferencia(frase, tuple(linhas), aviso, p.exige_confirmacao, rotulo)
 
+    def _resumo_retroativo(self, p: PreviaTransferencia, frase: str, linhas: list, rotulo: str) -> ResumoTransferencia:
+        """Anulação e retificação: contas, datas e negativos (inclusive intermediários) vêm da prévia; o aceite explícito é
+        sempre exigido aqui (muda o passado), e o token só vai ao serviço quando ele o exige."""
+        linhas = [*linhas, *_linhas_contas(p, self._hoje())]
+        aviso = "Atenção: esta operação altera saldos de datas passadas. O registro original continua no histórico."
+        if p.exige_confirmacao:
+            nomes = "; ".join(f"{c.nome} ({formatar_reais(c.pior_depois)} em {formatar_data(c.pior_data)})"
+                              for c in _contas_negativas(p))
+            aviso = f"Atenção: ficará com saldo negativo: {nomes}. " + aviso
+            rotulo += " e o saldo negativo"
+        return ResumoTransferencia(frase, tuple(linhas), aviso, True, rotulo)
+
     # ------------------------------------------------------------------ confirmação
     def confirmar(self, *, confirmou: bool = False) -> Desfecho:
         previa, resumo, modo = self._previa, self.resumo, self._modo
@@ -167,13 +215,29 @@ class FluxoTransferencia:
             return Desfecho(False, "aviso", "Marque a confirmação para registrar.")
         token = previa.token_confirmacao if resumo.exige_confirmacao else None
         d, _ = rodar(self.intencao, lambda op: self._svc.confirmar(operation_id=op, previa=previa, confirmacao=token),
-                     lambda r: _texto_sucesso(modo))
+                     lambda r: _texto_sucesso(modo, r))
         if d.ok or d.previa_obsoleta:
             self.invalidar()
         return d
 
 
-def _texto_sucesso(modo: str) -> str:
+def _texto_sucesso(modo: str, resultado=None) -> str:
+    # FIN-05C: anulação e retificação descrevem o que o SERVIÇO devolveu (``Resultado.dados``), nunca a prévia; no replay são os
+    # dados da operação já concluída, e ``rodar`` antepõe que nada foi duplicado.
+    if modo in (ANULAR, RETIFICAR):
+        dados = dict(getattr(resultado, "dados", {}) or {})
+        try:
+            valor = formatar_reais(int(dados["valor_centavos"]))
+            if modo == ANULAR:
+                feito = (f"Transferência de {valor} de {formatar_data(date.fromisoformat(dados['data']))} anulada desde a "
+                         "data original. O registro original foi mantido.")
+            else:
+                feito = (f"Transferência de {formatar_data(date.fromisoformat(dados['data_original']))} retificada: a "
+                         f"substituta de {valor} está em {formatar_data(date.fromisoformat(dados['data']))}. O registro "
+                         "original foi mantido.")
+        except (KeyError, TypeError, ValueError):
+            feito = "Operação concluída. Confira a lista de transferências."
+        return ("Situação registrada anteriormente: " + feito) if getattr(resultado, "replay", False) is True else feito
     if modo == REGISTRAR:
         return "Transferência registrada."
     if modo == ESTORNAR:
@@ -184,23 +248,47 @@ def _texto_sucesso(modo: str) -> str:
 # ------------------------------------------------------------------ consultas de leitura para a tela (sem escrita)
 def linhas_de_transferencias(repo: RepositorioSqlite, *, hoje: Callable[[], date] = date.today) -> tuple[LinhaTransferenciaVisao, ...]:
     """Lista formatada, da mais recente para a mais antiga. Nenhum cálculo financeiro: só apresentação do que o serviço leu."""
-    linhas = ServicoTransferencias(repo, hoje=hoje).consultar_transferencias()
+    # FIN-05C: a natureza vem de UMA leitura dos vínculos (cadeia de auditoria conferida uma vez por carregamento), nunca das
+    # datas. As duas leituras não são do mesmo instantâneo: discordância sobre o que está neutralizado = gravação no meio; lê de
+    # novo uma vez e, persistindo, recusa.
+    for _tentativa in range(2):
+        vinculos = ServicoVinculosFinanceiros(repo).por_registro()
+        linhas = ServicoTransferencias(repo, hoje=hoje).consultar_transferencias()
+        if all(l.estornada == (l.transferencia_id in vinculos)
+               and (not l.estornada or vinculos[l.transferencia_id].data_neutralizacao == l.data_estorno) for l in linhas):
+            break
+    else:
+        from ..dominio import domain
+        raise domain.ValidationError("historico: leitura concorrente")
     por_id = {l.transferencia_id: l for l in linhas}
     saida = []
     for l in linhas:
-        if l.estornada:
-            situacao = (f"Estornada por correção em {formatar_data(l.data_estorno)}" if l.estorno_de_correcao
-                        else f"Estornada em {formatar_data(l.data_estorno)}")
-        else:
-            situacao = "Efetiva"
+        neut = vinculos.get(l.transferencia_id)
+        situacao = _situacao_transferencia(l, neut) if l.estornada else "Efetiva"
         vinculo = ""
         if l.corrige_id and l.corrige_id in por_id:
-            vinculo = f"Corrige a transferência de {formatar_data(por_id[l.corrige_id].data)}"
+            orig = vinculos.get(l.corrige_id)
+            verbo = "Retifica" if orig is not None and orig.natureza == vf.RETIFICACAO else "Corrige"
+            vinculo = f"{verbo} a transferência de {formatar_data(por_id[l.corrige_id].data)}"
         elif l.corrigida_por_id and l.corrigida_por_id in por_id:
-            vinculo = f"Corrigida pela transferência de {formatar_data(por_id[l.corrigida_por_id].data)}"
+            verbo = "Retificada" if neut is not None and neut.natureza == vf.RETIFICACAO else "Corrigida"
+            vinculo = f"{verbo} pela transferência de {formatar_data(por_id[l.corrigida_por_id].data)}"
         saida.append(LinhaTransferenciaVisao(l.transferencia_id, formatar_data(l.data), l.origem, l.destino,
-                                             formatar_reais(l.valor_centavos), l.observacao, situacao, l.estornada, vinculo))
+                                             formatar_reais(l.valor_centavos), l.observacao, situacao, l.estornada, vinculo,
+                                             neut.natureza if neut is not None else None, l.motivo_estorno or ""))
     return tuple(saida)
+
+
+def _situacao_transferencia(l, neut) -> str:
+    data = formatar_data(l.data_estorno)
+    natureza = neut.natureza if neut is not None else vf.INDETERMINADA
+    if natureza == vf.ANULACAO:
+        return f"Anulada desde a data original ({data})"
+    if natureza == vf.RETIFICACAO:
+        return f"Retificada (deixou de valer desde {data})"
+    if natureza == vf.CORRECAO:
+        return f"Estornada por correção em {data}"
+    return f"Estornada em {data}"                     # estorno convencional ou indeterminada: o texto de sempre
 
 
 def contexto_de_transferencia(repo: RepositorioSqlite, transferencia_id: str) -> ContextoTransferencia:

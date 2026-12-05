@@ -103,7 +103,8 @@ def test_acoes_do_historico_so_para_pagamento_efetivo_sem_cheque(tmp_path):
         por_acao = {}
         for item in app.financeiro._itens_historico:
             por_acao[item.pagamento_id[:8]] = set(_nomes(_linha_pag(app, item)))
-        assert por_acao[PAG_FORNECEDOR] == por_acao[PAG_FUNCIONARIO] == {"Estornar", "Corrigir"}
+        # FIN-05C: o pagamento efetivo ganhou Anular e Retificar (retroativos); o resto do teste não mudou.
+        assert por_acao[PAG_FORNECEDOR] == por_acao[PAG_FUNCIONARIO] == {"Estornar", "Corrigir", "Anular", "Retificar"}
         for pid, nomes in por_acao.items():
             if pid not in (PAG_FORNECEDOR, PAG_FUNCIONARIO):
                 assert nomes == set(), pid                                 # estornado, cheque (qualquer estado): nenhuma ação

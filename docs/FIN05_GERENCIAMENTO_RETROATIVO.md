@@ -128,6 +128,7 @@ brutos (registro e estorno) continuam no histórico e no extrato. Receitas por p
 
 - **FIN-05C**: só interface das anulações, retificações e vínculos (telas de anulação e retificação, apresentação dos vínculos com
   `ServicoVinculosFinanceiros`, rótulo "anulado") e a homologação visual dessa interface. **Não** inclui exclusão cadastral.
+  Implementada (sem commit, aguardando revisão independente; seção 12).
 - **FIN-06A**: migração estrutural v1 -> v2 (arquivos protegidos, `esquema` v2, digest versionado: o campo novo do Ledger muda
   `digest_ledger` mesmo vazio), backup verificável, listagem e restauração de backups v1 (`_inspecionar` exige a mesma versão),
   migração do candidato antes da troca, downgrade assistido (a 1.0.2 recusa banco v2), testemunha fora da transação.
@@ -227,3 +228,88 @@ da interface inalterado; `git diff --check` limpo; hashes protegidos iguais aos 
 oráculo V1, homologação visual, benchmark. Fora do escopo, só registrados: trechos de mutação antigos desatualizados (seção 10),
 ciclo de importação da interface e desempenho da consulta de vínculos com volume. Evidências:
 `C:\Projetos\Casa-do-Leite-V2-evidencias\FIN-05B-R2\`.
+
+## 12. FIN-05C: integração e homologação da interface (sem commit, aguardando revisão independente)
+
+Só adaptadores e telas; nenhum serviço, regra financeira, esquema ou arquivo protegido mudou. A FIN-05 **não** está concluída:
+depende da revisão independente e do commit.
+
+**Onde.** Pagamentos: ações na lista do Histórico de Movimentações (`tela_financeiro.py`, `_renderizar_item_historico`); o
+pagamento de funcionário que aparece ali é aberto no modo de funcionário (`interface/gestao.py`, `DO_FUNCIONARIO`; `tela_gestao.py`,
+`abrir_pagamento`). Transferências: sub-aba Transferências (`tela_transferencias.py`). Nenhuma área nova.
+
+**Ações por estado.** Pagamento efetivo sem cheque: Estornar, Corrigir, Anular e Retificar. Transferência efetiva: Detalhes,
+Estornar, Corrigir, Anular e Retificar. Registro neutralizado (estornado, anulado, retificado, corrigido): nenhuma ação de
+neutralização; continua visível com situação e detalhe (transferência: Detalhes, com "Motivo da neutralização" e "Vínculo").
+Substituto: é um registro efetivo e recebe as mesmas ações. Cheque (qualquer estado) segue sem ações. Falha de leitura ou vínculo
+incoerente: cartão de erro, lista vazia (nada enganoso à vista).
+
+**Formulários.** Anulação: só motivo (obrigatório); a data não é pedida, é a do registro, definida pelo serviço e mostrada na
+prévia ("Data da anulação (definida pelo sistema)"). Retificação: data corrigida (pré-preenchida com a original), valor, conta, meio
+e, para funcionário, categoria; motivo obrigatório. Funcionário: a ajuda avisa que a data corrigida não pode ser anterior à
+original; a recusa do serviço vira a mensagem "Para pagamento de funcionário, a data corrigida não pode ser anterior à data original
+nesta versão." (`interface/mensagens.py`). Os textos dizem que nada é apagado e que não é devolução bancária nem operação bancária
+real.
+
+**Distinção.** Situação e detalhe vêm da natureza devolvida por `ServicoVinculosFinanceiros` (nunca de datas): Estornado, Anulado,
+Retificado, Corrigido, "Estornado (obrigação cancelada)"; transferência "Anulada desde a data original (d)", "Retificada (deixou de
+valer desde d)", "Estornada por correção em d", "Estornada em d". Substituto: "Substitui o pagamento de d (retificação|correção)";
+transferência "Retifica/Corrige a transferência de d" e "Retificada/Corrigida pela transferência de d". `indeterminada` mantém
+exatamente o texto anterior ("Estornado em d: motivo"), sem natureza inventada.
+
+**Consulta em lote.** Uma chamada a `por_registro()` por carregamento do histórico (`AdaptadorConsultasFinanceiras.consultar_historico`)
+e uma por carregamento da lista de transferências (`linhas_de_transferencias`); nunca por linha. As duas leituras (vínculos e
+consulta) não são do mesmo instantâneo: se discordarem sobre o que está neutralizado (ou a data), lê de novo uma vez e, persistindo,
+recusa com "Os dados mudaram durante a consulta. Atualize a tela." Troca de página reaproveita os dados já lidos (chave de revisão
+existente, sem cache persistente). Depois de uma operação: 2 chamadas (histórico e transferências), medido em teste.
+
+**Prévia e confirmação.** Os fluxos usam as prévias oficiais (`previa_anulacao_*`, `previa_retificacao_*`), sem recálculo:
+datas original, da anulação e corrigida, valores antigo e novo, contas (saldo hoje e na data), pior saldo negativo por conta (data e
+valor), em aberto da obrigação (fornecedor). A confirmação explícita (caixa de seleção) é sempre exigida nas retroativas, porque
+mudam o passado; o token do serviço só é enviado quando o serviço o exige. A confirmação envia o mesmo objeto de prévia apresentado,
+sem modificá-lo (teste por identidade e conteúdo). Alterar qualquer campo invalida a prévia. Prévia obsoleta ou de conteúdo
+diferente: mensagem controlada e nova prévia.
+
+**Negativo intermediário.** O aviso e a linha "Pior saldo negativo" mostram o negativo devolvido pelo serviço mesmo com saldo final
+positivo. Cenário obrigatório validado em teste e na homologação: transferência de 15/11 retificada para 25/11, pagamento de 300,00
+em 20/11, Caixa Lab -200,00 em 20/11 e 300,00 hoje.
+
+**Replay.** `Desfecho.replay` (`interface/mensagens.py`) é preenchido por `rodar` (`interface/submissao.py`) quando o serviço
+devolve `replay=True`. A mensagem começa com "Esta operação já tinha sido registrada; nada foi duplicado." e continua com
+"Situação registrada anteriormente:" e os dados devolvidos pelo serviço (`Resultado.dados`), nunca os da prévia; as consultas são
+recarregadas; cliques seguintes pedem nova prévia. Nenhum caminho novo de persistência. Coberto por teste determinístico (falha
+injetada depois do COMMIT e nova confirmação), sem forçar corrida.
+
+**Atualização.** Depois de sucesso ou replay: `ao_gravar` recarrega financeiro, Início e transferências; a lista de transferências
+volta à página 1. Falha na recarga mostra o cartão de erro da lista, sem desfazer nem esconder o sucesso já anunciado.
+
+**Achados da homologação, corrigidos.** (1) O rótulo da confirmação com o sufixo do saldo negativo era cortado a 1280 px: os
+quatro rótulos retroativos foram encurtados (a consequência completa continua no aviso e na prévia). (2) O rodapé de Movimentações
+dizia que "correção retroativa da data" e "retificação de transferências" não existiam: o texto passou a listar só o que continua
+fora (cheques, exclusão física, entradas e retificação de pagamento de funcionário para data anterior).
+
+**Limitações.** O histórico por funcionário em Cadastros (B3) não mostra a natureza; `atualizar_consultas` não recarrega a tela de
+funcionários (recarrega ao abri-la). A obrigação técnica de um pagamento de funcionário anulado ou retificado mostra saldo aberto em
+`calc.saldo_aberto` pelo id, como já documentado em `docs/ESTORNOS_FUNCIONARIOS.md`; não entra em pendências, totais nem disponível
+(conferido no banco da homologação); a substituta de uma retificação de funcionário tem obrigação técnica própria. Rótulos de
+confirmação e formulários foram observados só a 1280 px. Custo da consulta de vínculos com volume não medido.
+
+**Testes.** Novo `tests/test_fin05c_interface.py` (21 testes). Alterados: `tests/test_fin03_interface.py` e
+`tests/test_fin04_interface.py` (conjuntos de ações esperados ganharam Anular e Retificar) e `tests/test_d5_acabamento.py` (texto do
+rodapé). Regressão dirigida, 45 arquivos (lista em `arquivos_dirigidos.txt` nas evidências): **1309 aprovados**, 0 pulados,
+saída 0. Contra um snapshot do HEAD `6008935`, 17 dos 18 testes iniciais do arquivo novo falharam; o que passava é guarda de
+regressão do texto de `indeterminada`. A falha de recarga depois do sucesso tem teste próprio.
+
+**Mutação** (harness isolado, original intacto): `--fin05c` 21 mutantes, **21 mortos** no estado final. Trechos antigos
+atualizados ao código atual, mesma intenção, reexecutados e mortos: `--fin03` I17 e `--fin04` A3, A4 e A11. As campanhas das
+camadas financeiras não foram repetidas.
+
+**Homologação.** Web local (`scripts/executar_web.py`, laboratório isolado) e Playwright do ambiente auxiliar, banco sintético
+semeado. Run6 (estado final): 11 de 11 etapas, encerramento espontâneo com código 0. Banco depois do encerramento: 40 de 42
+conferências do esperado definido antes; as 2 divergências são do critério de verificação, que contou obrigações técnicas de
+funcionário (ver Limitações), e a conferência complementar pelo critério documentado deu 5 de 5. Runs 1 a 3 falharam por
+automação (fusão de nós de texto do Flet; marcador ambíguo); runs 4 e 5 revelaram os dois achados acima.
+
+Integridade: `scripts/validar.py --modo integridade` PASS; `scripts/diagnostico.py --falhar-violacoes`: zero violações, ciclo de 9
+módulos inalterado; `git diff --check` limpo; hashes de `domain.py`, `calculations.py`, `esquema.py` e `docs/ESQUEMA.md`
+inalterados. Não executados: regressão completa, oráculo V1. Evidências: `C:\Projetos\Casa-do-Leite-V2-evidencias\FIN-05C\`.

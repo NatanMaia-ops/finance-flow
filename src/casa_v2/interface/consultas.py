@@ -27,6 +27,8 @@ from ..aplicacao.consultas_financeiras import (
     ServicoConsultasFinanceiras,
 )
 from ..aplicacao import consultas_financeiras as cf
+from ..aplicacao import vinculos_financeiros as vf
+from ..aplicacao.vinculos_financeiros import ServicoVinculosFinanceiros
 from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite
 from .formatacao import converter_data, formatar_data, formatar_reais
@@ -189,6 +191,9 @@ class LinhaHistoricoPagamentoVisao:
     inativo_financeiro: bool                 # estornado, cheque devolvido ou cheque cancelado
     pendente_compensacao: bool               # cheque emitido ainda não compensado
     detalhe_eventos: str | None
+    # FIN-05C: natureza da neutralização (ServicoVinculosFinanceiros), nunca inferida pelas datas; None se o pagamento é efetivo
+    natureza: str | None = None
+    vinculo: str | None = None               # "Substitui o pagamento de ..." / "Substituído pelo pagamento de ..."
 
 
 @dataclass(frozen=True)
@@ -333,10 +338,49 @@ def _formatar_eventos_cheque(
     return " · ".join(partes) if partes else None
 
 
+ROTULOS_NATUREZA = {
+    vf.ESTORNO: "Estorno", vf.ANULACAO: "Anulação", vf.RETIFICACAO: "Retificação", vf.CORRECAO: "Correção",
+    vf.CANCELAMENTO_OBRIGACAO: "Cancelamento da obrigação", vf.INDETERMINADA: "Estorno sem classificação histórica",
+}
+ROTULOS_NATUREZA_SITUACAO = {
+    vf.ESTORNO: "Estornado", vf.ANULACAO: "Anulado", vf.RETIFICACAO: "Retificado", vf.CORRECAO: "Corrigido",
+    vf.CANCELAMENTO_OBRIGACAO: "Estornado (obrigação cancelada)", vf.INDETERMINADA: "Estornado",
+}
+
+
+def _texto_neutralizacao(neut, motivo: str) -> str:
+    """Texto do registro neutralizado conforme a natureza devolvida pelo serviço de vínculos (nunca pela coincidência de datas).
+    ``indeterminada`` é ausência legítima de classificação histórica: nada é inventado."""
+    if neut is None or neut.natureza == vf.INDETERMINADA:          # o texto de sempre, sem natureza
+        return f"Estornado em {formatar_data(neut.data_neutralizacao)}: {motivo}" if neut else f"Estornado: {motivo}"
+    data_n = formatar_data(neut.data_neutralizacao)
+    if neut.natureza == vf.ANULACAO:
+        return f"Anulado desde a data original ({data_n}): {motivo}"
+    if neut.natureza in (vf.RETIFICACAO, vf.CORRECAO):
+        acao = "Retificado" if neut.natureza == vf.RETIFICACAO else f"Corrigido em {data_n}"
+        sub = f"substituído pelo pagamento de {formatar_data(neut.data_substituto)}" if neut.data_substituto else "substituído"
+        return f"{acao}: {sub}. Motivo: {motivo}"
+    if neut.natureza == vf.CANCELAMENTO_OBRIGACAO:
+        return f"Estornado pelo cancelamento da obrigação em {data_n}: {motivo}"
+    return f"Estornado em {data_n}: {motivo}"
+
+
+def _coerente_com_vinculos(itens, vinculos: dict) -> bool:
+    """Os pagamentos não-cheque estornados da consulta são exatamente os neutralizados nos vínculos, com a mesma data."""
+    for i in itens:
+        if i.eh_cheque:
+            continue
+        n = vinculos.get(i.pagamento_id)
+        if (i.estorno_data is None) != (n is None) or (n is not None and n.data_neutralizacao != i.estorno_data):
+            return False
+    return True
+
+
 class AdaptadorConsultasFinanceiras:
     def __init__(self, repo: RepositorioSqlite, *, hoje: Callable[[], date] = date.today):
         self._hoje = hoje
         self._svc = ServicoConsultasFinanceiras(repo, hoje=hoje)
+        self._vinculos = ServicoVinculosFinanceiros(repo)
 
     def data_hoje_formatada(self) -> str:
         return formatar_data(self._hoje())
@@ -470,13 +514,20 @@ class AdaptadorConsultasFinanceiras:
         conta_id: str | None = None,
         beneficiario_id: str | None = None,
     ) -> HistoricoPagamentosVisao:
-        res = self._svc.historico_pagamentos(
-            data_inicio=_data_opcional(data_inicio),
-            data_fim=_data_opcional(data_fim),
-            tipo_beneficiario=tipo_beneficiario or TIPO_BENEFICIARIO_TODOS,
-            conta_id=_id_opcional(conta_id),
-            beneficiario_id=_id_opcional(beneficiario_id),
-        )
+        filtros = dict(data_inicio=_data_opcional(data_inicio), data_fim=_data_opcional(data_fim),
+                       tipo_beneficiario=tipo_beneficiario or TIPO_BENEFICIARIO_TODOS, conta_id=_id_opcional(conta_id),
+                       beneficiario_id=_id_opcional(beneficiario_id))
+        # FIN-05C: UMA leitura dos vínculos (cadeia de auditoria recalculada uma vez) para o carregamento inteiro. As duas leituras
+        # não são do mesmo instantâneo: se discordarem sobre quais pagamentos estão neutralizados, houve gravação no meio; lê de
+        # novo uma vez e, persistindo, recusa (nada de mostrar vínculo de um estado com lista de outro).
+        for _tentativa in range(2):
+            vinculos = self._vinculos.por_registro()
+            res = self._svc.historico_pagamentos(**filtros)
+            if _coerente_com_vinculos(res.itens, vinculos):
+                break
+        else:
+            raise domain.ValidationError("historico: leitura concorrente")
+        substitutos = {n.substituto_id: n for n in vinculos.values() if n.substituto_id}
         itens = []
         for i in res.itens:
             if i.obrigacao_id is not None and i.obrigacao_vencimento is not None:
@@ -487,12 +538,16 @@ class AdaptadorConsultasFinanceiras:
             else:
                 obrigacao_resumo = "Pagamento avulso de funcionário (sem dívida de fornecedor)"
 
+            neut = vinculos.get(i.pagamento_id)
             if i.eh_cheque:
                 detalhe = _formatar_eventos_cheque(i.cheque_numero, i.cheque_bom_para, i.eventos_cheque)
             elif i.estorno_data is not None:
-                detalhe = f"Estornado em {formatar_data(i.estorno_data)}: {i.estorno_motivo}"
+                detalhe = _texto_neutralizacao(neut, i.estorno_motivo)
             else:
                 detalhe = None
+            sub = substitutos.get(i.pagamento_id)
+            vinculo = (f"Substitui o pagamento de {formatar_data(sub.data_registro)} "
+                       f"({ROTULOS_NATUREZA.get(sub.natureza, sub.natureza).lower()})" if sub else None)
 
             inativo_fin = i.situacao in {
                 SITUACAO_PAGAMENTO_ESTORNADO,
@@ -517,10 +572,13 @@ class AdaptadorConsultasFinanceiras:
                 obrigacao_resumo,
                 i.observacao,
                 i.situacao,
-                ROTULOS_SITUACAO_PAGAMENTO.get(i.situacao, i.situacao),
+                (ROTULOS_NATUREZA_SITUACAO.get(neut.natureza, "Estornado") if neut is not None and i.estorno_data is not None
+                 else ROTULOS_SITUACAO_PAGAMENTO.get(i.situacao, i.situacao)),
                 inativo_fin,
                 i.situacao == SITUACAO_CHEQUE_EMITIDO,
                 detalhe,
+                neut.natureza if neut is not None else None,
+                vinculo,
             ))
         return HistoricoPagamentosVisao(tuple(itens), len(itens))
 
