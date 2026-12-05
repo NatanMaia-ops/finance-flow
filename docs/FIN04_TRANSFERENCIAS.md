@@ -82,5 +82,5 @@ Limites: uma máquina, um monitor, 96 DPI; dropdowns do Flet web acionados por c
 - Correção para contas hoje inativas (exige reativar antes).
 - Lista da tela paginada de 50 em 50 (R2), sem filtros (por conta ou período).
 - Estorno parcial, tarifas, agendamento e cheques.
-- Mesma lacuna temporal na FIN-03 e na M2, não corrigida aqui (ver `docs/FIN03_PAGAMENTOS_OBRIGACOES.md` e o relatório da R2): a confirmação de saldo negativo olha só o saldo projetado de HOJE (`movimentacoes.py:132` e `:158-161`, `gestao_financeira.py:94`, `pagamentos_funcionarios.py:98-99`), e o saldo na data efetiva é só informativo.
+- (Histórico, FIN-04-R2) Mesma lacuna temporal na FIN-03 e na M2, não corrigida na FIN-04. **Corrigida na FIN-04B** nos pagamentos de fornecedor e de funcionário e nas correções de pagamento (ver `docs/FIN04B_CONSISTENCIA_TEMPORAL.md`); as referências de linha abaixo descrevem o estado anterior (ver `docs/FIN03_PAGAMENTOS_OBRIGACOES.md` e o relatório da R2): a confirmação de saldo negativo olha só o saldo projetado de HOJE (`movimentacoes.py:132` e `:158-161`, `gestao_financeira.py:94`, `pagamentos_funcionarios.py:98-99`), e o saldo na data efetiva é só informativo.
 - Pequeno espaço vazio sob o título do painel "Nova transferência" (cosmético).

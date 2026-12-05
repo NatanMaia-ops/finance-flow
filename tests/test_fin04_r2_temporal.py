@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 
 from casa_v2.aplicacao.pagamentos_funcionarios import ConfirmacaoDeSaldoNegativoInvalida
-from casa_v2.aplicacao.transferencias import _datas_de_eventos
+from casa_v2.aplicacao._saldos_temporais import datas_de_eventos as _datas_de_eventos
 from casa_v2.dominio import calculations as calc
 from tests.apoio import demo_consultas_financeiras as demo
 from tests.test_fin04_transferencias import (HOJE, _corrigir, _estornar, _led, _recusa, _s, _tid, _total, _transferir, cen)  # noqa: F401

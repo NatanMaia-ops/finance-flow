@@ -28,10 +28,10 @@ from datetime import date
 from typing import Callable, Mapping
 from uuid import UUID, uuid5
 
-from ..dominio import calculations as calc
 from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite, Resultado, RevisaoDesatualizada, agora_utc  # noqa: F401
 from ._valores import centavos_de_decimal as _centavos, decimal_de_centavos as _decimal
+from ._saldos_temporais import ContaAfetada, avaliar_contas
 from .gestao_financeira import MOTIVO_SALDO_NEGATIVO, _congelar, _ids, _motivo, _selo, _token
 from .movimentacoes import MAX_OBSERVACAO, _achar, _data, _exigir_ativo, _hoje_de, _id, _texto, _valor
 from .pagamentos_funcionarios import _HEX64, ConfirmacaoDeSaldoNegativoInvalida
@@ -43,23 +43,6 @@ CORRECAO = "corrigir_transferencia"
 TIPOS = frozenset({REGISTRO, ESTORNO, CORRECAO})
 
 _ID_PREVIA = "00000000-0000-4000-8000-000000000002"
-
-
-@dataclass(frozen=True)
-class ContaAfetada:
-    """Saldos reais de uma conta, em centavos, antes e depois da operação, hoje e na data efetiva.
-
-    ``pior_*`` descreve a pior ocorrência de saldo negativo CRIADA ou AGRAVADA pela operação em qualquer data de evento entre a
-    data efetiva e hoje (inclusive intermediária, ainda que recomposta depois); ``ocorrencias`` conta essas datas."""
-    nome: str
-    hoje_antes: int
-    hoje_depois: int
-    data_antes: int
-    data_depois: int
-    pior_data: date | None = None
-    pior_antes: int | None = None
-    pior_depois: int | None = None
-    ocorrencias: int = 0
 
 
 @dataclass(frozen=True)
@@ -105,52 +88,6 @@ class _Efeito:
     negativo: int | None                               # menor saldo negativo causado pela operação, se houver
 
 
-def _datas_de_eventos(ledger: domain.Ledger, conta_id: str, de: date, ate: date) -> set[date]:
-    """Datas em que algum evento do livro pode mudar o saldo da conta (as mesmas fontes de ``calculations.saldo_real``)."""
-    datas = {e.data for e in ledger.entradas if e.conta_id == conta_id}
-    trf = {t.id for t in ledger.transferencias if conta_id in (t.conta_origem_id, t.conta_destino_id)}
-    datas |= {t.data for t in ledger.transferencias if t.id in trf}
-    datas |= {e.data for e in ledger.estornos_transferencia if e.transferencia_id in trf}
-    pag = {p.id for p in ledger.pagamentos if p.conta_id == conta_id}
-    datas |= {p.data for p in ledger.pagamentos if p.id in pag}
-    datas |= {e.data for e in ledger.estornos if e.pagamento_id in pag}
-    datas |= {e.data for e in ledger.cheque_eventos if e.pagamento_id in pag}      # compensação de cheque já existente
-    return {d for d in datas if de <= d <= ate}
-
-
-def _contas_afetadas(antes: domain.Ledger, depois: domain.Ledger, hoje: date, dia: date, conta_ids) -> tuple[tuple, int | None]:
-    """Saldos de TODAS as contas afetadas (até quatro) em toda data relevante entre a data efetiva e hoje.
-
-    O saldo só muda em datas de evento; por isso basta avaliar a data efetiva, hoje e cada data de evento das contas nos dois
-    livros (original e projetado), sempre com ``saldo_real`` do domínio. Criado ou agravado conta; preexistente e inalterado,
-    melhorado ou recomposto depois de uma data negativa não apaga a ocorrência da própria data."""
-    ia, id_ = calc.construir_indice(antes), calc.construir_indice(depois)
-    real = lambda led, ind, cid, d: _centavos(calc.saldo_real(led, cid, d, validar=False, indice=ind))
-    saida, negativos, vistos = [], [], set()
-    for cid in conta_ids:
-        if cid in vistos:
-            continue
-        vistos.add(cid)
-        nome = next(c.nome for c in antes.contas if c.id == cid)
-        datas = {dia, hoje} | _datas_de_eventos(antes, cid, dia, hoje) | _datas_de_eventos(depois, cid, dia, hoje)
-        pior, n = None, 0
-        for d in sorted(datas):
-            x1 = real(depois, id_, cid, d)
-            if x1 >= 0:
-                continue
-            x0 = real(antes, ia, cid, d)
-            if x1 < x0:
-                n += 1
-                if pior is None or x1 < pior[2]:
-                    pior = (d, x0, x1)
-        h0, h1 = real(antes, ia, cid, hoje), real(depois, id_, cid, hoje)
-        d0, d1 = real(antes, ia, cid, dia), real(depois, id_, cid, dia)
-        saida.append(ContaAfetada(nome, h0, h1, d0, d1, *(pior or (None, None, None)), ocorrencias=n))
-        if pior is not None:
-            negativos.append(pior[2])
-    return tuple(saida), (min(negativos) if negativos else None)
-
-
 def _nova(ledger: domain.Ledger, nid: str, dia: date, origem_id: str, destino_id: str, valor: int, obs: str,
           hoje: date, corrige_id: str | None) -> domain.Transferencia:
     """Regras do registro: contas existentes, ativas e distintas; data nunca futura nem anterior à abertura das duas."""
@@ -188,7 +125,7 @@ def _fx_registro(ledger, pedido, hoje, op) -> _Efeito:
                  pedido["observacao"], hoje, None)
     novo = replace(ledger, transferencias=ledger.transferencias + (nova,))
     domain.validate_ledger(novo)
-    contas, negativo = _contas_afetadas(ledger, novo, hoje, dia, (nova.conta_origem_id, nova.conta_destino_id))
+    contas, negativo = avaliar_contas(ledger, novo, hoje, dia, (nova.conta_origem_id, nova.conta_destino_id))
     return _Efeito(novo, {"transferencia_id": tid, "valor_centavos": pedido["valor_centavos"], "data": pedido["data"]},
                    {"valor": pedido["valor_centavos"]}, contas, negativo)
 
@@ -201,7 +138,7 @@ def _fx_estorno(ledger, pedido, hoje, op) -> _Efeito:
     est = _estorno(ledger, trf, dia, pedido["motivo"], eid, hoje)
     novo = replace(ledger, estornos_transferencia=ledger.estornos_transferencia + (est,))
     domain.validate_ledger(novo)
-    contas, negativo = _contas_afetadas(ledger, novo, hoje, dia, (trf.conta_origem_id, trf.conta_destino_id))
+    contas, negativo = avaliar_contas(ledger, novo, hoje, dia, (trf.conta_origem_id, trf.conta_destino_id))
     return _Efeito(novo, {"estorno_id": eid, "transferencia_id": trf.id, "valor_centavos": _centavos(trf.valor),
                           "data": pedido["data"]}, {"valor": _centavos(trf.valor)}, contas, negativo)
 
@@ -220,7 +157,7 @@ def _fx_correcao(ledger, pedido, hoje, op) -> _Efeito:
                  pedido["observacao"], hoje, trf.id)
     novo = replace(parcial, transferencias=parcial.transferencias + (nova,))
     domain.validate_ledger(novo)
-    contas, negativo = _contas_afetadas(ledger, novo, hoje, dia, (trf.conta_origem_id, trf.conta_destino_id,
+    contas, negativo = avaliar_contas(ledger, novo, hoje, dia, (trf.conta_origem_id, trf.conta_destino_id,
                                                                  nova.conta_origem_id, nova.conta_destino_id))
     return _Efeito(novo, {"estorno_id": eid, "transferencia_id": nid, "transferencia_corrigida_id": trf.id,
                           "valor_centavos": pedido["valor_centavos"], "data": pedido["data"]},

@@ -17,7 +17,7 @@ from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite
 from .adaptadores import Opcao
 from .fluxos import _preparar_intencao
-from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais
+from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais, texto_pior_saldo
 from .mensagens import Desfecho, desfecho_de_erro
 from .submissao import Intencao, SubmissaoEmAndamento, rodar
 
@@ -149,6 +149,9 @@ class FluxoPagamentoFornecedor:
             aviso_texto = (f"Atenção: o saldo da conta ficará negativo hoje "
                            f"({formatar_reais(previa.saldo_projetado_hoje_centavos)}). "
                            "Para registrar, confirme o saldo negativo.")
+            if (ocorrencias := texto_pior_saldo(previa.contas)):          # FIN-04B: negativo em data relevante, ainda que recomposto
+                aviso_texto = (f"Atenção: o saldo da conta ficará negativo: {ocorrencias}. "
+                               "Para registrar, confirme o saldo negativo.")
         self._previa = previa
         self.resumo = ResumoPreviaFornecedor(
             formatar_reais(previa.valor_centavos), formatar_data(previa.data),

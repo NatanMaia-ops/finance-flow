@@ -3,7 +3,8 @@
 Fluxo em duas etapas, sem infraestrutura nova:
 
 1. ``previa_pagamento`` valida o pedido, calcula os saldos projetados e devolve a revisão e a cabeça da auditoria do
-   mesmo instantâneo. Não escreve nada. Se o saldo projetado de HOJE ficar negativo, ``exige_confirmacao`` é verdadeiro e
+   mesmo instantâneo. Não escreve nada. Se o saldo projetado de HOJE ficar negativo, ou se o pagamento criar ou agravar saldo negativo em qualquer data
+   entre a do pagamento e hoje (FIN-04B, ``_saldos_temporais``), ``exige_confirmacao`` é verdadeiro e
    a prévia traz um ``token_confirmacao``: um SHA-256 que amarra o pedido, a conta, a data de referência, a projeção e o
    estado financeiro (revisão e cabeça) consultado. O token amarra; não autentica quem confirma (não há chave).
 2. ``registrar_pagamento`` recebe a prévia (e, se exigida, o token). Dentro da transação de ``executar`` o estado é
@@ -26,6 +27,7 @@ from uuid import UUID, uuid5
 from ..dominio import calculations as calc
 from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite, Resultado, RevisaoDesatualizada, agora_utc
+from ._saldos_temporais import ContaAfetada, avaliar_contas, chave_do_saldo, id_provisorio
 from ._valores import MAX_CENTAVOS, centavos_de_decimal as _centavos, decimal_de_centavos as _decimal
 from .servicos import hash_pedido
 
@@ -37,7 +39,8 @@ _HEX64 = re.compile(r"[0-9a-f]{64}", re.ASCII)
 
 
 class ConfirmacaoDeSaldoNegativoInvalida(domain.ValidationError):
-    """Saldo projetado de hoje negativo e a confirmação é ausente, incompatível com a prévia ou com o estado atual."""
+    """Risco de saldo negativo apontado na prévia (hoje ou em data relevante) e a confirmação é ausente, incompatível com a
+    prévia ou com o estado atual."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,7 @@ class PreviaPagamento:
     token_confirmacao: str | None
     revisao: int
     cabeca: str
+    contas: tuple[ContaAfetada, ...] = ()    # FIN-04B: a conta que paga, com a pior ocorrência temporal (se houver)
 
 
 def _pedido_canonico(funcionario_id, conta_id, meio_id, categoria_id, data: date, valor_centavos: int,
@@ -79,6 +83,9 @@ def _pedido_canonico(funcionario_id, conta_id, meio_id, categoria_id, data: date
             "data": data.isoformat(), "valor_centavos": valor_centavos, "observacao": observacao}
 
 
+_ID_PREVIA = "00000000-0000-4000-8000-000000000005"        # base do id provisório (``id_provisorio``): nunca gravado
+
+
 def _token(pedido: dict, referencia: date, projetado_hoje: int, revisao: int, cabeca: str) -> str:
     """Amarra a confirmação ao pedido, à conta, à data de referência, à projeção e ao estado consultado."""
     return hash_pedido("confirmacao_saldo_negativo_funcionario",
@@ -93,10 +100,18 @@ class _Analise:
     cheques_hoje: Decimal
     projetado_hoje: Decimal
     projetado_na_data: Decimal
+    contas: tuple = ()
+    pior: int | None = None                  # menor saldo negativo CRIADO/AGRAVADO em qualquer data relevante (centavos)
 
     @property
     def exige_confirmacao(self) -> bool:
-        return self.projetado_hoje < 0
+        # Regra anterior (saldo projetado de hoje < 0) preservada; a temporal (FIN-04B) só acrescenta.
+        return self.projetado_hoje < 0 or self.pior is not None
+
+    @property
+    def chave(self) -> int | None:
+        """Valor que amarra o token: o menor saldo negativo, de hoje ou de qualquer data relevante."""
+        return chave_do_saldo(_centavos(self.projetado_hoje), self.pior)
 
 
 def _analisar(ledger: domain.Ledger, pedido: dict, hoje: date) -> _Analise:
@@ -125,7 +140,13 @@ def _analisar(ledger: domain.Ledger, pedido: dict, hoje: date) -> _Analise:
     saldo_hoje = calc.saldo_real(ledger, conta.id, hoje, **kw)
     saldo_data = calc.saldo_real(ledger, conta.id, data, **kw)
     cheques = calc.cheques_a_compensar(ledger, conta.id, hoje, **kw)
-    return _Analise(saldo_hoje, saldo_data, cheques, saldo_hoje - valor, saldo_data - valor)
+    # FIN-04B: só o Pagamento muda ``saldo_real``; a obrigação técnica e a Operação do pagamento avulso não entram na avaliação.
+    provisorio = id_provisorio(ledger, _ID_PREVIA)          # livre no Ledger; a obrigação técnica não existe na análise
+    projetado = replace(ledger, pagamentos=ledger.pagamentos + (domain.Pagamento(
+        id=provisorio, obrigacao_id=provisorio, data=data, conta_id=conta.id, meio_id=meio.id, valor=valor,
+        observacao=pedido["observacao"]),))
+    contas, pior = avaliar_contas(ledger, projetado, hoje, data, (conta.id,))
+    return _Analise(saldo_hoje, saldo_data, cheques, saldo_hoje - valor, saldo_data - valor, contas, pior)
 
 
 class ServicoPagamentosFuncionarios:
@@ -149,11 +170,11 @@ class ServicoPagamentosFuncionarios:
         estado = self.repo.carregar()                                # Ledger, revisão e cabeça do MESMO instantâneo
         a = _analisar(estado.ledger, pedido, hoje)
         projetado = _centavos(a.projetado_hoje)
-        token = _token(pedido, hoje, projetado, estado.revisao, estado.cabeca) if a.exige_confirmacao else None
+        token = _token(pedido, hoje, a.chave, estado.revisao, estado.cabeca) if a.exige_confirmacao else None
         return PreviaPagamento(
             funcionario_id, conta_id, meio_id, categoria_id, data, valor_centavos, observacao, hoje,
             _centavos(a.saldo_hoje), projetado, _centavos(a.projetado_na_data), _centavos(a.cheques_hoje),
-            a.exige_confirmacao, token, estado.revisao, estado.cabeca)
+            a.exige_confirmacao, token, estado.revisao, estado.cabeca, a.contas)
 
     # ------------------------------------------------------------------ confirmação (escrita atômica)
     def registrar_pagamento(self, *, operation_id: str, previa: PreviaPagamento,
@@ -180,10 +201,10 @@ class ServicoPagamentosFuncionarios:
                 raise RevisaoDesatualizada("o dia mudou desde a previa")
             a = _analisar(ledger, pedido, hoje)
             if a.exige_confirmacao:
-                esperado = _token(pedido, previa.referencia, _centavos(a.projetado_hoje), previa.revisao, previa.cabeca)
+                esperado = _token(pedido, previa.referencia, a.chave, previa.revisao, previa.cabeca)
                 if confirmacao is None or not hmac.compare_digest(confirmacao, esperado):
                     raise ConfirmacaoDeSaldoNegativoInvalida(
-                        "saldo projetado de hoje negativo: exige a confirmacao desta previa")
+                        "a operacao exige confirmacao explicita devido ao risco de saldo negativo identificado na previa")
             obrigacao = domain.Obrigacao(
                 obrigacao_id, data, None, previa.categoria_id, DESCRICAO_TECNICA, valor, data, CONDICAO_TECNICA,
                 natureza="pagamento_avulso_funcionario", funcionario_id=previa.funcionario_id)

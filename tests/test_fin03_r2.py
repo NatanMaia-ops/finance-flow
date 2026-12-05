@@ -195,7 +195,7 @@ def test_cancelamento_antes_de_estorno_existente_tem_validacao_e_mensagem_especi
 def test_cancelamento_no_dia_do_estorno_e_depois_e_aceito_e_um_dia_antes_nao(cen):
     for dia, aceito in ((date(2026, 11, 24), False), (date(2026, 11, 25), True), (date(2026, 11, 26), True)):
         oid = cen.obrigacao(10_000, origem=date(2026, 11, 10))
-        pid = cen.pagar(oid, 4_000, data=date(2026, 11, 20)).dados["pagamento_id"]
+        pid = cen.pagar(oid, 1_000, data=date(2026, 11, 20)).dados["pagamento_id"]
         _estornar(cen, pid, data=date(2026, 11, 25))
         if aceito:
             antes = cen.marcas()[0]

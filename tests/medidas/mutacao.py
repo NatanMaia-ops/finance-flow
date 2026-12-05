@@ -1182,6 +1182,7 @@ MUTACOES_FIN03R2 = [
 # Classes: F = financeiro (muda dinheiro ou regra de saldo), E = estrutural (protecao, atomicidade, auditoria, replay),
 # A = apresentacao (tela e texto). A classe esta no prefixo do nome.
 TR4 = RAIZ / "src" / "casa_v2" / "aplicacao" / "transferencias.py"
+ST4 = RAIZ / "src" / "casa_v2" / "aplicacao" / "_saldos_temporais.py"      # FIN-04B: helper compartilhado (antes dentro de TR4)
 IT4 = RAIZ / "src" / "casa_v2" / "interface" / "transferencias.py"
 TT4 = RAIZ / "src" / "casa_v2" / "tela_transferencias.py"
 RP4 = RAIZ / "src" / "casa_v2" / "persistencia" / "repositorio.py"
@@ -1203,7 +1204,7 @@ MUTACOES_FIN04 = [
     ('F13 correcao sem o estorno (so a nova)', TR4, '    novo = replace(parcial, transferencias=parcial.transferencias + (nova,))', '    novo = replace(ledger, transferencias=ledger.transferencias + (nova,))', ALVOS_FIN04),
     ('F14 correcao sem a nova (so o estorno)', TR4, '    novo = replace(parcial, transferencias=parcial.transferencias + (nova,))', '    novo = parcial', ALVOS_FIN04),
     ('F15 correcao sem alteracao aceita', TR4, '        raise domain.ValidationError("transferencia: correcao sem alteracao")', '        pass', ALVOS_FIN04),
-    ('F18 correcao avalia so duas das quatro contas', TR4, '    for cid in conta_ids:', '    for cid in tuple(conta_ids)[:2]:', ALVOS_FIN04),
+    ('F18 correcao avalia so duas das quatro contas', ST4, '    for cid in conta_ids:', '    for cid in tuple(conta_ids)[:2]:', ALVOS_FIN04),
     ('F19 registro avalia so a conta de origem', TR4, 'dia, (nova.conta_origem_id, nova.conta_destino_id))', 'dia, (nova.conta_origem_id,))', ALVOS_FIN04),
     ('E1 confirmacao de saldo negativo nao conferida', TR4, '                if confirmacao is None or not hmac.compare_digest(confirmacao, esperado):', '                if False:', ALVOS_FIN04),
     ('E2 selo do pedido nao conferido', TR4, '        if not hmac.compare_digest(_selo(tipo, pedido), previa.selo):', '        if False:', ALVOS_FIN04),
@@ -1224,22 +1225,72 @@ MUTACOES_FIN04 = [
     ('A8 estorno nao avisa que nao executa transferencia bancaria', IT4, 'saldo das contas na data informada. Não executa "', 'saldo das contas na data informada. "', ALVOS_FIN04),
     ('A9 lista nao relida depois de gravar', TT4, '            self.carregar()\n            self.ao_gravar()\n        else:', '            self.ao_gravar()\n        else:', ALVOS_FIN04),
     # FIN-04-R2: saldo negativo intermediario (datas de evento entre a data efetiva e hoje) e paginacao da lista.
-    ('F21 saldos intermediarios nao avaliados (so data efetiva e hoje)', TR4, '        datas = {dia, hoje} | _datas_de_eventos(antes, cid, dia, hoje) | _datas_de_eventos(depois, cid, dia, hoje)', '        datas = {dia, hoje}', ALVOS_FIN04),
-    ('F22 datas de transferencias existentes ignoradas', TR4, '    datas |= {t.data for t in ledger.transferencias if t.id in trf}\n', '', ALVOS_FIN04),
-    ('F23 datas de estornos de transferencia ignoradas', TR4, '    datas |= {e.data for e in ledger.estornos_transferencia if e.transferencia_id in trf}\n', '', ALVOS_FIN04),
-    ('F24 datas de pagamentos ignoradas', TR4, '    datas |= {p.data for p in ledger.pagamentos if p.id in pag}\n', '', ALVOS_FIN04),
-    ('F25 datas de estornos de pagamento ignoradas', TR4, '    datas |= {e.data for e in ledger.estornos if e.pagamento_id in pag}\n', '', ALVOS_FIN04),
-    ('F26 datas de eventos de cheque ignoradas', TR4, '    datas |= {e.data for e in ledger.cheque_eventos if e.pagamento_id in pag}      # compensação de cheque já existente\n', '', ALVOS_FIN04),
-    ('F27 datas de entradas ignoradas', TR4, '    datas = {e.data for e in ledger.entradas if e.conta_id == conta_id}', '    datas = set()', ALVOS_FIN04),
-    ('F28 datas fora do intervalo entram na avaliacao', TR4, '    return {d for d in datas if de <= d <= ate}', '    return datas', ALVOS_FIN04),
-    ('F29 pior ocorrencia e a menos negativa', TR4, '                if pior is None or x1 < pior[2]:', '                if pior is None or x1 > pior[2]:', ALVOS_FIN04),
-    ('F30 saldo negativo melhorado ou inalterado conta como agravado', TR4, '            if x1 < x0:\n                n += 1', '            if True:\n                n += 1', ALVOS_FIN04),
-    ('F31 saldo zero tratado como negativo', TR4, '            if x1 >= 0:\n                continue', '            if x1 > 0:\n                continue', ALVOS_FIN04),
-    ('F32 data de hoje fora da avaliacao', TR4, '        datas = {dia, hoje} | _datas_de_eventos(antes', '        datas = {dia} | _datas_de_eventos(antes', ALVOS_FIN04),
+    ('F21 saldos intermediarios nao avaliados (so data efetiva e hoje)', ST4, '        datas = {dia, hoje} | datas_de_eventos(antes, cid, dia, hoje) | datas_de_eventos(depois, cid, dia, hoje)', '        datas = {dia, hoje}', ALVOS_FIN04),
+    ('F22 datas de transferencias existentes ignoradas', ST4, '    datas |= {t.data for t in ledger.transferencias if t.id in trf}\n', '', ALVOS_FIN04),
+    ('F23 datas de estornos de transferencia ignoradas', ST4, '    datas |= {e.data for e in ledger.estornos_transferencia if e.transferencia_id in trf}\n', '', ALVOS_FIN04),
+    ('F24 datas de pagamentos ignoradas', ST4, '    datas |= {p.data for p in ledger.pagamentos if p.id in pag}\n', '', ALVOS_FIN04),
+    ('F25 datas de estornos de pagamento ignoradas', ST4, '    datas |= {e.data for e in ledger.estornos if e.pagamento_id in pag}\n', '', ALVOS_FIN04),
+    ('F26 datas de eventos de cheque ignoradas', ST4, '    datas |= {e.data for e in ledger.cheque_eventos if e.pagamento_id in pag}      # compensação de cheque já existente\n', '', ALVOS_FIN04),
+    ('F27 datas de entradas ignoradas', ST4, '    datas = {e.data for e in ledger.entradas if e.conta_id == conta_id}', '    datas = set()', ALVOS_FIN04),
+    ('F28 datas fora do intervalo entram na avaliacao', ST4, '    return {d for d in datas if de <= d <= ate}', '    return datas', ALVOS_FIN04),
+    ('F29 pior ocorrencia e a menos negativa', ST4, '                if pior is None or x1 < pior[2]:', '                if pior is None or x1 > pior[2]:', ALVOS_FIN04),
+    ('F30 saldo negativo melhorado ou inalterado conta como agravado', ST4, '            if x1 < x0:\n                n += 1', '            if True:\n                n += 1', ALVOS_FIN04),
+    ('F31 saldo zero tratado como negativo', ST4, '            if x1 >= 0:\n                continue', '            if x1 > 0:\n                continue', ALVOS_FIN04),
+    ('F32 data de hoje fora da avaliacao', ST4, '        datas = {dia, hoje} | datas_de_eventos(antes', '        datas = {dia} | datas_de_eventos(antes', ALVOS_FIN04),
     ('A10 nova transferencia nao volta para a primeira pagina', TT4, '            self.pag.reiniciar()                                 # a nova transferência (ou a substituta) aparece no topo\n', '', ALVOS_FIN04),
     ('A11 aviso sem a data do pior saldo', IT4, '({formatar_reais(c.pior_depois)} em {formatar_data(c.pior_data)})', '({formatar_reais(c.pior_depois)})', ALVOS_FIN04),
     ('A12 previa sem a linha do pior saldo negativo', IT4, '        if c.pior_data is not None:                  # saldo negativo criado ou agravado em qualquer data até hoje', '        if False:', ALVOS_FIN04),
     ('A13 lista ignora a pagina atual (sempre as 50 primeiras)', TT4, 'for i in self.pag.fatia(self.itens)]', 'for i in self.itens[:LIMITE_LINHAS]]', ALVOS_FIN04),
+]
+
+# FIN-04B: consistencia temporal compartilhada. Uso: ... mutacao.py --fin04b
+# Alem dos F18 e F21-F32 (agora no helper, grupo --fin04), mutantes dos servicos que passaram a usar o helper e das telas.
+GF4 = RAIZ / "src" / "casa_v2" / "aplicacao" / "gestao_financeira.py"
+PF4 = RAIZ / "src" / "casa_v2" / "aplicacao" / "pagamentos_funcionarios.py"
+MV4 = RAIZ / "src" / "casa_v2" / "aplicacao" / "movimentacoes.py"
+FM4 = RAIZ / "src" / "casa_v2" / "interface" / "formatacao.py"
+IM4 = RAIZ / "src" / "casa_v2" / "interface" / "movimentacoes.py"
+IG4 = RAIZ / "src" / "casa_v2" / "interface" / "gestao.py"
+IF4 = RAIZ / "src" / "casa_v2" / "interface" / "fluxos.py"
+ALVOS_FIN04B = ["tests/test_fin04b_temporal.py", "tests/test_fin04_r2_temporal.py", "tests/test_fin03_r2.py"]
+_AV_FORN = '    # FIN-04B: o resultado LÍQUIDO da correção (estorno + pagamento substituto) é avaliado em toda data relevante\n    ocorrencias, pior = avaliar_contas(ledger, novo, hoje, dia, (pag.conta_id, pedido["conta_id"]))'
+_AV_FUNC = '    # FIN-04B: resultado LÍQUIDO do estorno + pagamento substituto, em toda data relevante\n    ocorrencias, pior = avaliar_contas(ledger, novo, hoje, dia, (pag.conta_id, pedido["conta_id"]))'
+MUTACOES_FIN04B = [
+    ('G1 correcao de fornecedor avalia so a conta nova', GF4, _AV_FORN, _AV_FORN.replace('(pag.conta_id, pedido["conta_id"]))', '(pedido["conta_id"],))'), ALVOS_FIN04B),
+    ('G2 correcao de fornecedor avalia so o pagamento novo (nao o liquido)', GF4, _AV_FORN, _AV_FORN.replace('avaliar_contas(ledger, novo', 'avaliar_contas(parcial, novo'), ALVOS_FIN04B),
+    ('G3 correcao de funcionario avalia so o pagamento novo (nao o liquido)', GF4, _AV_FUNC, _AV_FUNC.replace('avaliar_contas(ledger, novo', 'avaliar_contas(parcial, novo'), ALVOS_FIN04B),
+    ('G4 correcao de funcionario avalia so a data efetiva e hoje', GF4, _AV_FUNC, _AV_FUNC.replace('avaliar_contas(ledger, novo, hoje, dia,', 'avaliar_contas(ledger, novo, hoje, hoje,'), ALVOS_FIN04B),
+    ('G5 correcao sem confirmacao temporal', GF4, '        if (self.projetado_hoje is not None and self.projetado_hoje < 0) or self.pior is not None:', '        if (self.projetado_hoje is not None and self.projetado_hoje < 0):', ALVOS_FIN04B),
+    ('G6 correcao sem a protecao antiga (so a temporal)', GF4, '        if (self.projetado_hoje is not None and self.projetado_hoje < 0) or self.pior is not None:', '        if self.pior is not None:', ALVOS_FIN04B),
+    ('G7 correcao executa sem conferir a confirmacao', GF4, '            if motivo is not None:\n                chave = fx.chave_saldo', '            if False:\n                chave = fx.chave_saldo', ALVOS_FIN04B),
+    ('G8 token da correcao sem o menor saldo temporal', GF4, '        return chave_do_saldo(self.projetado_hoje, self.pior)', '        return chave_do_saldo(self.projetado_hoje)', ALVOS_FIN04B),
+    ('P1 pagamento de fornecedor sem confirmacao temporal', MV4, '        return self.projetado_hoje < 0 or self.pior is not None', '        return self.projetado_hoje < 0', ALVOS_FIN04B),
+    ('P2 pagamento de fornecedor sem a protecao antiga', MV4, '        return self.projetado_hoje < 0 or self.pior is not None', '        return self.pior is not None', ALVOS_FIN04B),
+    ('P3 pagamento de fornecedor avalia o livro sem o pagamento', MV4, '    contas, pior = avaliar_contas(ledger, projetado, hoje, data, (conta.id,))', '    contas, pior = avaliar_contas(ledger, ledger, hoje, data, (conta.id,))', ALVOS_FIN04B),
+    ('P4 pagamento de fornecedor sem datas intermediarias', MV4, '    contas, pior = avaliar_contas(ledger, projetado, hoje, data, (conta.id,))', '    contas, pior = avaliar_contas(ledger, projetado, hoje, hoje, (conta.id,))', ALVOS_FIN04B),
+    ('P5 pagamento de fornecedor executa sem conferir a confirmacao', MV4, '            a = _analisar_pagamento(ledger, pedido, hoje)\n            if a.exige_confirmacao:', '            a = _analisar_pagamento(ledger, pedido, hoje)\n            if False:', ALVOS_FIN04B),
+    ('P6 token do pagamento de fornecedor sem o menor saldo temporal', MV4, '        return chave_do_saldo(_centavos(self.projetado_hoje), self.pior)', '        return chave_do_saldo(_centavos(self.projetado_hoje))', ALVOS_FIN04B),
+    ('Q1 pagamento de funcionario sem confirmacao temporal', PF4, '        return self.projetado_hoje < 0 or self.pior is not None', '        return self.projetado_hoje < 0', ALVOS_FIN04B),
+    ('Q2 pagamento de funcionario sem a protecao antiga', PF4, '        return self.projetado_hoje < 0 or self.pior is not None', '        return self.pior is not None', ALVOS_FIN04B),
+    ('Q3 pagamento de funcionario avalia o livro sem o pagamento', PF4, '    contas, pior = avaliar_contas(ledger, projetado, hoje, data, (conta.id,))', '    contas, pior = avaliar_contas(ledger, ledger, hoje, data, (conta.id,))', ALVOS_FIN04B),
+    ('Q4 pagamento de funcionario sem datas intermediarias', PF4, '    contas, pior = avaliar_contas(ledger, projetado, hoje, data, (conta.id,))', '    contas, pior = avaliar_contas(ledger, projetado, hoje, hoje, (conta.id,))', ALVOS_FIN04B),
+    ('Q5 pagamento de funcionario executa sem conferir a confirmacao', PF4, '            a = _analisar(ledger, pedido, hoje)\n            if a.exige_confirmacao:', '            a = _analisar(ledger, pedido, hoje)\n            if False:', ALVOS_FIN04B),
+    ('U1 aviso temporal sem a data do pior saldo', FM4, '{formatar_reais(c.pior_depois)} em {formatar_data(c.pior_data)})"', '{formatar_reais(c.pior_depois)})"', ALVOS_FIN04B),
+    ('U2 aviso do pagamento de fornecedor ignora o risco temporal', IM4, '            if (ocorrencias := texto_pior_saldo(previa.contas)):', '            if False:', ALVOS_FIN04B),
+    ('U3 aviso do pagamento de funcionario ignora o risco temporal', IF4, '            if (ocorrencias := texto_pior_saldo(previa.contas)):', '            if False:', ALVOS_FIN04B),
+    ('U4 aviso da correcao ignora o risco temporal', IG4, '            if (ocorrencias := texto_pior_saldo(p.ocorrencias)):', '            if False:', ALVOS_FIN04B),
+]
+
+# FIN-04B-R2: id provisorio do pagamento projetado sem colisao. Uso: ... mutacao.py --fin04br2
+ST4B = RAIZ / "src" / "casa_v2" / "aplicacao" / "_saldos_temporais.py"
+ALVOS_FIN04BR2 = ["tests/test_fin04b_r2_colisao.py", "tests/test_fin04b_temporal.py"]
+MUTACOES_FIN04BR2 = [
+    ('R1 pagamento de fornecedor volta ao id fixo (colisao)', MV4, '        id=id_provisorio(ledger, _ID_PREVIA), obrigacao_id=ob.id,', '        id=_ID_PREVIA, obrigacao_id=ob.id,', ALVOS_FIN04BR2),
+    ('R2 pagamento de funcionario volta ao id fixo (colisao)', PF4, '    provisorio = id_provisorio(ledger, _ID_PREVIA)', '    provisorio = _ID_PREVIA', ALVOS_FIN04BR2),
+    ('R3 helper devolve sempre a base, ocupada ou nao (os dois fluxos)', ST4B, '    if base not in usados:\n        return base', '    if True:\n        return base', ALVOS_FIN04BR2),
+    ('R4 sequencia de candidatos nao confere os ids usados', ST4B, 'for k in count(1)) if c not in usados)', 'for k in count(1)))', ALVOS_FIN04BR2),
+    ('R5 referencias de estornos fora do conjunto de ids', ST4B, '    usados.update(e.pagamento_id for e in ledger.estornos)\n', '', ALVOS_FIN04BR2),
+    ('R6 registros de outras colecoes fora do conjunto (so pagamentos)', ST4B, '            usados.update(r.id for r in registros if hasattr(r, "id"))', '            usados.update(r.id for r in registros if hasattr(r, "id") and campo.name == "pagamentos")', ALVOS_FIN04BR2),
 ]
 
 ISOLADO = "CDL_MUTACAO_ISOLADO"
@@ -1411,7 +1462,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

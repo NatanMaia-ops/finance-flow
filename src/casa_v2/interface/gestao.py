@@ -18,7 +18,7 @@ from ..aplicacao.gestao_financeira import (AVISO_CATEGORIA, AVISO_VENCIMENTO, MO
                                            ServicoGestaoFinanceira)
 from ..persistencia.repositorio import RepositorioSqlite
 from .fluxos import _preparar_intencao
-from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais
+from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais, texto_pior_saldo
 from .mensagens import Desfecho, desfecho_de_erro
 from .submissao import Intencao, SubmissaoEmAndamento, rodar
 
@@ -183,6 +183,8 @@ class FluxoGestao:
         elif p.exige_confirmacao:
             rotulo = "Confirmo o saldo negativo"
             aviso = "Atenção: o saldo da conta ficará negativo hoje. Para registrar, confirme o saldo negativo."
+            if (ocorrencias := texto_pior_saldo(p.ocorrencias)):          # FIN-04B: negativo em data relevante, ainda que recomposto
+                aviso = f"Atenção: o saldo da conta ficará negativo: {ocorrencias}. Para registrar, confirme o saldo negativo."
         return p, ResumoGestao(frase, tuple(linhas), aviso, p.exige_confirmacao, rotulo)
 
     # ------------------------------------------------------------------ confirmação

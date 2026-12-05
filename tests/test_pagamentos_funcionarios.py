@@ -190,13 +190,15 @@ def test_previa_negativa_exige_confirmacao_e_traz_token_amarrado(repo):
     assert isinstance(previa.token_confirmacao, str) and len(previa.token_confirmacao) == 64
 
 
-def test_saldo_de_hoje_e_a_referencia_principal_e_o_da_data_e_informacao_adicional(repo):
-    """Retroativo que fica negativo NA DATA mas positivo HOJE: só informa; nao exige confirmacao (P2 e P3)."""
+def test_saldo_de_hoje_continua_sendo_o_campo_principal_mas_negativo_na_data_agora_exige_confirmacao(repo):
+    """Retroativo que fica negativo NA DATA mas positivo HOJE. Contrato anterior (P2 e P3): so informava. FIN-04B: o saldo
+    negativo CRIADO em data relevante exige confirmacao; os campos de hoje e da data seguem iguais."""
     fid = _montar(repo)
     previa = _previa(_servico(repo), fid, data=date(2026, 2, 1), valor_centavos=12_000)
     assert previa.saldo_projetado_na_data_centavos == -2_000                         # 100,00 - 120,00 em 2026-02-01
     assert previa.saldo_projetado_hoje_centavos == 3_000                              # 150,00 - 120,00 hoje
-    assert previa.exige_confirmacao is False and previa.token_confirmacao is None
+    assert previa.exige_confirmacao is True and previa.token_confirmacao is not None
+    assert (previa.contas[0].pior_data, previa.contas[0].pior_depois) == (date(2026, 2, 1), -2_000)
 
 
 def test_retroativo_positivo_na_data_mas_negativo_hoje_por_saidas_posteriores_exige_confirmacao(repo):

@@ -18,7 +18,8 @@ Semântica temporal (decisão desta etapa, ver ``docs/FIN03_PAGAMENTOS_OBRIGACOE
 
 Cada operação tem prévia (sem escrita) e confirmação. A prévia só vale para o estado em que foi gerada; dentro da transação tudo é
 recalculado do Ledger. Há confirmação explícita (token amarrado ao pedido, ao dia e ao estado) quando o saldo projetado da conta
-fica negativo hoje ou quando o cancelamento estorna pagamentos.
+fica negativo hoje, quando o resultado líquido da correção cria ou agrava saldo negativo em qualquer data entre a efetiva e
+hoje (FIN-04B, ``_saldos_temporais``), ou quando o cancelamento estorna pagamentos.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ from ..dominio import calculations as calc
 from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite, Resultado, RevisaoDesatualizada, agora_utc
 from ._valores import centavos_de_decimal as _centavos, decimal_de_centavos as _decimal
+from ._saldos_temporais import ContaAfetada, avaliar_contas, chave_do_saldo
 from .movimentacoes import (MAX_DESCRICAO, _achar, _analisar_pagamento, _data, _exigir_ativo, _hoje_de, _id, _texto,
                             _valor)
 from .pagamentos_funcionarios import (CONDICAO_TECNICA, DESCRICAO_TECNICA, _HEX64, ConfirmacaoDeSaldoNegativoInvalida,
@@ -76,6 +78,7 @@ class PreviaGestao:
     token_confirmacao: str | None = None
     avisos: tuple = ()                                 # consequencias historicas da edicao de obrigacao (textos)
     selo: str = ""                                     # integridade do pedido apresentado; ver _selo
+    ocorrencias: tuple[ContaAfetada, ...] = ()         # FIN-04B: contas com saldo negativo criado/agravado em data relevante
 
 
 @dataclass(frozen=True)
@@ -88,12 +91,20 @@ class _Efeito:
     n_estornos: int = 0
     avisos: tuple = ()
     projetado_hoje: int | None = None                  # saldo projetado de hoje da conta que paga, se houver novo pagamento
+    ocorrencias: tuple = ()                            # FIN-04B: ContaAfetada de todas as contas da operação composta
+    pior: int | None = None                            # FIN-04B: menor saldo negativo criado/agravado em qualquer data relevante
 
     @property
     def motivo_confirmacao(self) -> str | None:
-        if self.projetado_hoje is not None and self.projetado_hoje < 0:
+        # Regra anterior (saldo projetado de hoje do novo pagamento < 0) preservada; a temporal (FIN-04B) só acrescenta.
+        if (self.projetado_hoje is not None and self.projetado_hoje < 0) or self.pior is not None:
             return MOTIVO_SALDO_NEGATIVO
         return MOTIVO_ESTORNOS if self.n_estornos else None
+
+    @property
+    def chave_saldo(self) -> int | None:
+        """Valor que amarra o token do saldo negativo: o menor saldo negativo, de hoje ou de qualquer data relevante."""
+        return chave_do_saldo(self.projetado_hoje, self.pior)
 
 
 def _token(tipo: str, pedido: dict, referencia: date, motivo: str, chave: int, revisao: int, cabeca: str) -> str:
@@ -210,13 +221,15 @@ def _fx_correcao_fornecedor(ledger, pedido, hoje, op) -> _Efeito:
     novo = replace(parcial, pagamentos=parcial.pagamentos + (novo_pag,))
     domain.validate_ledger(novo)
     contas = _contas_afetadas(ledger, novo, hoje, (pag.conta_id, pedido["conta_id"]))
+    # FIN-04B: o resultado LÍQUIDO da correção (estorno + pagamento substituto) é avaliado em toda data relevante
+    ocorrencias, pior = avaliar_contas(ledger, novo, hoje, dia, (pag.conta_id, pedido["conta_id"]))
     return _Efeito(
         novo, {"estorno_id": estorno_id, "pagamento_id": novo_id, "pagamento_corrigido_id": pag.id,
                "obrigacao_id": ob.id, "valor_centavos": pedido["valor_centavos"], "data": pedido["data"]},
         {"valor_antigo": _centavos(pag.valor), "valor_novo": pedido["valor_centavos"],
          "saldo_aberto_antes": _centavos(_aberto(ledger, ob.id, hoje)),
          "saldo_aberto_depois": _centavos(_aberto(novo, ob.id, hoje))},
-        contas, projetado_hoje=_centavos(a.projetado_hoje))
+        contas, projetado_hoje=_centavos(a.projetado_hoje), ocorrencias=ocorrencias, pior=pior)
 
 
 def _contas_afetadas(antes: domain.Ledger, depois: domain.Ledger, hoje: date, conta_ids) -> tuple:
@@ -343,13 +356,15 @@ def _fx_correcao_funcionario(ledger, pedido, hoje, op, agora) -> _Efeito:
     novo = replace(parcial, obrigacoes=parcial.obrigacoes + (nova_ob,), pagamentos=parcial.pagamentos + (novo_pag,),
                    operacoes=parcial.operacoes + (operacao,))
     domain.validate_ledger(novo)
+    # FIN-04B: resultado LÍQUIDO do estorno + pagamento substituto, em toda data relevante
+    ocorrencias, pior = avaliar_contas(ledger, novo, hoje, dia, (pag.conta_id, pedido["conta_id"]))
     return _Efeito(
         novo, {"estorno_id": estorno_id, "pagamento_id": pag_id, "pagamento_corrigido_id": pag.id,
                "obrigacao_id": ob_id, "operacao_id": operacao_id, "valor_centavos": pedido["valor_centavos"],
                "data": pedido["data"]},
         {"valor_antigo": _centavos(pag.valor), "valor_novo": pedido["valor_centavos"]},
         _contas_afetadas(ledger, novo, hoje, (pag.conta_id, pedido["conta_id"])),
-        projetado_hoje=_centavos(a.projetado_hoje))
+        projetado_hoje=_centavos(a.projetado_hoje), ocorrencias=ocorrencias, pior=pior)
 
 
 # ------------------------------------------------------------------ serviço
@@ -415,10 +430,11 @@ class ServicoGestaoFinanceira:
         estado = self.repo.carregar()                                # Ledger, revisão e cabeça do MESMO instantâneo
         fx = self._efeito(tipo, estado.ledger, pedido, hoje, _ID_PREVIA)    # ids provisórios: nunca gravados
         motivo = fx.motivo_confirmacao
-        chave = fx.projetado_hoje if motivo == MOTIVO_SALDO_NEGATIVO else fx.n_estornos
+        chave = fx.chave_saldo if motivo == MOTIVO_SALDO_NEGATIVO else fx.n_estornos
         token = _token(tipo, pedido, hoje, motivo, chave, estado.revisao, estado.cabeca) if motivo else None
         return PreviaGestao(tipo, _congelar(pedido), hoje, estado.revisao, estado.cabeca, fx.valores, fx.contas,
-                            fx.mudancas, fx.n_estornos, motivo is not None, motivo, token, fx.avisos, _selo(tipo, pedido))
+                            fx.mudancas, fx.n_estornos, motivo is not None, motivo, token, fx.avisos, _selo(tipo, pedido),
+                            fx.ocorrencias)
 
     def previa_estorno_pagamento_fornecedor(self, *, pagamento_id: str, data: date, motivo: str) -> PreviaGestao:
         return self._previa(ESTORNO_FORNECEDOR, self._pedido_estorno(pagamento_id, data, motivo))
@@ -466,7 +482,7 @@ class ServicoGestaoFinanceira:
             fx = self._efeito(tipo, ledger, pedido, hoje, operation_id)
             motivo = fx.motivo_confirmacao
             if motivo is not None:
-                chave = fx.projetado_hoje if motivo == MOTIVO_SALDO_NEGATIVO else fx.n_estornos
+                chave = fx.chave_saldo if motivo == MOTIVO_SALDO_NEGATIVO else fx.n_estornos
                 esperado = _token(tipo, pedido, previa.referencia, motivo, chave, previa.revisao, previa.cabeca)
                 if confirmacao is None or not hmac.compare_digest(confirmacao, esperado):
                     raise ConfirmacaoDeSaldoNegativoInvalida("exige a confirmacao desta previa")

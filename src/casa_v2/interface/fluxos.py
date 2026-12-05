@@ -19,7 +19,7 @@ from typing import Callable
 from ..aplicacao.estornos_funcionarios import PreviaEstorno, ServicoEstornosFuncionarios
 from ..aplicacao.pagamentos_funcionarios import PreviaPagamento, ServicoPagamentosFuncionarios
 from ..persistencia.repositorio import RepositorioSqlite, agora_utc
-from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais
+from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais, texto_pior_saldo
 from .mensagens import Desfecho, desfecho_de_erro
 from .submissao import Intencao, SubmissaoEmAndamento, rodar
 
@@ -86,6 +86,9 @@ class FluxoPagamento:
         if previa.exige_confirmacao:
             aviso_texto = (f"Atenção: o saldo da conta ficará negativo hoje ({formatar_reais(previa.saldo_projetado_hoje_centavos)}). "
                            "Para registrar, confirme o saldo negativo.")
+            if (ocorrencias := texto_pior_saldo(previa.contas)):          # FIN-04B: negativo em data relevante, ainda que recomposto
+                aviso_texto = (f"Atenção: o saldo da conta ficará negativo: {ocorrencias}. "
+                               "Para registrar, confirme o saldo negativo.")
         self._previa = previa
         self.resumo = ResumoPrevia(
             formatar_reais(previa.valor_centavos), formatar_data(previa.data),

@@ -60,3 +60,10 @@ def converter_data(texto: str) -> date:
         return date(ano, mes, dia)
     except ValueError:
         raise EntradaInvalida("Data inexistente no calendário.") from None
+
+
+def texto_pior_saldo(contas) -> str:
+    """Contas com saldo negativo criado ou agravado em data relevante (FIN-04B), no texto do aviso: "Caixa (-R$ 20,00 em
+    27/11/2026)". Só apresenta o que o serviço já calculou (``pior_data`` e ``pior_depois``); vazio se não houver."""
+    return "; ".join(f"{c.nome} ({formatar_reais(c.pior_depois)} em {formatar_data(c.pior_data)})"
+                     for c in contas if getattr(c, "pior_data", None) is not None)

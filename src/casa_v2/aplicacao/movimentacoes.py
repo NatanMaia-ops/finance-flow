@@ -28,6 +28,7 @@ from ..dominio import calculations as calc
 from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite, Resultado, RevisaoDesatualizada
 from ._valores import MAX_CENTAVOS, centavos_de_decimal as _centavos, decimal_de_centavos as _decimal
+from ._saldos_temporais import ContaAfetada, avaliar_contas, chave_do_saldo, id_provisorio
 from .pagamentos_funcionarios import ConfirmacaoDeSaldoNegativoInvalida, _HEX64
 from .servicos import hash_pedido
 
@@ -51,10 +52,11 @@ class PreviaPagamentoFornecedor:
     saldo_real_hoje_centavos: int
     saldo_projetado_hoje_centavos: int       # referência da confirmação
     saldo_projetado_na_data_centavos: int    # informação adicional
-    exige_confirmacao: bool                  # saldo projetado de hoje < 0
+    exige_confirmacao: bool                  # saldo projetado de hoje < 0 OU saldo negativo criado/agravado em data relevante
     token_confirmacao: str | None
     revisao: int
     cabeca: str
+    contas: tuple[ContaAfetada, ...] = ()    # FIN-04B: a conta que paga, com a pior ocorrência temporal (se houver)
 
 
 # ------------------------------------------------------------------ validação do pedido (sem consultar o banco)
@@ -116,6 +118,9 @@ def _conferir_meio_de_movimentacao(ledger: domain.Ledger, meio_id: str) -> domai
     return meio
 
 
+_ID_PREVIA = "00000000-0000-4000-8000-000000000004"        # base do id provisório (``id_provisorio``): nunca gravado
+
+
 # ------------------------------------------------------------------ análise do pagamento (sempre do Ledger)
 @dataclass(frozen=True)
 class _Analise:
@@ -126,10 +131,18 @@ class _Analise:
     saldo_na_data: object
     projetado_hoje: object
     projetado_na_data: object
+    contas: tuple = ()
+    pior: int | None = None                  # menor saldo negativo CRIADO/AGRAVADO em qualquer data relevante (centavos)
 
     @property
     def exige_confirmacao(self) -> bool:
-        return self.projetado_hoje < 0
+        # Regra anterior (saldo projetado de hoje < 0) preservada; a temporal (FIN-04B) só acrescenta.
+        return self.projetado_hoje < 0 or self.pior is not None
+
+    @property
+    def chave(self) -> int | None:
+        """Valor que amarra o token: o menor saldo negativo, de hoje ou de qualquer data relevante."""
+        return chave_do_saldo(_centavos(self.projetado_hoje), self.pior)
 
 
 def _analisar_pagamento(ledger: domain.Ledger, pedido: dict, hoje: date) -> _Analise:
@@ -157,8 +170,13 @@ def _analisar_pagamento(ledger: domain.Ledger, pedido: dict, hoje: date) -> _Ana
         raise domain.ValidationError("pagamento: acima do saldo em aberto da obrigacao")
     saldo_hoje = calc.saldo_real(ledger, conta.id, hoje, **kw)
     saldo_data = calc.saldo_real(ledger, conta.id, data, **kw)
+    # FIN-04B: saldo negativo em QUALQUER data entre a do pagamento e hoje (o pagamento só tira dinheiro a partir da sua data).
+    projetado = replace(ledger, pagamentos=ledger.pagamentos + (domain.Pagamento(
+        id=id_provisorio(ledger, _ID_PREVIA), obrigacao_id=ob.id, data=data, conta_id=conta.id, meio_id=pedido["meio_id"], valor=valor,
+        observacao=pedido.get("observacao", "")),))
+    contas, pior = avaliar_contas(ledger, projetado, hoje, data, (conta.id,))
     return _Analise(ob.valor_original, calc.total_pago_liquido(ledger, ob.id, hoje, **kw), aberto,
-                    saldo_hoje, saldo_data, saldo_hoje - valor, saldo_data - valor)
+                    saldo_hoje, saldo_data, saldo_hoje - valor, saldo_data - valor, contas, pior)
 
 
 def _token(pedido: dict, referencia: date, projetado_hoje: int, revisao: int, cabeca: str) -> str:
@@ -239,11 +257,11 @@ class ServicoMovimentacoes:
         estado = self.repo.carregar()                                # Ledger, revisão e cabeça do MESMO instantâneo
         a = _analisar_pagamento(estado.ledger, pedido, hoje)
         projetado = _centavos(a.projetado_hoje)
-        token = _token(pedido, hoje, projetado, estado.revisao, estado.cabeca) if a.exige_confirmacao else None
+        token = _token(pedido, hoje, a.chave, estado.revisao, estado.cabeca) if a.exige_confirmacao else None
         return PreviaPagamentoFornecedor(
             obrigacao_id, conta_id, meio_id, data, valor_centavos, observacao, hoje, _centavos(a.valor_original),
             _centavos(a.valor_pago), _centavos(a.saldo_aberto), _centavos(a.saldo_hoje), projetado,
-            _centavos(a.projetado_na_data), a.exige_confirmacao, token, estado.revisao, estado.cabeca)
+            _centavos(a.projetado_na_data), a.exige_confirmacao, token, estado.revisao, estado.cabeca, a.contas)
 
     def pagar_obrigacao(self, *, operation_id: str, previa: PreviaPagamentoFornecedor,
                         confirmacao: str | None = None) -> Resultado:
@@ -266,10 +284,10 @@ class ServicoMovimentacoes:
                 raise RevisaoDesatualizada("o dia mudou desde a previa")
             a = _analisar_pagamento(ledger, pedido, hoje)
             if a.exige_confirmacao:
-                esperado = _token(pedido, previa.referencia, _centavos(a.projetado_hoje), previa.revisao, previa.cabeca)
+                esperado = _token(pedido, previa.referencia, a.chave, previa.revisao, previa.cabeca)
                 if confirmacao is None or not hmac.compare_digest(confirmacao, esperado):
                     raise ConfirmacaoDeSaldoNegativoInvalida(
-                        "saldo projetado de hoje negativo: exige a confirmacao desta previa")
+                        "a operacao exige confirmacao explicita devido ao risco de saldo negativo identificado na previa")
             pagamento = domain.Pagamento(
                 id=pagamento_id, obrigacao_id=pedido["obrigacao_id"], data=previa.data, conta_id=pedido["conta_id"],
                 meio_id=pedido["meio_id"], valor=_decimal(previa.valor_centavos), observacao=pedido["observacao"])
