@@ -55,12 +55,31 @@ def datas_de_eventos(ledger: domain.Ledger, conta_id: str, de: date, ate: date) 
     return {d for d in datas if de <= d <= ate}
 
 
-def avaliar_contas(antes: domain.Ledger, depois: domain.Ledger, hoje: date, dia: date, conta_ids) -> tuple[tuple, int | None]:
-    """Saldos de TODAS as contas afetadas (até quatro) em toda data relevante entre a data efetiva e hoje.
+def inicio_da_janela(dia: date, datas_afetadas=()) -> date:
+    """Primeira data avaliada (FIN-05B): a menor entre a data efetiva e as demais datas que a operação afeta.
 
-    O saldo só muda em datas de evento; por isso basta avaliar a data efetiva, hoje e cada data de evento das contas nos dois
-    livros (original e projetado), sempre com ``saldo_real`` do domínio. Criado ou agravado conta; preexistente e inalterado,
-    melhorado ou recomposto depois de uma data negativa não apaga a ocorrência da própria data."""
+    Numa retificação o original é neutralizado na SUA data e o substituto entra na data corrigida: se a corrigida for
+    posterior, o efeito do original some desde a data original, e uma janela iniciada só na data corrigida esconderia um
+    negativo intermediário. Por isso a janela começa em ``min(data_original, data_anulacao, data_substituto)``."""
+    return min((dia, *datas_afetadas))
+
+
+def avaliar_contas(antes: domain.Ledger, depois: domain.Ledger, hoje: date, dia: date, conta_ids, *,
+                   datas_afetadas=()) -> tuple[tuple, int | None]:
+    """Saldos de TODAS as contas afetadas (até quatro) em toda data relevante entre o início da janela e hoje.
+
+    O saldo só muda em datas de evento; por isso basta avaliar o início da janela, a data efetiva, hoje e cada data de evento
+    das contas nos dois livros (original e projetado), sempre com ``saldo_real`` do domínio. ``dia`` é a data efetiva (a que
+    aparece em ``data_antes``/``data_depois``); ``datas_afetadas`` são as outras datas que a operação muda (FIN-05B: a data
+    original de um registro retificado), e a janela começa na menor delas (``inicio_da_janela``). Sem ``datas_afetadas`` o
+    comportamento é o da FIN-04B. Criado ou agravado conta; preexistente e inalterado, melhorado ou recomposto depois de uma
+    data negativa não apaga a ocorrência da própria data.
+
+    Uma conta não tem saldo antes da sua abertura (``saldo_real`` recusa). Numa retificação a janela pode começar antes da
+    abertura de uma conta que só participa de um dos lados (a substituta usa uma conta aberta depois da data original, ou o
+    contrário); para essa conta a janela começa na abertura, e ``data_antes``/``data_depois`` são lidos em
+    ``max(dia, abertura)``. Antes da abertura nenhum evento da conta pode existir (o domínio recusa)."""
+    inicio = inicio_da_janela(dia, datas_afetadas)
     ia, id_ = calc.construir_indice(antes), calc.construir_indice(depois)
     real = lambda led, ind, cid, d: _centavos(calc.saldo_real(led, cid, d, validar=False, indice=ind))
     saida, negativos, vistos = [], [], set()
@@ -68,8 +87,11 @@ def avaliar_contas(antes: domain.Ledger, depois: domain.Ledger, hoje: date, dia:
         if cid in vistos:
             continue
         vistos.add(cid)
-        nome = next(c.nome for c in antes.contas if c.id == cid)
-        datas = {dia, hoje} | datas_de_eventos(antes, cid, dia, hoje) | datas_de_eventos(depois, cid, dia, hoje)
+        conta = next(c for c in antes.contas if c.id == cid)
+        nome, abertura = conta.nome, conta.data_abertura
+        ini, efetiva = max(inicio, abertura), max(dia, abertura)
+        datas = ({ini, efetiva, hoje} | {d for d in datas_afetadas if ini <= d <= hoje}
+                 | datas_de_eventos(antes, cid, ini, hoje) | datas_de_eventos(depois, cid, ini, hoje))
         pior, n = None, 0
         for d in sorted(datas):
             x1 = real(depois, id_, cid, d)
@@ -81,7 +103,7 @@ def avaliar_contas(antes: domain.Ledger, depois: domain.Ledger, hoje: date, dia:
                 if pior is None or x1 < pior[2]:
                     pior = (d, x0, x1)
         h0, h1 = real(antes, ia, cid, hoje), real(depois, id_, cid, hoje)
-        d0, d1 = real(antes, ia, cid, dia), real(depois, id_, cid, dia)
+        d0, d1 = real(antes, ia, cid, efetiva), real(depois, id_, cid, efetiva)
         saida.append(ContaAfetada(nome, h0, h1, d0, d1, *(pior or (None, None, None)), ocorrencias=n))
         if pior is not None:
             negativos.append(pior[2])

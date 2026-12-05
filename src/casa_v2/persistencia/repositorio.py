@@ -17,11 +17,25 @@ from typing import Callable
 
 from ..dominio import domain
 from . import testemunha
-from .esquema import APPLICATION_ID, MIGRACOES, TABELAS, VERSAO_ESQUEMA
+from .esquema import APPLICATION_ID, MIGRACOES, POR_NOME, TABELAS, VERSAO_ESQUEMA
 from .mapeamento import carregar_ledger, diferencas, linha_de, nomes_colunas
 
 ZERO = "0" * 64
 _CABECA = re.compile(r"[0-9a-f]{64}", re.ASCII)
+# Únicos elos de auditoria gravados sem operation_id: a criação do banco e a restauração de backup (FIN-05B-R2).
+_TIPOS_SEM_OPERACAO = frozenset({"criacao", "restauracao"})
+
+
+def _inseridos(detalhe) -> dict[str, int]:
+    """Contagem de linhas inseridas por tabela, lida do detalhe de um elo de operação. Ilegível é ``CadeiaInvalida``."""
+    try:
+        d = json.loads(detalhe)
+    except (TypeError, ValueError) as exc:
+        raise CadeiaInvalida("elo de auditoria com detalhe ilegivel") from exc
+    ins = d.get("inseridos") if isinstance(d, dict) else None
+    if not isinstance(ins, dict) or any(k not in POR_NOME or type(v) is not int or v < 0 for k, v in ins.items()):
+        raise CadeiaInvalida("elo de auditoria com detalhe ilegivel")
+    return ins
 
 # Classificação dos tipos de operação para o bloqueio por pendência de história (DEV-01B0.3). Só os tipos CADASTRAIS
 # seguem permitidos enquanto há pendência; todo tipo fora dessa lista (inclusive os novos) é bloqueado por padrão. A
@@ -53,6 +67,12 @@ TIPOS_FINANCEIROS = frozenset({
     "registrar_transferencia",
     "estornar_transferencia",
     "corrigir_transferencia",
+    "anular_pagamento_fornecedor",
+    "retificar_pagamento_fornecedor",
+    "anular_pagamento_funcionario",
+    "retificar_pagamento_funcionario",
+    "anular_transferencia",
+    "retificar_transferencia",
     "registrar_entrada",
     "criar_obrigacao_fornecedor",
     "registrar_pagamento_fornecedor",
@@ -433,6 +453,88 @@ class RepositorioSqlite:
             return self._consultar_inicio_operacao_con(con)
         finally:
             con.execute("COMMIT")
+
+    def carregar_com_operacoes(self, tipos) -> tuple[Estado, tuple[tuple[str, str, int, dict], ...]]:
+        """Estado e operações registradas dos ``tipos`` dados, no MESMO instantâneo de leitura (FIN-05B, R2).
+
+        Cada operação devolvida é ``(operation_id, tipo, revisao, resultado)``, na ordem de gravação. A correspondência entre
+        auditoria e ``operacao_registrada`` é conferida em TODAS as linhas, nos dois sentidos (ver
+        ``carregar_com_procedencia``); o filtro por tipo só vale para o que é devolvido. Somente leitura."""
+        estado, ops, _ = self.carregar_com_procedencia(tipos, ())
+        return estado, ops
+
+    def carregar_com_procedencia(self, tipos, tabelas) -> tuple[Estado, tuple[tuple[str, str, int, dict], ...],
+                                                                 dict[str, tuple[tuple[str, str], ...]]]:
+        """Como ``carregar_com_operacoes`` e, para cada tabela de ``tabelas``, a operação que inseriu cada linha (FIN-05B-R2).
+
+        Tudo no MESMO instantâneo: meta, Ledger, cadeia recalculada, todas as linhas de auditoria e de ``operacao_registrada``.
+        Correspondência bidirecional exata, sem filtro que esconda divergência (falha fechado com ``CadeiaInvalida``):
+
+        * cada ``operacao_registrada`` tem exatamente um elo com os mesmos operation_id, tipo, request_hash e revisão;
+        * cada elo com operation_id tem exatamente uma ``operacao_registrada``; elo sem operation_id só é ``criacao`` ou
+          ``restauracao`` (os únicos gravados assim);
+        * procedência: o elo de cada operação traz ``detalhe["inseridos"]`` (contagem por tabela, formato desde o início da
+          V2); acumulado na ordem da cadeia, ele diz qual operação inseriu cada linha (as tabelas só aceitam acréscimo ao fim).
+          A soma tem de bater com o número de linhas do Ledger.
+
+        A procedência é ``{tabela: ((operation_id, tipo), ...)}`` na ordem das linhas. Somente leitura."""
+        tipos = tuple(sorted(set(tipos)))
+        if not tipos or any(not isinstance(t, str) for t in tipos):
+            raise RepositorioError("carregar_com_operacoes: tipos obrigatorios")
+        tabelas = tuple(tabelas)
+        if any(t not in POR_NOME for t in tabelas):
+            raise RepositorioError("carregar_com_procedencia: tabela desconhecida")
+        con = self._con
+        con.execute("BEGIN")
+        try:
+            inst, corte, rev, ger, cab = con.execute(
+                "SELECT installation_id, data_corte, revisao, geracao, cabeca_cadeia FROM meta WHERE id = 1").fetchone()
+            ledger = carregar_ledger(con, corte)
+            verificar_cadeia(con)
+            ops = con.execute("SELECT operation_id, tipo, request_hash, revisao, resultado FROM operacao_registrada "
+                              "ORDER BY seq").fetchall()
+            elos = con.execute("SELECT operation_id, tipo, request_hash, revisao, detalhe FROM auditoria "
+                               "ORDER BY seq").fetchall()
+        finally:
+            con.execute("COMMIT")
+        por_op: dict[str, tuple] = {}
+        for op_id, tipo, rh, revisao, detalhe in elos:
+            if op_id is None:
+                if tipo not in _TIPOS_SEM_OPERACAO or rh is not None:
+                    raise CadeiaInvalida("elo de auditoria sem operacao registrada")
+                continue
+            if op_id in por_op:
+                raise CadeiaInvalida("elo de auditoria duplicado para a mesma operacao")
+            por_op[op_id] = (tipo, rh, revisao, detalhe)
+        if len(por_op) != len(ops):
+            raise CadeiaInvalida("auditoria e operacoes registradas nao correspondem")
+        saida, contagem = [], {t: [] for t in tabelas}
+        vistos = set()
+        for op_id, tipo, rh, revisao, resultado in ops:
+            elo = por_op.get(op_id)
+            if elo is None or elo[:3] != (tipo, rh, revisao) or op_id in vistos:
+                raise CadeiaInvalida("operacao registrada sem elo correspondente na auditoria")
+            vistos.add(op_id)
+            try:
+                dados = json.loads(resultado)
+            except (TypeError, ValueError) as exc:
+                raise CadeiaInvalida("operacao registrada com resultado ilegivel") from exc
+            if not isinstance(dados, dict):
+                raise CadeiaInvalida("operacao registrada com resultado ilegivel")
+            if tipo in tipos:
+                saida.append((op_id, tipo, revisao, dados))
+        # procedência na ordem da cadeia (a ordem de ``auditoria.seq`` é a das revisões, conferida por verificar_cadeia)
+        for op_id, tipo, _rh, _rev, detalhe in elos:
+            if op_id is None:
+                continue
+            inseridos = _inseridos(detalhe)
+            for t in tabelas:
+                contagem[t].extend([(op_id, tipo)] * inseridos.get(t, 0))
+        for t in tabelas:
+            if len(contagem[t]) != len(getattr(ledger, POR_NOME[t].grupo)):
+                raise CadeiaInvalida("linhas do Ledger sem procedencia correspondente na auditoria")
+        return (Estado(ledger, rev, ger, cab, inst), tuple(saida),
+                {t: tuple(v) for t, v in contagem.items()})
 
     def verificar_integridade(self) -> dict:
         con = self._con
