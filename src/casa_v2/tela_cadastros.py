@@ -4,8 +4,12 @@ duas colunas; contratos, campos, validações e ações são os da M3.
 
 Sem SQL, sem cálculo e sem regra de negócio: tudo passa por ``interface/cadastros.py`` e, por ele, pelos serviços da M1, que
 recusam de novo o que a tela deixar passar. Os itens são escolhidos pelo ``id`` real (o nome é só rótulo). Depois de uma
-alteração bem-sucedida, ``ao_alterar`` faz a aplicação reler as opções dos formulários financeiros. Não há exclusão, cheque nem
-criação de meio personalizado.
+alteração bem-sucedida, ``ao_alterar`` faz a aplicação reler as opções dos formulários financeiros. Não há exclusão (o repositório
+não remove registros; ver ``docs/FIN02_CADASTROS.md``) nem cheque.
+
+FIN-02: cada seção é uma lista de registros com ações por linha (Editar, Inativar/Reativar e, nas contas, Extrato), busca simples e
+botão "Novo"; os formulários de cadastro e de edição ficam recolhidos até serem pedidos (um de cada vez). Os controles e os
+serviços são os de antes; só a apresentação mudou.
 """
 from __future__ import annotations
 
@@ -24,7 +28,7 @@ from .interface.cadastros import (
 )
 from .interface.mensagens import Desfecho, ler_seguro
 from .interface.submissao import Intencao, SubmissaoEmAndamento
-from .componentes import aba, cartao_interno, linha_cadastro, marcar_aba, titulo_pagina
+from .componentes import aba, cartao_interno, estilo_secundario, linha_cadastro, marcar_aba, titulo_pagina
 from .navegacao import estilo_primario, painel
 from .tela_extrato import PainelExtrato
 from .tela_financeiro import COL_INTEIRA, _campo_largo
@@ -32,6 +36,9 @@ from .tela_financeiro import COL_INTEIRA, _campo_largo
 SECOES_CADASTROS = ("Funcionários", "Fornecedores", "Categorias", "Contas financeiras", "Meios de pagamento")
 ICONES_CADASTROS = (ft.Icons.BADGE, ft.Icons.LOCAL_SHIPPING, ft.Icons.LABEL, ft.Icons.ACCOUNT_BALANCE, ft.Icons.PAYMENTS)
 COL_DUAS = {"xs": 12, "md": 6}                      # um campo por linha em largura estreita, dois lado a lado a partir de "md"
+
+
+MENSAGEM_FALHA_DE_LEITURA = "Não foi possível carregar os dados. Nada foi alterado. Atualize a tela e tente de novo."
 
 
 def _renovar(intencao: Intencao) -> None:
@@ -113,6 +120,14 @@ class _SecaoBase:
         self.lista = ft.Column(spacing=tokens.ESPACO_S)
         self.itens: tuple = ()
         self.nome_id, self.situacao_id = Intencao(), Intencao()
+        self.busca = ft.TextField(label="Buscar", on_change=self.buscou, col={"xs": 12, "md": 6})
+        self.btn_novo = ft.Button("Novo", icon=ft.Icons.ADD, on_click=self.novo, style=estilo_primario())
+        self.btn_fechar_novo = ft.OutlinedButton("Fechar", on_click=self.fechar_painel, style=estilo_secundario())
+        self.btn_fechar_editar = ft.OutlinedButton("Fechar", on_click=self.fechar_painel, style=estilo_secundario())
+        self.modo: str | None = None                 # None (só a lista), "novo" ou "editar": um formulário aberto por vez
+        self.painel_novo: ft.Container | None = None
+        self.painel_editar: ft.Container | None = None
+        self.par: ParDePaineis | None = None
 
     # --- ganchos das subclasses
     def carregar(self) -> None: ...
@@ -153,6 +168,92 @@ class _SecaoBase:
             self.carregar()
         self.page.update()
 
+    # --- FIN-02: lista com ações por registro, busca e formulários recolhidos
+    def _aplicar_modo(self) -> None:
+        if self.painel_novo is not None:
+            self.painel_novo.visible = self.modo == "novo"
+        if self.painel_editar is not None:
+            self.painel_editar.visible = self.modo == "editar"
+        if self.par is not None:
+            self.par.controle.visible = self.modo is not None
+
+    def _invalidar_lista(self, erro: Desfecho) -> None:
+        """A leitura falhou: a lista antiga não pode continuar na tela como se estivesse atualizada. Some tudo o que dependia dela
+        (itens, seleção, formulário de edição, a prévia de visão do adaptador); a mensagem fica e uma nova leitura recupera."""
+        self.itens = ()
+        self.adaptador._visao = None                       # edições e mudanças de situação voltam a pedir a lista
+        self.selecao.options = []
+        self.selecao.value = None
+        self.novo_nome.value = ""
+        self.modo = None
+        self._aplicar_modo()
+        self._atualizar_selecao()
+        self.lista.controls = [_vazio("Não foi possível carregar esta lista. Atualize a tela e tente de novo.")]
+        self.status.value, self.status.color = MENSAGEM_FALHA_DE_LEITURA, tema.ALERTA       # é leitura: nada foi gravado
+        self._mostrar_status("lista")
+
+    def _limpar_status(self) -> None:
+        """Abrir ou fechar um formulário encerra a mensagem da ação anterior (ela não vale para o que vem a seguir)."""
+        self.status.value = ""
+        self._mostrar_status("lista")
+
+    def _filtrar(self, itens) -> list:
+        termo = (self.busca.value or "").strip().casefold()
+        return [i for i in itens if termo in self._texto_de_busca(i)]
+
+    @staticmethod
+    def _texto_de_busca(item) -> str:
+        return item.titulo.casefold()
+
+    def _escolher_item(self, item) -> None:
+        self.selecao.value = item.id
+        self._atualizar_selecao()
+        self.carregar_lista_visual()
+
+    def _acoes(self, item, *extras) -> list:
+        async def editar(e) -> None:
+            self._escolher_item(item)
+            self._limpar_status()
+            self.novo_nome.value = item.nome
+            self.modo = "editar"
+            self._aplicar_modo()
+            self.page.update()
+
+        async def alternar(e) -> None:
+            self._escolher_item(item)
+            self._depois(self._alterar_situacao(not item.ativo), self.situacao_id, onde="lista")
+
+        return [ft.OutlinedButton("Editar", icon=ft.Icons.EDIT, on_click=editar, tooltip=f"Editar {item.titulo}",
+                                  style=estilo_secundario()),
+                ft.OutlinedButton("Reativar" if not item.ativo else "Inativar", on_click=alternar,
+                                  icon=ft.Icons.PLAY_CIRCLE if not item.ativo else ft.Icons.PAUSE_CIRCLE,
+                                  tooltip=f"{'Reativar' if not item.ativo else 'Inativar'} {item.titulo}",
+                                  style=estilo_secundario()), *extras]
+
+    def _linhas(self, detalhe=None, extras=None, vazio: str = "Nenhum registro.") -> list:
+        itens = self._filtrar(self.itens)
+        if not itens:
+            return [_vazio("Nenhum resultado para a busca." if self.itens else vazio)]
+        return [linha_cadastro(i.titulo, i.situacao, i.ativo, detalhe=detalhe(i) if detalhe else "",
+                               selecionado=i.id == self._selecao_id(),
+                               acoes=self._acoes(i, *(extras(i) if extras else ()))) for i in itens]
+
+    async def novo(self, e) -> None:
+        self._limpar_status()
+        self.modo = "novo"
+        self._aplicar_modo()
+        self.page.update()
+
+    async def fechar_painel(self, e) -> None:
+        self._limpar_status()
+        self.modo = None
+        self._aplicar_modo()
+        self.page.update()
+
+    async def buscou(self, e) -> None:
+        self.carregar_lista_visual()
+        self.page.update()
+
     async def selecionou(self, e) -> None:
         self._atualizar_selecao()
         self.carregar_lista_visual()
@@ -177,7 +278,7 @@ class SecaoCatalogo(_SecaoBase):
         self.adaptador = AdaptadorCatalogo(repo, entidade)
         self.plural, self.singular = ("Fornecedores", "fornecedor") if entidade == "fornecedor" else ("Categorias", "categoria")
         self.cadastrados = "cadastrados" if entidade == "fornecedor" else "cadastradas"      # concordância (D5, UX-10)
-        self.par: ParDePaineis | None = None
+        self.btn_novo.content = f"Novo {self.singular}"
         self.selecao.label = self.singular.capitalize()
         self.nome = ft.TextField(label=f"Nome do {self.singular}" if entidade == "fornecedor" else "Nome da categoria")
         self.cad_id = Intencao()
@@ -187,8 +288,7 @@ class SecaoCatalogo(_SecaoBase):
     def carregar(self) -> None:
         lista, erro = ler_seguro(self.adaptador.listar)
         if erro:
-            _informar(self.status, erro)
-            self._mostrar_status("lista")
+            self._invalidar_lista(erro)
             return
         self.itens = lista.itens
         self.selecao.options = [ft.dropdown.Option(key=i.id, text=i.rotulo) for i in lista.itens]
@@ -198,9 +298,7 @@ class SecaoCatalogo(_SecaoBase):
         self.carregar_lista_visual()
 
     def carregar_lista_visual(self) -> None:
-        self.lista.controls = [linha_cadastro(i.titulo, i.situacao, i.ativo,
-                                              selecionado=i.id == self.selecao.value) for i in self.itens] or [
-            _vazio(f"Nenhum {self.singular} cadastrado. Cadastre o primeiro acima.")]
+        self.lista.controls = self._linhas(vazio=f"Nenhum {self.singular} cadastrado. Use \"{self.btn_novo.content}\" para cadastrar o primeiro.")
 
     def _renomear(self):
         return self.adaptador.renomear(self.nome_id, self.selecao.value, self.novo_nome.value or "")
@@ -216,15 +314,18 @@ class SecaoCatalogo(_SecaoBase):
         explicacao = ("Fornecedores inativos não aparecem para novas obrigações; o histórico continua com o nome."
                       if self.entidade == "fornecedor"
                       else "Categorias inativas não aparecem para novas operações; o histórico continua com o nome.")
-        self.par = ParDePaineis(
-            painel(f"Cadastrar {self.singular}", [self.nome, ft.Row([self.btn_cadastrar], wrap=True), self.slots["cadastro"]],
-                   "Informe o nome. Nomes iguais são aceitos e aparecem numerados na lista."),
-            painel(f"Gerenciar {self.singular}", [_campo_largo(self.selecao, COL_INTEIRA), self.selecionado, self.novo_nome,
-                                                  ft.Row([self.btn_salvar, self.btn_ativar, self.btn_inativar], wrap=True,
-                                                         spacing=tokens.ESPACO_S), self.slots["gerenciar"]],
-                   explicacao),
-            getattr(self.page, "width", None))
+        self.painel_novo = painel(f"Cadastrar {self.singular}", [
+            self.nome, ft.Row([self.btn_cadastrar, self.btn_fechar_novo], wrap=True, spacing=tokens.ESPACO_S), self.slots["cadastro"]],
+            "Informe o nome. Nomes iguais são aceitos e aparecem numerados na lista.")
+        self.painel_editar = painel(f"Editar {self.singular}", [
+            _campo_largo(self.selecao, COL_INTEIRA), self.selecionado, self.novo_nome,
+            ft.Row([self.btn_salvar, self.btn_ativar, self.btn_inativar, self.btn_fechar_editar], wrap=True,
+                   spacing=tokens.ESPACO_S), self.slots["gerenciar"]], explicacao)
+        self.par = ParDePaineis(self.painel_novo, self.painel_editar, getattr(self.page, "width", None))
+        self._aplicar_modo()
         return ft.Column([
+            ft.ResponsiveRow([self.busca, ft.Row([self.btn_novo], col={"xs": 12, "md": 6}, alignment=ft.MainAxisAlignment.END)],
+                             spacing=tokens.ESPACO_M, run_spacing=tokens.ESPACO_S, vertical_alignment=ft.CrossAxisAlignment.END),
             self.par.controle,
             painel(f"{self.plural} {self.cadastrados}", [self.slots["lista"], self.lista]),
         ], spacing=tokens.ESPACO_L, scroll=ft.ScrollMode.AUTO, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
@@ -237,6 +338,7 @@ class SecaoContas(_SecaoBase):
         self.adaptador = AdaptadorContas(repo, hoje=hoje)
         self.fluxo = FluxoAberturaConta(repo, hoje=hoje)
         self.selecao.label = "Conta"
+        self.btn_novo.content = "Nova conta"
         self.nome = ft.TextField(label="Nome da conta", on_change=self.mudou, col=COL_DUAS)
         # editable + enable_filter: o Dropdown comum do Flet não recebe foco por Tab; o editável recebe e filtra ao digitar.
         self.tipo = ft.Dropdown(label="Tipo da conta", options=[ft.dropdown.Option(key="caixa", text="Caixa"),
@@ -261,8 +363,7 @@ class SecaoContas(_SecaoBase):
     def carregar(self) -> None:
         lista, erro = ler_seguro(self.adaptador.listar)
         if erro:
-            _informar(self.status, erro)
-            self._mostrar_status("lista")
+            self._invalidar_lista(erro)
             return
         self.itens = lista.itens
         self.selecao.options = [ft.dropdown.Option(key=i.id, text=i.rotulo) for i in lista.itens]
@@ -282,21 +383,40 @@ class SecaoContas(_SecaoBase):
         super()._atualizar_selecao()
         self.btn_extrato.visible = self._item_selecionado() is not None
 
+    @staticmethod
+    def _texto_de_busca(item) -> str:
+        return f"{item.titulo} {item.tipo}".casefold()
+
+    def _escolher_item(self, item) -> None:
+        self.selecao.value = item.id
+        if self.selecao.text is not None:
+            self.selecao.text = item.rotulo            # o texto exibido acompanha a escolha (ver _valor_confirmado)
+        self._atualizar_selecao()
+        self.carregar_lista_visual()
+
+    def _extrato_da_linha(self, item) -> list:
+        async def abrir(e) -> None:
+            self._escolher_item(item)
+            await self.ver_extrato(None)
+        return [ft.OutlinedButton("Extrato", icon=ft.Icons.RECEIPT_LONG, on_click=abrir, tooltip=f"Ver extrato de {item.titulo}",
+                                  style=estilo_secundario())]
+
     async def ver_extrato(self, e) -> None:
         item = self._item_selecionado()
         if item is None:
             self.page.update()
             return
+        self.modo = None                                # o extrato fica no alto: formulários não relacionados se recolhem
+        self._aplicar_modo()
         await self.extrato.abrir(item.id)
 
     def _selecao_id(self) -> str | None:
         return _valor_confirmado(self.selecao)
 
     def carregar_lista_visual(self) -> None:
-        self.lista.controls = [linha_cadastro(i.titulo, i.situacao, i.ativo,
-                                              detalhe=f"{i.tipo} · saldo inicial {i.saldo_inicial} · aberta em {i.data_abertura}",
-                                              selecionado=i.id == self._selecao_id()) for i in self.itens] or [
-            _vazio("Nenhuma conta aberta. Abra a primeira acima.")]
+        self.lista.controls = self._linhas(
+            detalhe=lambda i: f"{i.tipo} · saldo inicial {i.saldo_inicial} · aberta em {i.data_abertura}",
+            extras=self._extrato_da_linha, vazio='Nenhuma conta aberta. Use "Nova conta" para abrir a primeira.')
 
     def _renomear(self):
         return self.adaptador.renomear(self.nome_id, self._selecao_id(), self.novo_nome.value or "")
@@ -354,49 +474,222 @@ class SecaoContas(_SecaoBase):
         self.carregar()
         # Os dois painéis ficam empilhados (e não lado a lado): o Flutter percorre o foco por posição, e em duas colunas a ordem
         # de Tab alternava entre abrir e gerenciar conta. Empilhados, o foco segue a ordem do formulário, em qualquer largura.
+        self.painel_novo = painel("Abrir conta", [
+            ft.ResponsiveRow([self.nome, _campo_largo(self.tipo, COL_DUAS), self.saldo, self.data],
+                             spacing=12, run_spacing=12),
+            ft.Row([self.btn_previa, self.btn_confirmar, self.btn_fechar_novo], wrap=True, spacing=tokens.ESPACO_S), self.previa,
+            self.slots["cadastro"]],
+            "O saldo inicial entra no saldo da conta e, com a data de abertura, não pode ser alterado depois. "
+            "Depois disso o saldo só muda por entradas e pagamentos.")
+        self.painel_editar = painel("Editar conta", [
+            _campo_largo(self.selecao, COL_INTEIRA), self.selecionado, self.novo_nome,
+            ft.Row([self.btn_salvar, self.btn_ativar, self.btn_inativar, self.btn_extrato, self.btn_fechar_editar], wrap=True,
+                   spacing=tokens.ESPACO_S), self.slots["gerenciar"]],
+            "Só o nome pode ser editado: o saldo inicial e a data de abertura não mudam. Conta inativa não aparece para novas "
+            "entradas e pagamentos; o histórico continua com o nome. \"Ver extrato\" mostra as movimentações e o saldo da conta.")
+        self._aplicar_modo()
         return ft.Column([
-            painel("Abrir conta", [
-                ft.ResponsiveRow([self.nome, _campo_largo(self.tipo, COL_DUAS), self.saldo, self.data],
-                                 spacing=12, run_spacing=12),
-                ft.Row([self.btn_previa, self.btn_confirmar], wrap=True, spacing=tokens.ESPACO_S), self.previa,
-                self.slots["cadastro"]],
-                "O saldo inicial entra no saldo da conta e, com a data de abertura, não pode ser alterado depois. "
-                "Depois disso o saldo só muda por entradas e pagamentos."),
-            painel("Gerenciar conta", [_campo_largo(self.selecao, COL_INTEIRA), self.selecionado, self.novo_nome,
-                                       ft.Row([self.btn_salvar, self.btn_ativar, self.btn_inativar, self.btn_extrato], wrap=True, spacing=tokens.ESPACO_S),
-                                       self.slots["gerenciar"]],
-                   "Conta inativa não aparece para novas entradas e pagamentos; o histórico continua com o nome. "
-                   "\"Ver extrato\" mostra as movimentações e o saldo da conta escolhida."),
+            ft.ResponsiveRow([self.busca, ft.Row([self.btn_novo], col={"xs": 12, "md": 6}, alignment=ft.MainAxisAlignment.END)],
+                             spacing=tokens.ESPACO_M, run_spacing=tokens.ESPACO_S, vertical_alignment=ft.CrossAxisAlignment.END),
+            self.painel_novo,
+            self.painel_editar,
             self.extrato.construir(),
             painel("Contas financeiras", [self.slots["lista"], self.lista]),
         ], spacing=tokens.ESPACO_L, scroll=ft.ScrollMode.AUTO, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
 
+NATUREZAS_OPCOES = (("ambos", "Recebe e paga"), ("saida", "Só paga"), ("entrada", "Só recebe"))
+
+
 class SecaoMeios:
+    """Meios de pagamento (FIN-02): lista com Editar e Inativar/Reativar por linha, "Novo meio" e busca. Só o meio comum e sem
+    marca de cheque é editável; cheque continua sem fluxo. A natureza só muda enquanto o meio não foi usado."""
+
     def __init__(self, page, repo, *, ao_alterar: Callable[[], None]):
         self.page, self.ao_alterar = page, ao_alterar
         self.adaptador = AdaptadorMeios(repo)
-        self.intencao = Intencao()
-        self.status = ft.Text(color=tema.SECUNDARIO)
+        self.intencao, self.novo_id, self.nome_id, self.natureza_id, self.situacao_id = (Intencao() for _ in range(5))
+        self.status = ft.Text(color=tema.SECUNDARIO, visible=False)
         self.faltam = ft.Text(color=tema.SECUNDARIO)
         self.lista = ft.Column(spacing=tokens.ESPACO_S)
         self.btn = ft.Button("Incluir os meios padrão que faltam", on_click=self.inicializar, style=estilo_primario())
+        self.itens: tuple = ()
+        self.sel_id: str | None = None
+        self.modo: str | None = None
+        self.busca = ft.TextField(label="Buscar", on_change=self.buscou, col={"xs": 12, "md": 6})
+        self.btn_novo = ft.Button("Novo meio", icon=ft.Icons.ADD, on_click=self.novo, style=estilo_primario())
+        self.btn_recarregar = ft.OutlinedButton("Tentar novamente", on_click=self.recarregar, visible=False, style=estilo_secundario())
+        self.valido = True                           # False enquanto a última leitura falhou: nenhuma escrita parte da lista
+        self.nome = ft.TextField(label="Nome do meio de pagamento")
+        self.natureza = ft.Dropdown(label="O que o meio faz", value="ambos", options=[
+            ft.dropdown.Option(key=k, text=t) for k, t in NATUREZAS_OPCOES])
+        self.btn_cadastrar = ft.Button("Cadastrar meio", on_click=self.cadastrar, style=estilo_primario())
+        self.btn_fechar_novo = ft.OutlinedButton("Fechar", on_click=self.fechar_painel, style=estilo_secundario())
+        self.selecionado = ft.Text("", weight=ft.FontWeight.W_600, color=tema.TEXTO)
+        self.novo_nome = ft.TextField(label="Novo nome")
+        self.nova_natureza = ft.Dropdown(label="O que o meio faz", options=[ft.dropdown.Option(key=k, text=t) for k, t in NATUREZAS_OPCOES])
+        self.aviso_natureza = ft.Text(color=tema.SECUNDARIO, visible=False)
+        self.btn_salvar_nome = ft.Button("Salvar novo nome", on_click=self.renomear, style=estilo_primario())
+        self.btn_salvar_natureza = ft.Button("Salvar", on_click=self.alterar_natureza, style=estilo_primario())
+        self.btn_fechar_editar = ft.OutlinedButton("Fechar", on_click=self.fechar_painel, style=estilo_secundario())
+        self.painel_novo: ft.Container | None = None
+        self.painel_editar: ft.Container | None = None
 
+    # ------------------------------------------------------------------ leitura e desenho
     def carregar(self) -> None:
         lista, erro = ler_seguro(self.adaptador.listar)
         if erro:
-            _informar(self.status, erro)
+            self._invalidar(erro)
             return
-        self.lista.controls = [linha_cadastro(m.nome, m.situacao, m.ativo,
-                                              detalhe=f"{m.natureza} · {m.tipo}" + (f" · {m.observacao}" if m.observacao else ""))
-                               for m in lista.itens] or [_vazio("Nenhum meio de pagamento cadastrado.")]
+        self.valido = True
+        for b in (self.btn_novo, self.btn_cadastrar, self.btn_salvar_nome):
+            b.disabled = False
+        self.btn_recarregar.visible = False
+        self.itens = lista.itens
+        if self.sel_id not in {m.id for m in self.itens}:
+            self.sel_id = None
+            if self.modo == "editar":
+                self.modo = None
         self.btn.disabled = not lista.faltantes
         self.faltam.value = (f"Faltam no catálogo padrão: {', '.join(lista.faltantes)}." if lista.faltantes
                              else "Todos os meios padrão já existem.")
+        self._atualizar_edicao()
+        self.carregar_lista_visual()
+        self._aplicar_modo()
+
+    def _invalidar(self, erro: Desfecho) -> None:
+        """Falha de leitura: nada da lista antiga fica na tela nem pode ser usado para escrever; "Tentar novamente" recupera."""
+        self.valido = False
+        self.itens, self.sel_id, self.modo = (), None, None
+        self.adaptador._visao = None
+        for campo in (self.nome, self.novo_nome):
+            campo.value = ""
+        self.nova_natureza.value = None
+        self.selecionado.value = "Nenhum meio selecionado"
+        self.faltam.value = ""
+        for b in (self.btn, self.btn_novo, self.btn_cadastrar, self.btn_salvar_nome, self.btn_salvar_natureza):
+            b.disabled = True
+        self.btn_recarregar.visible = True
+        self.lista.controls = [_vazio("Não foi possível carregar os meios de pagamento. Use \"Tentar novamente\".")]
+        self._aplicar_modo()
+        self.status.value, self.status.color, self.status.visible = MENSAGEM_FALHA_DE_LEITURA, tema.ALERTA, True
+
+    async def recarregar(self, e) -> None:
+        self.carregar()
+        self.page.update()
+
+    def _item(self):
+        return next((m for m in self.itens if m.id == self.sel_id), None)
+
+    def _atualizar_edicao(self) -> None:
+        m = self._item()
+        self.selecionado.value = f"Selecionado: {m.nome} · {m.situacao}" if m else "Nenhum meio selecionado"
+        self.nova_natureza.value = m.natureza_chave if m else None
+        self.nova_natureza.disabled = not (m and m.natureza_editavel)
+        self.btn_salvar_natureza.disabled = self.nova_natureza.disabled
+        self.aviso_natureza.value = ("" if not m or m.natureza_editavel else
+                                     "O meio já foi usado em movimentações: só o nome pode mudar." if m.editavel
+                                     else "Este meio não pode ser editado.")
+        self.aviso_natureza.visible = bool(self.aviso_natureza.value)
+
+    def _acoes(self, m) -> list:
+        async def editar(e) -> None:
+            self.sel_id = m.id
+            self._limpar_status()
+            self.novo_nome.value = m.nome
+            self._atualizar_edicao()
+            self.modo = "editar"
+            self.carregar_lista_visual()
+            self._aplicar_modo()
+            self.page.update()
+
+        async def alternar(e) -> None:
+            self.sel_id = m.id
+            d = self.adaptador.alterar_situacao(self.situacao_id, m.id, not m.ativo)
+            self._depois(d, self.situacao_id)
+
+        acoes = []
+        if m.editavel:
+            acoes.append(ft.OutlinedButton("Editar", icon=ft.Icons.EDIT, on_click=editar, tooltip=f"Editar {m.nome}",
+                                           style=estilo_secundario()))
+        acoes.append(ft.OutlinedButton("Reativar" if not m.ativo else "Inativar", on_click=alternar,
+                                       icon=ft.Icons.PLAY_CIRCLE if not m.ativo else ft.Icons.PAUSE_CIRCLE,
+                                       tooltip=f"{'Reativar' if not m.ativo else 'Inativar'} {m.nome}", style=estilo_secundario()))
+        return acoes
+
+    def carregar_lista_visual(self) -> None:
+        termo = (self.busca.value or "").strip().casefold()
+        itens = [m for m in self.itens if termo in f"{m.nome} {m.natureza} {m.tipo}".casefold()]
+        if not itens:
+            self.lista.controls = [_vazio("Nenhum resultado para a busca." if self.itens else "Nenhum meio de pagamento cadastrado.")]
+            return
+        self.lista.controls = [linha_cadastro(
+            m.nome, m.situacao, m.ativo, selecionado=m.id == self.sel_id and self.modo == "editar", acoes=self._acoes(m),
+            detalhe=f"{m.natureza} · {m.tipo}" + (f" · {m.observacao}" if m.observacao else "")) for m in itens]
+
+    def _aplicar_modo(self) -> None:
+        if self.painel_novo is not None:
+            self.painel_novo.visible = self.modo == "novo"
+        if self.painel_editar is not None:
+            self.painel_editar.visible = self.modo == "editar"
+
+    def _depois(self, d: Desfecho, intencao: Intencao, *limpar: ft.TextField) -> None:
+        _informar(self.status, d)
+        self.status.visible = bool(self.status.value)
+        if d.ok:
+            _renovar(intencao)
+            for campo in limpar:
+                campo.value = ""
+            self.carregar()
+            self.ao_alterar()
+        elif d.recarregar:
+            self.carregar()
+        self.page.update()
+
+    # ------------------------------------------------------------------ ações
+    def _limpar_status(self) -> None:
+        self.status.value, self.status.visible = "", False
+
+    async def novo(self, e) -> None:
+        if not self.valido:
+            return
+        self._limpar_status()
+        self.modo = "novo"
+        self._aplicar_modo()
+        self.page.update()
+
+    async def fechar_painel(self, e) -> None:
+        self._limpar_status()
+        self.modo = None
+        self.carregar_lista_visual()
+        self._aplicar_modo()
+        self.page.update()
+
+    async def buscou(self, e) -> None:
+        self.carregar_lista_visual()
+        self.page.update()
+
+    async def cadastrar(self, e) -> None:
+        if not self.valido:
+            return
+        self._depois(self.adaptador.cadastrar(self.novo_id, self.nome.value or "", self.natureza.value), self.novo_id, self.nome)
+
+    async def renomear(self, e) -> None:
+        if not self.valido:
+            return
+        self._depois(self.adaptador.renomear(self.nome_id, self.sel_id, self.novo_nome.value or ""), self.nome_id)
+
+    async def alterar_natureza(self, e) -> None:
+        if not self.valido:
+            return
+        self._depois(self.adaptador.alterar_natureza(self.natureza_id, self.sel_id, self.nova_natureza.value), self.natureza_id)
 
     async def inicializar(self, e) -> None:
+        if not self.valido:
+            return
         d = self.adaptador.inicializar_padrao(self.intencao)
         _informar(self.status, d)
+        self.status.visible = bool(self.status.value)
         if d.ok:
             _renovar(self.intencao)
             self.carregar()
@@ -405,11 +698,27 @@ class SecaoMeios:
 
     def construir(self) -> ft.Column:
         self.carregar()
+        self.painel_novo = painel("Cadastrar meio de pagamento", [
+            self.nome, _campo_largo(self.natureza, COL_INTEIRA),
+            ft.Row([self.btn_cadastrar, self.btn_fechar_novo], wrap=True, spacing=tokens.ESPACO_S)],
+            "O meio novo é sempre comum. Nomes repetidos e o nome \"Cheque\" não são aceitos.")
+        self.painel_editar = painel("Editar meio de pagamento", [
+            self.selecionado, self.novo_nome, ft.Row([self.btn_salvar_nome], wrap=True),
+            _campo_largo(self.nova_natureza, COL_INTEIRA), self.aviso_natureza,
+            ft.Row([self.btn_salvar_natureza, self.btn_fechar_editar], wrap=True, spacing=tokens.ESPACO_S)],
+            "O tipo (comum ou cheque) nunca muda. A natureza só muda enquanto o meio não foi usado em pagamentos nem entradas.")
+        self._aplicar_modo()
         return ft.Column([
-            painel("Meios de pagamento", [self.faltam, ft.Row([self.btn], wrap=True), self.status],
-                   "Os meios existentes não são alterados nem reclassificados. Cheque ainda não tem fluxo nesta versão; "
-                   "meios personalizados não podem ser criados."),
-            painel("Meios cadastrados", [self.lista]),
+            ft.ResponsiveRow([self.busca, ft.Row([self.btn_recarregar, self.btn_novo], col={"xs": 12, "md": 6}, alignment=ft.MainAxisAlignment.END,
+                                                  wrap=True)],
+                             spacing=tokens.ESPACO_M, run_spacing=tokens.ESPACO_S, vertical_alignment=ft.CrossAxisAlignment.END),
+            self.status,
+            self.painel_novo,
+            self.painel_editar,
+            painel("Meios cadastrados", [self.lista], "Inativar impede novos lançamentos com o meio; o histórico não muda. "
+                                                      "Cheque ainda não tem fluxo nesta versão."),
+            painel("Catálogo padrão", [self.faltam, ft.Row([self.btn], wrap=True)],
+                   "Inclui só os meios padrão que faltam; os existentes não são alterados nem reclassificados."),
         ], spacing=tokens.ESPACO_L, scroll=ft.ScrollMode.AUTO, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
 

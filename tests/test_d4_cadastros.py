@@ -144,9 +144,9 @@ def test_estados_vazios_convidam_a_primeira_acao_e_nao_deixam_a_lista_sem_conteu
         a.carregar()
         app.funcionarios.carregar()
         assert "Cadastre o primeiro funcionário para começar." in _textos_visiveis(app.funcionarios.lista)
-        assert "Nenhum fornecedor cadastrado. Cadastre o primeiro acima." in _textos_visiveis(a.fornecedores.lista)
-        assert "Nenhum categoria cadastrado. Cadastre o primeiro acima." in _textos_visiveis(a.categorias.lista)
-        assert "Nenhuma conta aberta. Abra a primeira acima." in _textos_visiveis(a.contas.lista)
+        assert "Nenhum fornecedor cadastrado. Use \"Novo fornecedor\" para cadastrar o primeiro." in _textos_visiveis(a.fornecedores.lista)
+        assert "Nenhum categoria cadastrado. Use \"Novo categoria\" para cadastrar o primeiro." in _textos_visiveis(a.categorias.lista)
+        assert "Nenhuma conta aberta. Use \"Nova conta\" para abrir a primeira." in _textos_visiveis(a.contas.lista)
         assert "Nenhum meio de pagamento cadastrado." in _textos_visiveis(a.meios.lista)
         assert not a.meios.btn.disabled and "Faltam no catálogo padrão" in a.meios.faltam.value     # configuração inicial preservada
     finally:
@@ -159,6 +159,8 @@ def test_formulario_de_abertura_de_conta_fica_em_duas_colunas_na_ordem_de_foco_d
     try:
         c = app.area_cadastros.contas
         app.area_cadastros.mostrar(3)                                                       # seção invisível não é percorrida
+        c.modo = "novo"                                                                     # FIN-02: formulário recolhido até "Nova conta"
+        c._aplicar_modo()
         linha = next(x for x in _percorrer(app.area_cadastros.secoes[3]) if isinstance(x, ft.ResponsiveRow)
                      and any(y is c.nome for y in x.controls))
         campos = [next((y for y in _percorrer(ctl) if y in (c.nome, c.tipo, c.saldo, c.data)), None) for ctl in linha.controls]

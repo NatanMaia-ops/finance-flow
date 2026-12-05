@@ -4,7 +4,8 @@ Só convertem entradas e saídas: quem valida e grava é o serviço (``aplicacao
 ``aplicacao/contas_financeiras.py``), que recusa de novo o que a tela deixar passar. Os itens são identificados pelo ``id``
 real; o nome é só rótulo (nomes repetidos são permitidos e o serviço os desambigua com ``(n)``). Renomear e mudar a situação
 exigem a revisão e a cabeça da última lista vista, guardadas aqui; sem lista vista a operação é recusada e a tela recarrega.
-Toda escrita passa por ``Intencao`` (um ``operation_id`` por intenção, nenhum envio em paralelo). Não há exclusão. A abertura
+Toda escrita passa por ``Intencao`` (um ``operation_id`` por intenção, nenhum envio em paralelo). Não há exclusão (FIN-02: ver
+``docs/FIN02_CADASTROS.md``). A abertura
 de conta é em duas etapas, como no serviço: prévia com as consequências e confirmação explícita.
 """
 from __future__ import annotations
@@ -14,8 +15,9 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Callable
 
-from ..aplicacao.cadastros import MEIOS_PADRAO, ServicoCategorias, ServicoFornecedores, ServicoMeiosPagamento
+from ..aplicacao.cadastros import MEIOS_PADRAO, chave_nome_meio, ServicoCategorias, ServicoFornecedores, ServicoMeiosPagamento
 from ..aplicacao.contas_financeiras import PreviaAberturaConta, ServicoContasFinanceiras
+from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite
 from .fluxos import _preparar_intencao
 from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais
@@ -246,37 +248,99 @@ class ItemMeio:
     situacao: str
     ativo: bool
     observacao: str
+    natureza_chave: str = "ambos"     # entrada, saida ou ambos (o texto de ``natureza`` é só rótulo)
+    editavel: bool = False            # comum e sem marca de cheque: pode ser renomeado
+    natureza_editavel: bool = False   # editável e ainda sem pagamento nem entrada
+    padrao: bool = False              # meio padrão do sistema (nome reservado com a natureza e o tipo do padrão)
+    incompativel: bool = False        # nome reservado com natureza ou tipo diferentes do padrão
 
 
 @dataclass(frozen=True)
 class ListaMeiosVisao:
     itens: tuple[ItemMeio, ...]
     faltantes: tuple[str, ...]        # nomes do catálogo padrão que ainda não existem (sem distinguir maiúsculas)
+    revisao: int = 0
+    cabeca: str = ""
 
 
 class AdaptadorMeios:
     def __init__(self, repo: RepositorioSqlite):
         self._svc = ServicoMeiosPagamento(repo)
+        self._visao: tuple[int, str] | None = None
 
     def listar(self) -> ListaMeiosVisao:
         lista = self._svc.listar_meios(incluir_inativos=True)
+        self._visao = (lista.revisao, lista.cabeca)
+        em_uso = self._svc.meios_em_uso()
+        bloqueados = domain.meios_com_indicio_de_cheque(self._svc.repo.carregar().ledger)
         itens = []
         for m in lista.itens:
-            obs = ("Ainda não tem fluxo nesta versão." if m.eh_cheque
+            editavel = (m.tipo_instrumento == domain.TipoInstrumento.COMUM.value and m.id not in bloqueados
+                        and not m.padrao and not m.incompativel_padrao)
+            obs = (("Meio padrão do sistema. " if m.padrao else "") + "Ainda não tem fluxo nesta versão." if m.eh_cheque
+                   else "Nome reservado, mas diferente do padrão: não pode ser editado." if m.incompativel_padrao
+                   else "Meio padrão do sistema." if m.padrao
                    else "" if m.elegivel_pagamento_comum or not m.ativo
                    else "Só recebimento." if m.natureza == "entrada" else "")
             itens.append(ItemMeio(m.id, m.nome, _NATUREZA.get(m.natureza, m.natureza), _TIPO.get(m.tipo_instrumento, m.tipo_instrumento),
-                                  "Ativo" if m.ativo else "Inativo", m.ativo, obs))
-        existentes = {m.nome.strip().casefold() for m in lista.itens}
-        faltantes = tuple(nome for _, nome, _, _ in MEIOS_PADRAO if nome.strip().casefold() not in existentes)
-        return ListaMeiosVisao(tuple(itens), faltantes)
+                                  "Ativo" if m.ativo else "Inativo", m.ativo, obs, m.natureza, editavel,
+                                  editavel and m.id not in em_uso, m.padrao, m.incompativel_padrao))
+        existentes = {chave_nome_meio(m.nome) for m in lista.itens}
+        faltantes = tuple(nome for _, nome, _, _ in MEIOS_PADRAO if chave_nome_meio(nome) not in existentes)
+        return ListaMeiosVisao(tuple(itens), faltantes, lista.revisao, lista.cabeca)
+
+    def _precondicao(self):
+        return self._visao
+
+    def cadastrar(self, intencao: Intencao, nome: str, natureza: str | None) -> Desfecho:
+        if not natureza:
+            return Desfecho(False, "aviso", "Escolha o que o meio faz: recebe, paga ou ambos.")
+        d, _ = rodar(intencao, lambda op: self._svc.cadastrar_meio(operation_id=op, nome=nome, natureza=natureza),
+                     lambda r: "Meio de pagamento cadastrado.")
+        return d
+
+    def renomear(self, intencao: Intencao, meio_id: str | None, nome: str) -> Desfecho:
+        if not meio_id:
+            return _ESCOLHA
+        if self._visao is None:
+            return _SEM_LISTA
+        revisao, cabeca = self._visao
+        d, _ = rodar(intencao, lambda op: self._svc.renomear_meio(
+            operation_id=op, meio_id=meio_id, nome=nome, esperado_revisao=revisao, esperado_cabeca=cabeca),
+            lambda r: "Nome do meio alterado.")
+        return _sem_previa(d)
+
+    def alterar_natureza(self, intencao: Intencao, meio_id: str | None, natureza: str | None) -> Desfecho:
+        if not meio_id or not natureza:
+            return _ESCOLHA
+        if self._visao is None:
+            return _SEM_LISTA
+        revisao, cabeca = self._visao
+        d, _ = rodar(intencao, lambda op: self._svc.alterar_natureza_meio(
+            operation_id=op, meio_id=meio_id, natureza=natureza, esperado_revisao=revisao, esperado_cabeca=cabeca),
+            lambda r: "O que o meio faz foi alterado.")
+        return _sem_previa(d)
+
+    def alterar_situacao(self, intencao: Intencao, meio_id: str | None, ativo: bool) -> Desfecho:
+        if not meio_id:
+            return _ESCOLHA
+        if self._visao is None:
+            return _SEM_LISTA
+        revisao, cabeca = self._visao
+        d, _ = rodar(intencao, lambda op: self._svc.alterar_situacao_meio(
+            operation_id=op, meio_id=meio_id, ativo=ativo, esperado_revisao=revisao, esperado_cabeca=cabeca),
+            lambda r: "Meio ativado." if ativo else "Meio inativado.")
+        return _sem_previa(d)
 
     def inicializar_padrao(self, intencao: Intencao) -> Desfecho:
         def texto(r) -> str:
             novos, antes = list(r.dados.get("inseridos", [])), list(r.dados.get("ja_existentes", []))
+            ruins = list(r.dados.get("incompativeis", []))
+            aviso = (f" Atenção: {', '.join(ruins)} já existe com natureza ou tipo diferentes do padrão e não foi alterado; "
+                     "procure o suporte." if ruins else "")
             if not novos:
-                return "Nada a incluir: todos os meios padrão já existiam."
+                return "Nada a incluir: todos os meios padrão já existiam." + aviso
             return f"{len(novos)} meio(s) incluído(s): {', '.join(novos)}." + (
-                f" Já existiam e não foram alterados: {', '.join(antes)}." if antes else "")
+                f" Já existiam e não foram alterados: {', '.join(antes)}." if antes else "") + aviso
         d, _ = rodar(intencao, lambda op: self._svc.inicializar_meios_padrao(operation_id=op), texto)
         return d

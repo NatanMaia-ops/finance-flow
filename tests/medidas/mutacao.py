@@ -1035,6 +1035,99 @@ MUTACOES_FIN01B = [
      '("extrato: divergencia", ', '("extrato: xdivergencia", ', ALVOS_FIN01B),
 ]
 
+# Cadastros FIN-02: meios de pagamento (servico, classificacao), adaptador e telas. Uso: ... mutacao.py --fin02
+F2_AD = RAIZ / "src" / "casa_v2" / "interface" / "cadastros.py"
+ALVOS_FIN02 = ["tests/test_fin02_meios.py", "tests/test_fin02_interface.py"]
+MUTACOES_FIN02 = [
+    ("F1 nome repetido de meio aceito", CAD,
+     "if any(m.id != exceto and m.nome.strip().casefold() == chave for m in ledger.meios):", "if False:", ALVOS_FIN02),
+    ("F2 duplicidade de meio sensivel a maiusculas", CAD,
+     "m.nome.strip().casefold() == chave for m in ledger.meios", "m.nome.strip() == chave for m in ledger.meios", ALVOS_FIN02),
+    ("F3 o proprio meio conta como repetido ao renomear", CAD,
+     "if any(m.id != exceto and m.nome", "if any(m.nome", ALVOS_FIN02),
+    ("F4 nome cheque aceito para meio", CAD,
+     'if chave == "cheque" or domain.is_cheque_name(nome):', "if False:", ALVOS_FIN02),
+    ("F5 meio de cheque ou indeterminado editavel", CAD,
+     "if meio.tipo_instrumento != domain.TipoInstrumento.COMUM.value or meio.id in domain.meios_com_indicio_de_cheque(ledger):",
+     "if False:", ALVOS_FIN02),
+    ("F6 natureza muda mesmo com movimentacoes", CAD,
+     "if any(p.meio_id == meio_id for p in ledger.pagamentos) or any(e.meio_id == meio_id for e in ledger.entradas):", "if False:", ALVOS_FIN02),
+    ("F7 natureza ignora o uso em entradas", CAD,
+     " or any(e.meio_id == meio_id for e in ledger.entradas):", ":", ALVOS_FIN02),
+    ("F8 meio novo nasce indeterminado", CAD,
+     "domain.MeioPagamento(meio_id, aparado, nat, True, domain.TipoInstrumento.COMUM.value)",
+     "domain.MeioPagamento(meio_id, aparado, nat, True, domain.TipoInstrumento.INDETERMINADO.value)", ALVOS_FIN02),
+    ("F9 meio novo nasce inativo", CAD,
+     "domain.MeioPagamento(meio_id, aparado, nat, True,", "domain.MeioPagamento(meio_id, aparado, nat, False,", ALVOS_FIN02),
+    ("F10 situacao repetida de meio aceita", CAD,
+     'raise domain.ValidationError("meio: situacao ja e a solicitada")', "pass", ALVOS_FIN02),
+    ("F11 renomear meio sem a precondicao de estado", CAD,
+     '{"meio_id": meio_id, "nome": aparado}\n\n        return self.repo.executar(operation_id=operation_id, tipo=tipo, request_hash=hash_pedido(tipo, pedido),\n'
+     '                                  transformar=transformar, esperado_revisao=esperado, esperado_cabeca=cabeca)',
+     '{"meio_id": meio_id, "nome": aparado}\n\n        return self.repo.executar(operation_id=operation_id, tipo=tipo, request_hash=hash_pedido(tipo, pedido),\n'
+     '                                  transformar=transformar)', ALVOS_FIN02),
+    ("F12 situacao do meio sem a precondicao de estado", CAD,
+     '{"meio_id": meio_id, "ativo": ativo}\n\n        return self.repo.executar(operation_id=operation_id, tipo=tipo, request_hash=hash_pedido(tipo, pedido),\n'
+     '                                  transformar=transformar, esperado_revisao=esperado, esperado_cabeca=cabeca)',
+     '{"meio_id": meio_id, "ativo": ativo}\n\n        return self.repo.executar(operation_id=operation_id, tipo=tipo, request_hash=hash_pedido(tipo, pedido),\n'
+     '                                  transformar=transformar)', ALVOS_FIN02),
+    ("F13 natureza do meio sem a precondicao de estado", CAD,
+     '{"meio_id": meio_id, "natureza": nat}\n\n        return self.repo.executar(operation_id=operation_id, tipo=tipo, request_hash=hash_pedido(tipo, pedido),\n'
+     '                                  transformar=transformar, esperado_revisao=esperado, esperado_cabeca=cabeca)',
+     '{"meio_id": meio_id, "natureza": nat}\n\n        return self.repo.executar(operation_id=operation_id, tipo=tipo, request_hash=hash_pedido(tipo, pedido),\n'
+     '                                  transformar=transformar)', ALVOS_FIN02),
+    ("F14 tipo de meio tratado como cadastral na pendencia", R,
+     '    "cadastrar_categoria",\n', '    "cadastrar_categoria",\n    "cadastrar_meio_pagamento",\n', ALVOS_FIN02),
+    ("F15 meio nao classificado como financeiro", R,
+     '    "cadastrar_meio_pagamento",\n    "renomear_meio_pagamento",\n', '    "renomear_meio_pagamento",\n', ALVOS_FIN02),
+    ("G1 Editar oferecido para meio nao editavel", TC,
+     "        if m.editavel:\n            acoes.append", "        if True:\n            acoes.append", ALVOS_FIN02),
+    ("G2 natureza do meio sempre editavel na tela", TC,
+     "self.nova_natureza.disabled = not (m and m.natureza_editavel)", "self.nova_natureza.disabled = False", ALVOS_FIN02),
+    ("G3 adaptador ignora o uso do meio", F2_AD,
+     "editavel and m.id not in em_uso, m.padrao", "editavel, m.padrao", ALVOS_FIN02),
+    ("G4 adaptador trata todo meio como editavel", F2_AD,
+     "editavel = (m.tipo_instrumento == domain.TipoInstrumento.COMUM.value and m.id not in bloqueados\n                        and not m.padrao and not m.incompativel_padrao)", "editavel = True", ALVOS_FIN02),
+    ("G5 acao da linha inverte a situacao pedida", TC,
+     "self._depois(self._alterar_situacao(not item.ativo), self.situacao_id, onde=\"lista\")",
+     "self._depois(self._alterar_situacao(item.ativo), self.situacao_id, onde=\"lista\")", ALVOS_FIN02),
+    ("G6 busca ignorada", TC,
+     "return [i for i in itens if termo in self._texto_de_busca(i)]", "return list(itens)", ALVOS_FIN02),
+    ("G7 extrato abre sem recolher os formularios", TC,
+     "        self.modo = None                                # o extrato fica no alto: formulários não relacionados se recolhem\n        self._aplicar_modo()\n", "", ALVOS_FIN02),
+    ("G8 Novo abre o formulario de edicao", TC,
+     '        self.modo = "novo"\n        self._aplicar_modo()\n        self.page.update()\n\n    async def fechar_painel(self, e) -> None:\n        self._limpar_status()\n        self.modo = None\n        self._aplicar_modo()',
+     '        self.modo = "editar"\n        self._aplicar_modo()\n        self.page.update()\n\n    async def fechar_painel(self, e) -> None:\n        self._limpar_status()\n        self.modo = None\n        self._aplicar_modo()', ALVOS_FIN02),
+    ("G9 meio duplicado sem mensagem propria", EXT_MSG,
+     '("meio.nome: ja existe", ', '("meio.nome: xja existe", ', ALVOS_FIN02),
+    ("G10 lista financeira nao relida apos alterar meio", TC,
+     "            self.carregar()\n            self.ao_alterar()\n        elif d.recarregar:\n            self.carregar()\n        self.page.update()\n\n    # ------------------------------------------------------------------ ações",
+     "            self.carregar()\n        elif d.recarregar:\n            self.carregar()\n        self.page.update()\n\n    # ------------------------------------------------------------------ ações", ALVOS_FIN02),
+    ("G11 mensagem anterior permanece ao abrir formulario", TC,
+     '        self.status.value = ""\n        self._mostrar_status("lista")', '        pass', ALVOS_FIN02),
+    ("G12 mensagem anterior permanece ao abrir formulario de meio", TC,
+     '        self.status.value, self.status.visible = "", False', '        pass', ALVOS_FIN02),
+]
+
+# Cadastros FIN-02-R2: nomes reservados dos meios padrao e falha de carregamento. Uso: ... mutacao.py --fin02r2
+ALVOS_FIN02R2 = ["tests/test_fin02_r2_meios_padrao.py", "tests/test_fin02_meios.py", "tests/test_fin02_interface.py"]
+MUTACOES_FIN02R2 = [
+    ('H1 nome reservado aceito para meio personalizado', CAD, '        if chave in NOMES_RESERVADOS:\n', '        if False:\n', ALVOS_FIN02R2),
+    ('H2 normalizacao do nome reservado sensivel a maiusculas', CAD, '    return nome.strip().casefold()\n', '    return nome.strip()\n', ALVOS_FIN02R2),
+    ('H3 meio padrao pode ser renomeado', CAD, '        if e_nome_reservado(meio.nome):\n            raise domain.ValidationError(\n', '        if False:\n            raise domain.ValidationError(\n', ALVOS_FIN02R2),
+    ('H4 natureza do meio padrao pode mudar', CAD, '            self._exigir_personalizado(antigo)\n            if any(p.meio_id == meio_id', '            if any(p.meio_id == meio_id', ALVOS_FIN02R2),
+    ('H5 inicializacao recria padrao inativo', CAD, '                if atual is not None:          # inclusive inativo', '                if atual is not None and atual.ativo:          # inclusive inativo', ALVOS_FIN02R2),
+    ('H6 inicializacao reativa padrao inativo', CAD, 'replace(ledger, meios=ledger.meios + tuple(novos)),', 'replace(ledger, meios=tuple(replace(m, ativo=True) for m in ledger.meios) + tuple(novos)),', ALVOS_FIN02R2),
+    ('H7 padrao incompativel aceito como valido', CAD, '    return definicao is not None and (meio.natureza, meio.tipo_instrumento) == (definicao[2], definicao[3])', '    return definicao is not None', ALVOS_FIN02R2),
+    ('H8 incompatibilidade nao informada pela inicializacao', CAD, '                    if not padrao_compativel(atual):\n                        incompativeis.append(nome)', '                    if False:\n                        incompativeis.append(nome)', ALVOS_FIN02R2),
+    ('H9 adaptador oferece edicao do meio padrao', F2_AD, '                        and not m.padrao and not m.incompativel_padrao)', '                        )', ALVOS_FIN02R2),
+    ('H10 falha de leitura mantem a lista antiga', TC, '        self.itens = ()\n        self.adaptador._visao = None                       # edições', '        self.adaptador._visao = None                       # edições', ALVOS_FIN02R2),
+    ('H11 falha de leitura dos meios mantem a lista antiga', TC, '        self.lista.controls = [_vazio("Não foi possível carregar os meios de pagamento. Use \\"Tentar novamente\\".")]\n', '        pass\n', ALVOS_FIN02R2),
+    ('H12 meios continuam validos apos falha de leitura', TC, '        self.valido = False\n', '        self.valido = True\n', ALVOS_FIN02R2),
+    ('H13 cadastro de meio sem a guarda de lista invalida', TC, '    async def cadastrar(self, e) -> None:\n        if not self.valido:\n            return\n        self._depois(self.adaptador.cadastrar(', '    async def cadastrar(self, e) -> None:\n        self._depois(self.adaptador.cadastrar(', ALVOS_FIN02R2),
+    ('H14 meios nao voltam a ser validos apos nova leitura', TC, '        self.valido = True\n        for b in (self.btn_novo', '        for b in (self.btn_novo', ALVOS_FIN02R2),
+]
+
 ISOLADO = "CDL_MUTACAO_ISOLADO"
 TOKEN = "CDL_MUTACAO_TOKEN"
 MARCA = ".cdl-mutacao-snapshot.json"      # criada so por executar_isolado, na raiz da copia
@@ -1204,7 +1297,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

@@ -517,13 +517,20 @@ def test_b1_contas_abertura_e_edicao_ficam_empilhadas_e_a_ordem_de_foco_e_a_do_f
         c = app.area_cadastros.contas
         app.area_cadastros.mostrar(3)                                            # a seção precisa estar visível para ser percorrida
         raiz = app.area_cadastros.secoes[3]
-        alvos = [c.nome, c.tipo, c.saldo, c.data, c.btn_previa, c.btn_confirmar, c.selecao, c.novo_nome, c.btn_salvar]
-        assert _ordem_de_foco(raiz, alvos) == list(range(len(alvos)))            # abrir conta inteira, depois gerenciar conta
-        # nenhum ResponsiveRow/Row coloca os dois painéis lado a lado (em duas colunas o Tab alternava entre eles)
-        for ctl in _percorrer(raiz):
-            if isinstance(ctl, (ft.Row, ft.ResponsiveRow)):
-                dentro = [x for x in _percorrer(ctl) if x is c.nome or x is c.novo_nome]
-                assert len(dentro) < 2, "abertura e edição de conta no mesmo Row"
+        # FIN-02: um formulário aberto por vez; em cada modo a ordem de foco é a do formulário
+        for modo, alvos in (("novo", [c.nome, c.tipo, c.saldo, c.data, c.btn_previa, c.btn_confirmar]),
+                            ("editar", [c.selecao, c.novo_nome, c.btn_salvar])):
+            c.modo = modo
+            c._aplicar_modo()
+            assert _ordem_de_foco(raiz, alvos) == list(range(len(alvos))), modo
+            # nenhum ResponsiveRow/Row coloca os dois painéis lado a lado (em duas colunas o Tab alternava entre eles)
+            for ctl in _percorrer(raiz):
+                if isinstance(ctl, (ft.Row, ft.ResponsiveRow)):
+                    dentro = [x for x in _percorrer(ctl) if x is c.nome or x is c.novo_nome]
+                    assert len(dentro) < 2, "abertura e edição de conta no mesmo Row"
+        c.modo = None
+        c._aplicar_modo()
+        assert not any(x in (c.nome, c.novo_nome) for x in _percorrer(raiz))          # recolhidos: fora da ordem de foco
     finally:
         repo.fechar()
 

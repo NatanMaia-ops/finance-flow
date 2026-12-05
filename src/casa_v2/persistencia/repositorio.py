@@ -53,6 +53,10 @@ TIPOS_FINANCEIROS = frozenset({
     "abrir_conta_financeira",
     "renomear_conta_financeira",
     "alterar_situacao_conta_financeira",
+    "cadastrar_meio_pagamento",
+    "renomear_meio_pagamento",
+    "alterar_situacao_meio_pagamento",
+    "alterar_natureza_meio_pagamento",
 })
 # Durante a pendência, um tipo cadastral só pode alterar estas tabelas. A classificação por tipo é um NOME informado por
 # quem chama: sem esta conferência, um serviço financeiro poderia gravar obrigações e pagamentos sob um tipo cadastral.

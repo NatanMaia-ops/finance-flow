@@ -116,7 +116,8 @@ def selo(texto: str, icone, *, cor: str = tema.SECUNDARIO, fundo: str = tema.HOV
         bgcolor=fundo, border_radius=tokens.RAIO_CONTROLE)
 
 
-def linha_cadastro(titulo: str, situacao: str, ativo: bool, *, detalhe: str = "", selecionado: bool = False) -> ft.Container:
+def linha_cadastro(titulo: str, situacao: str, ativo: bool, *, detalhe: str = "", selecionado: bool = False,
+                   acoes: list | None = None) -> ft.Container:
     """Linha de listagem dos Cadastros (D4): identificação principal, detalhe secundário e situação por selo (ícone + TEXTO).
 
     Ativo em verde discreto; inativo em tratamento neutro, com o texto ainda legível (SECUNDARIO sobre HOVER). O item escolhido no
@@ -135,6 +136,9 @@ def linha_cadastro(titulo: str, situacao: str, ativo: bool, *, detalhe: str = ""
          ft.Row(marcas, wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_S, alignment=ft.MainAxisAlignment.START,
                 col={"xs": 12, "md": 4})],
         spacing=tokens.ESPACO_M, run_spacing=tokens.ESPACO_S, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+    if acoes:          # FIN-02: ações do registro (editar, inativar/reativar...), abaixo da identificação e do selo
+        corpo = ft.Column([corpo, ft.Row(acoes, wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_S)],
+                          spacing=tokens.ESPACO_S)
     return cartao_interno(corpo, fundo=tema.HOVER if selecionado else tema.SUPERFICIE,
                           borda=ft.Border.all(2 if selecionado else 1, tema.DOURADO if selecionado else tema.BORDA))
 

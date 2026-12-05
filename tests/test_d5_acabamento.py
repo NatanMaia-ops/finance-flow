@@ -145,14 +145,20 @@ def test_mensagem_de_validacao_aparece_so_dentro_do_painel_que_a_originou(tmp_pa
             par = s.par
             cadastrar, gerenciar = par.esquerdo, par.direito
             assert not s.status.visible and not any(sl.controls for sl in s.slots.values())
+            s.modo = "novo"                                                 # FIN-02: o formulário precisa estar aberto
+            s._aplicar_modo()
             s.nome.value = "   "
             await s.cadastrar(None)                                         # nome inválido: o erro nasce do formulário de cadastro
             assert s.status.visible and s.status.color == tema.ALERTA and "nválido" in s.status.value
             assert _contem(cadastrar, s.status) and not _contem(gerenciar, s.status)
             assert s.slots["cadastro"].controls == [s.status] and s.slots["gerenciar"].controls == [] and s.slots["lista"].controls == []
             assert s.nome.value == "   "                                    # os campos ficam como estavam
+            s.modo = "editar"
+            s._aplicar_modo()
             await s.renomear(None)                                          # sem item escolhido: o erro é do gerenciamento
             assert s.status.value == "Escolha um item da lista." and _contem(gerenciar, s.status) and not _contem(cadastrar, s.status)
+            s.modo = "novo"
+            s._aplicar_modo()
             s.nome.value = "Fornecedor D5"
             await s.cadastrar(None)
             assert s.status.color == tema.SUCESSO and _contem(cadastrar, s.status) and not _contem(gerenciar, s.status)
@@ -173,9 +179,13 @@ def test_mensagens_de_contas_ficam_em_abrir_ou_em_gerenciar_conforme_a_origem(tm
             secao = app.area_cadastros.secoes[3]
             paineis = [x for x in secao.controls if isinstance(x, ft.Container)]
             abrir, gerenciar = paineis[0], paineis[1]
+            c.modo = "novo"
+            c._aplicar_modo()
             c.nome.value, c.saldo.value = "Conta D5", "abc"
             await c.gerar_previa(None)
             assert c.status.visible and _contem(abrir, c.status) and not _contem(gerenciar, c.status)
+            c.modo = "editar"
+            c._aplicar_modo()
             await c.renomear(None)
             assert c.status.value == "Escolha um item da lista." and _contem(gerenciar, c.status) and not _contem(abrir, c.status)
         finally:

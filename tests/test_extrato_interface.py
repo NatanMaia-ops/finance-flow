@@ -58,7 +58,7 @@ def _botoes(raiz):
 
 
 # ------------------------------------------------------------------ ação "Ver extrato"
-def test_ver_extrato_so_aparece_com_uma_conta_escolhida_e_fica_em_gerenciar_conta(tmp_path):
+def test_ver_extrato_so_aparece_com_uma_conta_escolhida_e_fica_em_editar_conta(tmp_path):
     repo, pagina, app = _app(tmp_path)
     try:
         contas = app.area_cadastros.contas
@@ -67,7 +67,9 @@ def test_ver_extrato_so_aparece_com_uma_conta_escolhida_e_fica_em_gerenciar_cont
         _rodar(contas.selecionou(None))
         assert contas.btn_extrato.visible is True and contas.btn_extrato.content == "Ver extrato"
         corpo = contas.construir()
-        gerenciar = next(c for c in corpo.controls if "Gerenciar conta" in _textos_visiveis(c))
+        contas.modo = "editar"                                                   # FIN-02: o painel só aparece quando aberto
+        contas._aplicar_modo()
+        gerenciar = next(c for c in corpo.controls if "Editar conta" in _textos_visiveis(c))
         assert contas.btn_extrato in list(_percorrer(gerenciar))
         contas.selecao.value = None
         _rodar(contas.selecionou(None))

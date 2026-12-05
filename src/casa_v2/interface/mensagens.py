@@ -34,6 +34,19 @@ _REGRAS_NEGOCIO = (
     ("extrato: inicio posterior a referencia", "A data inicial não pode ser depois de hoje."),
     ("extrato: periodo anterior a abertura", "O período termina antes da abertura da conta."),
     ("extrato: conta aberta depois", "Esta conta ainda não estava aberta na data de referência."),
+    # Meios de pagamento (FIN-02): vêm antes das regras gerais (que falam de meio, cheque e situação).
+    ("meio.nome: reservado", "Este nome é de um meio padrão do sistema e não pode ser usado."),
+    ("meio: meio padrao nao pode", "Meio padrão do sistema: só pode ser inativado ou reativado."),
+    ("meio: nome reservado com natureza", "Este meio tem nome de meio padrão, mas natureza ou tipo diferentes do padrão. "
+     "Ele não pode ser editado aqui; procure o suporte."),
+    ("meio.nome: ja existe", "Já existe um meio de pagamento com este nome."),
+    ("meio.nome: cheque nao tem fluxo", "Cheque ainda não é tratado nesta versão. Escolha outro nome."),
+    ("meio: so meio comum sem indicio", "Este meio não pode ser editado: é cheque ou ainda não foi classificado."),
+    ("meio: natureza nao pode mudar", "Este meio já foi usado em movimentações, então só o nome pode mudar."),
+    ("meio: natureza ja e a solicitada", "O meio já tem esta natureza."),
+    ("meio.natureza: deve ser", "Escolha o que o meio faz: recebe, paga ou ambos."),
+    ("meio: situacao ja e a solicitada", "O meio já está nesta situação. Atualize a lista."),
+    ("meio: inexistente", "Meio de pagamento não encontrado. Atualize a lista."),
     # Movimentações (M2): entrada, obrigação e pagamento de fornecedor. Vêm antes das regras gerais abaixo.
     ("entrada: data futura", "A data da entrada não pode ser futura."),
     ("meio exclusivo de saída", "Este meio só serve para pagamentos. Escolha um meio de recebimento."),
