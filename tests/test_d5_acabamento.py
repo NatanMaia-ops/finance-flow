@@ -111,7 +111,7 @@ def test_aviso_de_escopo_continua_com_o_mesmo_texto_mas_vem_depois_do_conteudo(t
         fin = app.financeiro
         filhos = app.container_financeiro.content.controls
         assert filhos[-1] is fin.aviso_escopo and filhos.index(fin.aviso_escopo) > filhos.index(fin.secoes[0])
-        assert fin.aviso_escopo.value.startswith("Ainda não existem: cancelamento e estorno de obrigação")
+        assert fin.aviso_escopo.value.startswith("Ainda não existem: correção retroativa da data")        # FIN-03
     finally:
         repo.fechar()
 

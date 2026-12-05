@@ -126,9 +126,11 @@ def test_aplicacao_abre_no_inicio_navega_pelas_cinco_areas_e_nao_altera_revisao(
             await app.selecionar_modulo("inexistente")
             assert app.modulo_atual == MODULO_CADASTROS
 
-            # Cancelamento e estorno de obrigação e de pagamento de fornecedor ainda não existem (M3.2 só registra e paga).
+            # FIN-03: estorno, correção, edição e cancelamento existem; exclusão física de registro continua inexistente.
             rotulos = " | ".join(_textos_botoes(app.container_financeiro)).lower()
-            for proibido in ("cancelar obrigação", "estornar", "estorno"):
+            for esperado in ("cancelar obrigação", "estornar", "corrigir", "editar", "detalhes"):
+                assert esperado in rotulos
+            for proibido in ("excluir", "apagar", "remover", "deletar"):
                 assert proibido not in rotulos
 
             assert _marcas(repo) == antes

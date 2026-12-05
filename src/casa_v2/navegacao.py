@@ -356,6 +356,7 @@ class AplicacaoCasaDoLeite:
         from .tela_funcionarios import TelaFuncionarios
         from .tela_cadastros import AreaCadastros
         from .tela_inicio import PainelInicio
+        from .tela_gestao import PainelGestao
         from .tela_movimentacoes import FormularioEntrada, FormularioObrigacao, PainelPagamentoFornecedor
 
         self.page = page
@@ -378,6 +379,11 @@ class AplicacaoCasaDoLeite:
         self.form_obrigacao = FormularioObrigacao(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas)
         self.painel_pagamento = PainelPagamentoFornecedor(
             page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas, ao_fechar=self._fechar_pagamento)
+        # FIN-03: gestão de pagamentos e obrigações. Um painel em Pendências (obrigação) e outro no Histórico (pagamento).
+        self.gestao_obrigacao = PainelGestao(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas,
+                                             ao_fechar=self._fechar_gestao_obrigacao)
+        self.gestao_pagamento = PainelGestao(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas,
+                                             ao_fechar=self._fechar_gestao_pagamento)
 
         self.area_cadastros = AreaCadastros(page, repo, hoje=hoje, ao_alterar=self.atualizar_apos_cadastro)
         # M4.1/M4.2-D1: com a pasta de backups da sessão, a área Sistema mostra o painel de backup (uma única instância, criada aqui
@@ -409,6 +415,39 @@ class AplicacaoCasaDoLeite:
     def _fechar_pagamento(self) -> None:
         self.financeiro.pagamento_obrigacao_id = None
         self.financeiro.atualizar_pendencias()
+
+    def _fechar_gestao_obrigacao(self) -> None:
+        self.financeiro.gestao_obrigacao_id = None
+        self.financeiro.atualizar_pendencias()
+
+    def _fechar_gestao_pagamento(self) -> None:
+        self.financeiro._renderizar_pagamentos()
+
+    def _recolher_outros_formularios(self, mantido) -> None:
+        """Nunca dois formulários de gestão ou de pagamento abertos ao mesmo tempo."""
+        for painel in (self.gestao_obrigacao, self.gestao_pagamento):
+            if painel is not mantido and painel.aberto:
+                painel.conteudo.visible = False
+                painel.modo = painel.pagamento = painel.obrigacao = None
+                painel.fluxo.invalidar()
+        if mantido is not self.gestao_obrigacao:
+            self.financeiro.gestao_obrigacao_id = None
+        if self.painel_pagamento.conteudo.visible:
+            self.painel_pagamento.conteudo.visible = False
+            self.financeiro.pagamento_obrigacao_id = None
+
+    async def _gerir_obrigacao(self, item, modo: str) -> None:
+        self._recolher_outros_formularios(self.gestao_obrigacao)
+        self.financeiro.gestao_obrigacao_id = item.obrigacao_id
+        self.gestao_obrigacao.abrir_obrigacao(item.obrigacao_id, modo, item.descricao)
+        self.financeiro.atualizar_pendencias()
+        self.page.update()
+
+    async def _gerir_pagamento(self, item, modo: str) -> None:
+        self._recolher_outros_formularios(self.gestao_pagamento)
+        self.gestao_pagamento.abrir_pagamento(item.pagamento_id, modo, f"{item.beneficiario} · {item.valor}")
+        self.financeiro._renderizar_pagamentos()
+        self.page.update()
 
     async def _abrir_pagamento(self, item) -> None:
         self.painel_pagamento.abrir(item)
@@ -488,6 +527,10 @@ class AplicacaoCasaDoLeite:
             entrada=self.form_entrada.construir(), obrigacao=self.form_obrigacao.construir(),
             painel_pagamento=self.painel_pagamento.conteudo, ao_pagar=self._abrir_pagamento,
             ao_nova_obrigacao=lambda: self.ir_para("obrigacao"))
+        self.financeiro.definir_gestao(
+            painel_obrigacao=self.gestao_obrigacao.conteudo, painel_pagamento=self.gestao_pagamento.conteudo,
+            pagamento_aberto=lambda: self.gestao_pagamento.aberto, ao_gerir_obrigacao=self._gerir_obrigacao,
+            ao_gerir_pagamento=self._gerir_pagamento)
         self.financeiro.definir_inicio(self.painel_inicio.construir(), self.painel_inicio.atalhos)
         self.container_financeiro.content = self.financeiro.construir_conteudo(incluir_historico=False)
         self.financeiro.definir_abas_visiveis(False)

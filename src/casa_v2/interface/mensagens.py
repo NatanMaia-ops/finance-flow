@@ -27,6 +27,30 @@ class Traducao:
 
 # Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
 _REGRAS_NEGOCIO = (
+    # Gestão de pagamentos e obrigações (FIN-03): vêm antes de tudo, porque as regras gerais (data futura, motivo,
+    # inexistente) mascarariam estas.
+    ("estorno: pagamento ja estornado", "Este pagamento já foi estornado."),
+    ("estorno: data futura", "A data do estorno não pode ser futura."),
+    ("estorno: anterior a data do pagamento", "A data não pode ser anterior à data do pagamento."),
+    ("estorno: pagamento em cheque", "Pagamento em cheque ainda não pode ser estornado nesta versão."),
+    ("correcao: sem alteracao", "Nada foi alterado em relação ao pagamento original. Mude algum dado ou feche."),
+    ("obrigacao: sem alteracao", "Nada foi alterado em relação ao cadastro atual da obrigação."),
+    ("valor e fornecedor so mudam sem pagamentos", "Esta obrigação já teve pagamentos, então o valor e o fornecedor não "
+     "podem mudar. Para isso, estorne os pagamentos ou cancele a obrigação."),
+    ("obrigacao: ja cancelada", "Esta obrigação já foi cancelada."),
+    ("cancelamento: data futura", "A data do cancelamento não pode ser futura."),
+    ("cancelamento: anterior a data de origem", "A data do cancelamento não pode ser anterior à origem da obrigação."),
+    ("cancelamento: anterior a data de um estorno existente", "A data do cancelamento precisa respeitar os estornos "
+     "já registrados: não pode ser anterior à data de nenhum deles."),
+    ("cancelamento: anterior a data de um pagamento", "A data do cancelamento não pode ser anterior à data de um "
+     "pagamento da obrigação."),
+    ("cancelamento: pagamento em cheque", "Há pagamento em cheque nesta obrigação: o cancelamento ainda não é "
+     "tratado nesta versão."),
+    ("cancelamento: obrigacao com base paga", "Esta obrigação veio de migração com parte já paga e não pode ser "
+     "cancelada por aqui."),
+    ("cancelamento: motivo", "Informe o motivo do cancelamento (até 500 caracteres)."),
+    ("pagamento: inexistente", "Pagamento não encontrado. Atualize a tela."),
+    ("previa: pedido invalido", "Os dados da prévia não são válidos. Gere uma nova prévia."),
     # Extrato da conta (FIN-01B): vêm antes das regras gerais (que falam de abertura da conta e de períodos).
     ("extrato: divergencia", "O extrato não pôde ser conferido com o saldo da conta, então nenhum valor foi exibido. "
      "Procure o responsável."),
@@ -100,7 +124,7 @@ _REGRAS_NEGOCIO = (
     ("funcionario.nome", "Nome inválido: informe de 1 a 200 caracteres."),
     ("nome", "Nome inválido: informe de 1 a 200 caracteres."),
 )
-_RECARREGAR = frozenset({"pagamento ja estornado", "nao pertence a este funcionario", "pagamento inexistente",
+_RECARREGAR = frozenset({"pagamento ja estornado", "estorno: pagamento ja estornado", "obrigacao: ja cancelada", "nao pertence a este funcionario", "pagamento inexistente",
                          "obrigacao: quitada", "obrigacao: cancelada", "acima do saldo em aberto", "excede"})
 _GENERICA = "Os dados informados não puderam ser aceitos. Confira o preenchimento."
 _ESTADO_ANTIGO = "Os dados mudaram desde que a tela foi carregada. Atualize e tente de novo."
@@ -110,7 +134,7 @@ def traduzir(exc: BaseException) -> Traducao:
     if isinstance(exc, EntradaInvalida):
         return Traducao(str(exc))
     if isinstance(exc, ConfirmacaoDeSaldoNegativoInvalida):
-        return Traducao("A confirmação do saldo negativo não vale mais. Gere uma nova prévia.", previa_obsoleta=True)
+        return Traducao("A confirmação não vale mais. Gere uma nova prévia.", previa_obsoleta=True)
     if isinstance(exc, rp.RevisaoDesatualizada):
         return Traducao(_ESTADO_ANTIGO + " Gere uma nova prévia.", previa_obsoleta=True, recarregar=True)
     if isinstance(exc, rp.IdempotenciaConflito):

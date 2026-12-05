@@ -1128,6 +1128,56 @@ MUTACOES_FIN02R2 = [
     ('H14 meios nao voltam a ser validos apos nova leitura', TC, '        self.valido = True\n        for b in (self.btn_novo', '        for b in (self.btn_novo', ALVOS_FIN02R2),
 ]
 
+# FIN-03: gestao de pagamentos e obrigacoes (estorno, correcao, edicao, cancelamento). Uso: ... mutacao.py --fin03
+GF3 = RAIZ / "src" / "casa_v2" / "aplicacao" / "gestao_financeira.py"
+IG3 = RAIZ / "src" / "casa_v2" / "interface" / "gestao.py"
+TG3 = RAIZ / "src" / "casa_v2" / "tela_gestao.py"
+TF3 = RAIZ / "src" / "casa_v2" / "tela_financeiro.py"
+ALVOS_FIN03 = ["tests/test_fin03_gestao.py", "tests/test_fin03_interface.py"]
+MUTACOES_FIN03 = [
+    ('I1 estorno aceita data futura', GF3, '    if dia > hoje:\n        raise domain.ValidationError("estorno: data futura")', '    if False:\n        raise domain.ValidationError("estorno: data futura")', ALVOS_FIN03),
+    ('I2 estorno aceita data anterior ao pagamento', GF3, '    if dia < pagamento.data:\n        raise domain.ValidationError("estorno: anterior a data do pagamento")', '    if False:\n        raise domain.ValidationError("estorno: anterior a data do pagamento")', ALVOS_FIN03),
+    ('I3 estorno repetido aceito pela regra do servico', GF3, '    if any(e.pagamento_id == pagamento.id for e in ledger.estornos):\n        raise domain.ValidationError("estorno: pagamento ja estornado")', '    if False:\n        raise domain.ValidationError("estorno: pagamento ja estornado")', ALVOS_FIN03),
+    ('I4 correcao paga em data diferente da do estorno', GF3, 'novo_pag = domain.Pagamento(id=novo_id, obrigacao_id=ob.id, data=dia,', 'novo_pag = domain.Pagamento(id=novo_id, obrigacao_id=ob.id, data=hoje,', ALVOS_FIN03),
+    ('I5 correcao sem alteracao aceita', GF3, 'pag.conta_id, pag.meio_id, _centavos(pag.valor), pag.observacao):\n        raise domain.ValidationError("correcao: sem alteracao")', 'pag.conta_id, pag.meio_id, _centavos(pag.valor), pag.observacao) and False:\n        raise domain.ValidationError("correcao: sem alteracao")', ALVOS_FIN03),
+    ('I6 correcao nao estorna o pagamento original', GF3, '    parcial = replace(ledger, estornos=ledger.estornos + (est,))\n    # O pagamento novo', '    parcial = ledger\n    # O pagamento novo', ALVOS_FIN03),
+    ('I7 confirmacao de saldo negativo ignorada', GF3, '            if motivo is not None:\n                chave =', '            if False:\n                chave =', ALVOS_FIN03),
+    ('I8 edicao muda valor ou fornecedor com pagamentos', GF3, '        if ob.pago_antes_corte != 0 or any(p.obrigacao_id == ob.id for p in ledger.pagamentos):', '        if False:', ALVOS_FIN03),
+    ('I9 edicao de obrigacao cancelada aceita', GF3, '    if ob.estado_operacional != "ativa":\n        raise domain.ValidationError("obrigacao: cancelada")\n    venc', '    if False:\n        raise domain.ValidationError("obrigacao: cancelada")\n    venc', ALVOS_FIN03),
+    ('I10 cancelamento nao estorna os pagamentos', GF3, '    for p in ativos:\n        (eid,)', '    for p in []:\n        (eid,)', ALVOS_FIN03),
+    ('I11 cancelamento com estornos nao exige confirmacao', GF3, '        return MOTIVO_ESTORNOS if self.n_estornos else None', '        return None', ALVOS_FIN03),
+    ('I12 cancelamento aceita data anterior a pagamento', GF3, '    if any(p.data > dia for p in todos):', '    if False:', ALVOS_FIN03),
+    ('I13 cancelamento grava hoje em vez da data informada', GF3, 'estado_operacional="cancelada", data_cancelamento=dia,', 'estado_operacional="cancelada", data_cancelamento=hoje,', ALVOS_FIN03),
+    ('I14 pedido fora do hash de idempotencia', GF3, 'request_hash=hash_pedido(tipo, pedido),\n                                  transformar=transformar, esperado_revisao=previa.revisao,', 'request_hash=hash_pedido(tipo, {}),\n                                  transformar=transformar, esperado_revisao=previa.revisao,', ALVOS_FIN03),
+    ('I15 dia da previa nao conferido', GF3, '            if hoje != previa.referencia:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")\n            fx =', '            if False:\n                raise RevisaoDesatualizada("o dia mudou desde a previa")\n            fx =', ALVOS_FIN03),
+    ('I16 adaptador confirma sem a marca do operador', IG3, '        if resumo.exige_confirmacao and confirmou is not True:', '        if False:', ALVOS_FIN03),
+    ('I17 funcionario estornado pelo servico de fornecedor', TG3, 'ESTORNAR_FORNECEDOR: ESTORNAR_FUNCIONARIO if ctx.funcionario else ESTORNAR_FORNECEDOR', 'ESTORNAR_FORNECEDOR: ESTORNAR_FORNECEDOR', ALVOS_FIN03),
+    ('I18 tela libera valor e fornecedor com pagamentos', TG3, '                bloqueado = ctx.tem_pagamentos', '                bloqueado = False', ALVOS_FIN03),
+    ('I19 previa nao invalidada ao mudar um campo', TG3, '    async def mudou(self, e) -> None:\n        self._limpar_previa()', '    async def mudou(self, e) -> None:\n        pass', ALVOS_FIN03),
+    ('I20 tela oferece cancelamento para obrigacao com cheque', TF3, 'if item.obrigacao_id not in self._com_cheque:', 'if True:', ALVOS_FIN03),
+    ('I21 tela oferece estorno de pagamento ja estornado', TF3, 'if (self.ao_gerir_pagamento is not None and not item.inativo_financeiro and not item.eh_cheque', 'if (self.ao_gerir_pagamento is not None and not item.eh_cheque', ALVOS_FIN03),
+    ('I22 obrigacoes com cheque nao identificadas', IG3, '    return frozenset(p.obrigacao_id for p in ledger.pagamentos if p.meio_id in cheques)', '    return frozenset()', ALVOS_FIN03),
+]
+
+# FIN-03-R2: integridade da previa, avisos historicos da edicao, data do cancelamento e obrigacoes migradas. Uso: ... mutacao.py --fin03r2
+ALVOS_FIN03R2 = ["tests/test_fin03_r2.py", "tests/test_fin03_gestao.py"]
+MUTACOES_FIN03R2 = [
+    ('R1 selo do pedido nao conferido (divergencia aceita)', GF3, '        if not hmac.compare_digest(_selo(tipo, pedido), previa.selo):', '        if False:', ALVOS_FIN03R2),
+    ('R2 selo ignora o conteudo do pedido', GF3, '"operacao": tipo, "pedido": dict(pedido)})', '"operacao": tipo, "pedido": {}})', ALVOS_FIN03R2),
+    ('R3 pedido da previa volta a ser dict mutavel', GF3, '    return MappingProxyType(dict(pedido))', '    return dict(pedido)', ALVOS_FIN03R2),
+    ('R4 pedido da previa compartilha o dict do chamador', GF3, '    return MappingProxyType(dict(pedido))', '    return MappingProxyType(pedido)', ALVOS_FIN03R2),
+    ('R5 pedido com valor nao escalar aceito', GF3, '    if any(type(v) not in (str, int) for v in pedido.values()):', '    if False:', ALVOS_FIN03R2),
+    ('R6 sem aviso de reclassificacao da categoria', GF3, '    if "categoria" in campos:\n        avisos.append(AVISO_CATEGORIA)', '    if False:\n        avisos.append(AVISO_CATEGORIA)', ALVOS_FIN03R2),
+    ('R7 sem aviso de alteracao do vencimento', GF3, '    if "vencimento" in campos:\n        avisos.append(AVISO_VENCIMENTO)', '    if False:\n        avisos.append(AVISO_VENCIMENTO)', ALVOS_FIN03R2),
+    ('R8 aviso de categoria mesmo sem mudar a categoria', GF3, '    if "categoria" in campos:\n        avisos.append(AVISO_CATEGORIA)', '    if True:\n        avisos.append(AVISO_CATEGORIA)', ALVOS_FIN03R2),
+    ('R9 cancelamento sem a validacao especifica do estorno existente (so mensagem)', GF3, '    if any(e.pagamento_id in ids_ob and e.data > dia for e in ledger.estornos):', '    if False:', ALVOS_FIN03R2),
+    ('R10 cancelamento recusa a data igual a do estorno', GF3, 'e.pagamento_id in ids_ob and e.data > dia for e', 'e.pagamento_id in ids_ob and e.data >= dia for e', ALVOS_FIN03R2),
+    ('R11 cancelamento de migrada sem a regra do servico (so mensagem)', GF3, '    if ob.pago_antes_corte != 0:\n        raise domain.ValidationError("cancelamento: obrigacao com base paga antes do corte")', '    if False:\n        raise domain.ValidationError("cancelamento: obrigacao com base paga antes do corte")', ALVOS_FIN03R2),
+    ('R12 valor e fornecedor da migrada sem pagamentos editaveis', GF3, '        if ob.pago_antes_corte != 0 or any(p.obrigacao_id == ob.id for p in ledger.pagamentos):', '        if any(p.obrigacao_id == ob.id for p in ledger.pagamentos):', ALVOS_FIN03R2),
+    ('R13 adaptador nao mostra o aviso da edicao', IG3, '        aviso, rotulo = (aviso_edicao if modo == EDITAR_OBRIGACAO else None), None', '        aviso, rotulo = None, None', ALVOS_FIN03R2),
+    ('R14 mensagem do cancelamento nao diz que nao devolve dinheiro (so mensagem)', IG3, 'Não é devolução de dinheiro: o registro original', 'O registro original', ALVOS_FIN03R2),
+]
+
 ISOLADO = "CDL_MUTACAO_ISOLADO"
 TOKEN = "CDL_MUTACAO_TOKEN"
 MARCA = ".cdl-mutacao-snapshot.json"      # criada so por executar_isolado, na raiz da copia
@@ -1297,7 +1347,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

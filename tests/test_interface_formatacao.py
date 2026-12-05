@@ -83,7 +83,7 @@ def test_formatar_data_recusa_o_que_nao_e_date(ruim):
 # ------------------------------------------------------------------ tradução de erros
 def test_cada_excecao_de_servico_vira_uma_mensagem_fixa_sem_o_texto_tecnico():
     casos = [
-        (ConfirmacaoDeSaldoNegativoInvalida("segredo-A"), "confirmação do saldo negativo", True, True),
+        (ConfirmacaoDeSaldoNegativoInvalida("segredo-A"), "A confirmação não vale mais", True, True),
         (rp.RevisaoDesatualizada("segredo-B"), "mudaram", True, True),
         (rp.IdempotenciaConflito("segredo-C"), "dados diferentes", True, True),
         (rp.OperacaoDescartada("segredo-D"), "restaurado", True, True),

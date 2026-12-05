@@ -32,7 +32,9 @@ from .interface.consultas import (
     PosicaoFinanceiraVisao,
 )
 from .paginacao import Paginador
-from .componentes import PESO_SEMIBOLD, PainelFiltros, aba, cartao_interno, marcar_aba, rotulo_valor, selo, titulo_pagina
+from .componentes import (PESO_SEMIBOLD, PainelFiltros, aba, cartao_interno, estilo_secundario, marcar_aba, rotulo_valor,
+                          selo, titulo_pagina)
+from .interface.gestao import ids_obrigacoes_com_cheque
 from .interface.mensagens import ler_seguro
 from .navegacao import (
     EstruturaNavegacao,
@@ -406,6 +408,14 @@ class TelaFinanceiro:
         self.pagamento_obrigacao_id: str | None = None
         self.formulario_entrada: ft.Control | None = None
         self.formulario_obrigacao: ft.Control | None = None
+        # FIN-03: painéis de gestão (obrigação em Pendências; pagamento no Histórico), ligados pela aplicação.
+        self.painel_gestao_obrigacao: ft.Control | None = None
+        self.painel_gestao_pagamento: ft.Control | None = None
+        self.gestao_obrigacao_id: str | None = None
+        self.gestao_pagamento_aberto: Callable[[], bool] = lambda: False
+        self.ao_gerir_obrigacao: Callable | None = None
+        self._com_cheque: frozenset[str] = frozenset()
+        self.ao_gerir_pagamento: Callable | None = None
         self.bloco_inicio: ft.Control | None = None       # M3.4: preparo e atalhos, só na área Início
         self.sub_botoes: dict[int, ft.Button] = {}
         self.barra_movimentacoes = ft.Row([], wrap=True, spacing=8, run_spacing=8, visible=False)
@@ -424,6 +434,15 @@ class TelaFinanceiro:
         self.btn_nova_obrigacao.visible = ao_nova_obrigacao is not None
         self.aviso_escopo.value = ("Ainda não existem: cancelamento e estorno de obrigação e de pagamento de fornecedor, "
                                    "correção de lançamento e eventos de cheque.")
+
+    def definir_gestao(self, *, painel_obrigacao: ft.Control, painel_pagamento: ft.Control,
+                       pagamento_aberto: Callable[[], bool], ao_gerir_obrigacao: Callable, ao_gerir_pagamento: Callable) -> None:
+        """FIN-03: liga os painéis de gestão e as ações das linhas (antes de ``construir_conteudo``)."""
+        self.painel_gestao_obrigacao, self.painel_gestao_pagamento = painel_obrigacao, painel_pagamento
+        self.gestao_pagamento_aberto = pagamento_aberto
+        self.ao_gerir_obrigacao, self.ao_gerir_pagamento = ao_gerir_obrigacao, ao_gerir_pagamento
+        self.aviso_escopo.value = ("Ainda não existem: correção retroativa da data de um lançamento, eventos de cheque, "
+                                   "exclusão física de registros e retificação de transferências.")
 
     def definir_inicio(self, bloco: ft.Control, atalhos: ft.Control | None = None) -> None:
         """Liga o bloco de preparo e atalhos do Início (antes de ``construir_conteudo``)."""
@@ -540,11 +559,31 @@ class TelaFinanceiro:
             rodape.append(ft.Button("Pagar", icon=ft.Icons.PAYMENTS, on_click=self._acao_pagar(item), style=estilo_primario()))
         # D5: o identificador técnico completo fica no rodapé, em texto auxiliar, e não mais no cabeçalho. Texto simples (não
         # ``selectable``): o Flet 1.1.2 não expõe texto selecionável como texto na UIA, e o ID precisa continuar legível por ela.
+        if self.ao_gerir_obrigacao is not None:
+            rodape.append(ft.OutlinedButton("Detalhes", icon=ft.Icons.LIST_ALT, style=estilo_secundario(),
+                                            on_click=self._acao_obrigacao(item, "detalhes")))
+            if item.estado_codigo != "CANCELADA":
+                rodape.append(ft.OutlinedButton("Editar", icon=ft.Icons.EDIT, style=estilo_secundario(),
+                                                on_click=self._acao_obrigacao(item, "editar_obrigacao")))
+                if item.obrigacao_id not in self._com_cheque:       # cheque ainda não tem fluxo: nada de cancelamento em cadeia
+                    rodape.append(ft.OutlinedButton("Cancelar obrigação", icon=ft.Icons.BLOCK, style=estilo_secundario(),
+                                                    on_click=self._acao_obrigacao(item, "cancelar_obrigacao")))
         rodape.append(ft.Text(f"ID: {item.obrigacao_id}", size=tokens.TAM_AUXILIAR, color=tema.SECUNDARIO))
         linhas.append(ft.Row(rodape, wrap=True, spacing=tokens.ESPACO_M, run_spacing=tokens.ESPACO_S,
                              vertical_alignment=ft.CrossAxisAlignment.CENTER))
         return cartao_interno(ft.Column(linhas, spacing=tokens.ESPACO_M), fundo=tema.SUPERFICIE if item.em_aberto else tema.HOVER,
                               borda=ft.Border.all(2 if vencida_aberta else 1, tema.ALERTA if vencida_aberta else tema.BORDA))
+
+    def _acao_obrigacao(self, item: LinhaPendenciaVisao, modo: str):
+        async def gerir(e):
+            self.gestao_obrigacao_id = item.obrigacao_id
+            await self.ao_gerir_obrigacao(item, modo)
+        return gerir
+
+    def _acao_pagamento(self, item: LinhaHistoricoPagamentoVisao, modo: str):
+        async def gerir(e):
+            await self.ao_gerir_pagamento(item, modo)
+        return gerir
 
     def _acao_pagar(self, item: LinhaPendenciaVisao):
         async def pagar(e):
@@ -554,16 +593,23 @@ class TelaFinanceiro:
 
     def _lista_com_painel(self, linhas: list[tuple[str, ft.Control]]) -> list[ft.Control]:
         """Pendências com o painel de pagamento logo abaixo da obrigação escolhida (ou no topo, se ela saiu da lista)."""
-        if self.painel_pagamento is None or self.pagamento_obrigacao_id is None:
+        paineis = []                                        # (obrigacao escolhida, painel) de pagamento e de gestão
+        if self.painel_pagamento is not None and self.pagamento_obrigacao_id is not None:
+            paineis.append((self.pagamento_obrigacao_id, self.painel_pagamento))
+        if self.painel_gestao_obrigacao is not None and self.gestao_obrigacao_id is not None:
+            paineis.append((self.gestao_obrigacao_id, self.painel_gestao_obrigacao))
+        if not paineis:
             return [c for _, c in linhas]
         saida: list[ft.Control] = []
-        achou = False
+        achados: set[int] = set()
         for obrigacao_id, controle in linhas:
             saida.append(controle)
-            if obrigacao_id == self.pagamento_obrigacao_id:
-                saida.append(self.painel_pagamento)
-                achou = True
-        return saida if achou else [self.painel_pagamento, *saida]
+            for i, (alvo, painel) in enumerate(paineis):
+                if obrigacao_id == alvo:
+                    saida.append(painel)
+                    achados.add(i)
+        perdidos = [painel for i, (_, painel) in enumerate(paineis) if i not in achados]
+        return [*perdidos, *saida]
 
     # ---------------------------------------------------------------- resumo dos filtros aplicados (D3)
     def _partes_pendencias(self) -> tuple[tuple[str, str], ...]:
@@ -656,6 +702,7 @@ class TelaFinanceiro:
             ),
         ]
         self._montar_grades()
+        self._com_cheque = ler_seguro(lambda: ids_obrigacoes_com_cheque(self.repo))[0] or frozenset()
         if visao.itens:
             self.lista_pendencias.controls = self._lista_com_painel(
                 [(i.obrigacao_id, self._renderizar_pendencia(i)) for i in visao.itens])
@@ -760,6 +807,15 @@ class TelaFinanceiro:
             esquerda.append(ft.Text(item.detalhe_eventos, size=tokens.TAM_AUXILIAR, color=_cor_situacao_pagamento(item)))
         direita = [ft.Text(item.valor, size=tokens.TAM_TITULO_SECAO, weight=PESO_SEMIBOLD, color=tema.TEXTO,
                            text_align=ft.TextAlign.RIGHT), situacao]
+        # FIN-03: só pagamento efetivo, sem cheque, aceita estorno e correção (o estado vem do serviço de consulta).
+        if (self.ao_gerir_pagamento is not None and not item.inativo_financeiro and not item.eh_cheque
+                and not item.pendente_compensacao):
+            esquerda.append(ft.Row([
+                ft.OutlinedButton("Estornar", icon=ft.Icons.UNDO, style=estilo_secundario(),
+                                  on_click=self._acao_pagamento(item, "estornar_fornecedor")),
+                ft.OutlinedButton("Corrigir", icon=ft.Icons.EDIT, style=estilo_secundario(),
+                                  on_click=self._acao_pagamento(item, "corrigir_fornecedor")),
+            ], wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_XS))
         return cartao_interno(ft.ResponsiveRow([
             ft.Column(esquerda, spacing=tokens.ESPACO_XS, col={"xs": 12, "md": 8}),
             ft.Column(direita, spacing=tokens.ESPACO_S, col={"xs": 12, "md": 4}, horizontal_alignment=ft.CrossAxisAlignment.END),
@@ -832,6 +888,8 @@ class TelaFinanceiro:
         itens = self.pag_historico.fatia(self._itens_historico)
         self.lista_historico.controls = [self._renderizar_item_historico(i) for i in itens] or [
             ft.Text("Nenhum pagamento encontrado para os filtros informados.", color=tema.SECUNDARIO)]
+        if self.painel_gestao_pagamento is not None and self.gestao_pagamento_aberto():
+            self.lista_historico.controls.insert(0, self.painel_gestao_pagamento)    # o painel aberto fica no topo da lista
 
     def _renderizar_paginas(self) -> None:
         """Materializa só os cartões da página atual de cada lista; totais e resumos já vêm do conjunto completo."""
