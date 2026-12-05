@@ -27,6 +27,13 @@ class Traducao:
 
 # Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
 _REGRAS_NEGOCIO = (
+    # Extrato da conta (FIN-01B): vêm antes das regras gerais (que falam de abertura da conta e de períodos).
+    ("extrato: divergencia", "O extrato não pôde ser conferido com o saldo da conta, então nenhum valor foi exibido. "
+     "Procure o responsável."),
+    ("extrato: conta inexistente", "Conta não encontrada. Atualize a tela."),
+    ("extrato: inicio posterior a referencia", "A data inicial não pode ser depois de hoje."),
+    ("extrato: periodo anterior a abertura", "O período termina antes da abertura da conta."),
+    ("extrato: conta aberta depois", "Esta conta ainda não estava aberta na data de referência."),
     # Movimentações (M2): entrada, obrigação e pagamento de fornecedor. Vêm antes das regras gerais abaixo.
     ("entrada: data futura", "A data da entrada não pode ser futura."),
     ("meio exclusivo de saída", "Este meio só serve para pagamentos. Escolha um meio de recebimento."),

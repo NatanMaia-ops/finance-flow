@@ -5,7 +5,8 @@ Todos os cálculos financeiros vêm exclusivamente de ``dominio.calculations`` e
 ``construir_indice``, ``saldo_real``, ``cheques_a_compensar``, ``saldo_real_consolidado``, ``cheques_a_compensar_total``,
 ``total_pendencias_fornecedores``, ``disponivel_operacional``, ``obrigacao_de_fornecedor``, ``obrigacoes_pendentes``,
 ``saldo_aberto``, ``total_pago_liquido``, ``cheques_pendentes_obrigacao``, ``estado_obrigacao``, ``janela_vencimento`` e
-``estado_cheque_em_eventos``). Valores saem em centavos inteiros (``int``); nunca ``float``.
+``estado_cheque_em_eventos``). O extrato individual da conta (``extrato_conta``) reúne os efeitos por data efetiva e confere
+cada saldo acumulado contra ``calc.saldo_real``. Valores saem em centavos inteiros (``int``); nunca ``float``.
 
 Regras críticas preservadas:
 - Obrigações técnicas de pagamentos avulsos de funcionários nunca entram nas pendências de fornecedores nem aparecem como
@@ -16,7 +17,8 @@ Regras críticas preservadas:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 from typing import Callable
 
 from ..dominio import calculations as calc
@@ -201,6 +203,174 @@ class HistoricoEntradas:
     cabeca: str
     itens: tuple[ItemHistoricoEntrada, ...]
     total_centavos: int                      # soma dos itens listados (já filtrados)
+
+
+# ------------------------------------------------------------------ extrato individual da conta (FIN-01B)
+EXTRATO_ENTRADA = "ENTRADA"
+EXTRATO_PAGAMENTO_FORNECEDOR = "PAGAMENTO_FORNECEDOR"
+EXTRATO_PAGAMENTO_FUNCIONARIO = "PAGAMENTO_FUNCIONARIO"
+EXTRATO_ESTORNO_PAGAMENTO = "ESTORNO_PAGAMENTO"
+EXTRATO_TRANSFERENCIA_RECEBIDA = "TRANSFERENCIA_RECEBIDA"
+EXTRATO_TRANSFERENCIA_ENVIADA = "TRANSFERENCIA_ENVIADA"
+EXTRATO_ESTORNO_TRANSFERENCIA_RECEBIDA = "ESTORNO_TRANSFERENCIA_RECEBIDA"    # sai da conta de destino
+EXTRATO_ESTORNO_TRANSFERENCIA_ENVIADA = "ESTORNO_TRANSFERENCIA_ENVIADA"      # volta para a conta de origem
+EXTRATO_CHEQUE_EMITIDO = "CHEQUE_EMITIDO"                                    # informativo: não mexe no saldo
+EXTRATO_CHEQUE_COMPENSADO = "CHEQUE_COMPENSADO"
+EXTRATO_CHEQUE_DEVOLVIDO_APOS_COMPENSACAO = "CHEQUE_DEVOLVIDO_APOS_COMPENSACAO"
+EXTRATO_CHEQUE_CANCELADO = "CHEQUE_CANCELADO"                                # informativo
+EXTRATO_CHEQUE_DEVOLVIDO = "CHEQUE_DEVOLVIDO"                                # informativo (sem compensação anterior)
+
+
+@dataclass(frozen=True)
+class LinhaExtrato:
+    data: date                                # data EFETIVA do efeito no saldo (a mesma que ``calc.saldo_real`` usa)
+    tipo: str
+    descricao: str
+    entrada_centavos: int
+    saida_centavos: int
+    saldo_centavos: int                       # saldo acumulado depois desta linha
+    informativa: bool                         # sem efeito no saldo (emissão, cancelamento ou devolução sem compensação)
+    valor_informativo_centavos: int | None    # valor nominal do cheque nas linhas informativas
+    origem_id: str
+
+
+@dataclass(frozen=True)
+class ExtratoConta:
+    conta_id: str
+    nome: str
+    tipo_conta: str
+    ativo: bool
+    data_abertura: date
+    saldo_abertura_centavos: int
+    referencia: date                          # "hoje" do relógio: eventos posteriores a ela ficam de fora
+    periodo_inicio: date                      # efetivo: nunca anterior à abertura
+    periodo_fim: date                         # efetivo: nunca posterior à referência
+    saldo_anterior_centavos: int              # saldo no fim do dia anterior ao início (a abertura, se o período a inclui)
+    linhas: tuple[LinhaExtrato, ...]
+    total_entradas_centavos: int              # só do período, sem linhas informativas
+    total_saidas_centavos: int
+    saldo_final_centavos: int                 # no fim do período
+    saldo_atual_centavos: int                 # na referência
+    cheques_a_compensar_centavos: int         # emitidos e não compensados na referência; fora do saldo
+    revisao: int
+    cabeca: str
+
+
+@dataclass(frozen=True)
+class _Evento:
+    data: date
+    grupo: int            # 0 crédito, 1 débito, 2 informativo: dentro do dia, créditos antes de débitos
+    ordem_tipo: int
+    posicao: int          # posição do registro de origem no Ledger
+    origem_id: str
+    tipo: str
+    descricao: str
+    credito: int
+    debito: int
+    valor_informativo: int | None
+
+    @property
+    def chave(self):
+        return (self.data, self.grupo, self.ordem_tipo, self.posicao, self.origem_id)
+
+
+def _juntar(*partes: str) -> str:
+    return " · ".join(p.strip() for p in partes if p and p.strip())
+
+
+def _eventos_do_extrato(ledger: domain.Ledger, conta: domain.ContaFinanceira, ref: date) -> list[_Evento]:
+    """Todos os efeitos da conta até ``ref``, com a MESMA semântica de datas de ``calc.saldo_real`` (conferida a cada consulta).
+
+    Pagamento comum sai em ``p.data`` e o estorno devolve em ``e.data``. Transferência vale em ``t.data`` e, se estornada, o
+    estorno desfaz em ``e.data``. Cheque só sai no evento que o leva a COMPENSADO (e volta no que o tira de COMPENSADO); a
+    transição vem de ``domain.estado_cheque_em_eventos``, sem máquina de estados própria. Emissão, cancelamento e devolução
+    sem compensação aparecem como linhas informativas, sem efeito no saldo."""
+    contas = {c.id: c.nome for c in ledger.contas}
+    meios = {m.id: m for m in ledger.meios}
+    fornecedores = {f.id: f.nome for f in ledger.fornecedores}
+    funcionarios = {f.id: f.nome for f in ledger.funcionarios}
+    obrigacoes = {o.id: o for o in ledger.obrigacoes}
+    eventos: list[_Evento] = []
+
+    def novo(data, ordem, pos, origem, tipo, desc, *, credito=0, debito=0, valor_inf=None):
+        grupo = 2 if valor_inf is not None else (0 if credito else 1)
+        eventos.append(_Evento(data, grupo, ordem, pos, origem, tipo, desc, credito, debito, valor_inf))
+
+    def beneficiario(p):
+        ob = obrigacoes[p.obrigacao_id]
+        if calc.obrigacao_de_fornecedor(ob):
+            return EXTRATO_PAGAMENTO_FORNECEDOR, fornecedores[ob.fornecedor_id], ob.descricao
+        return EXTRATO_PAGAMENTO_FUNCIONARIO, funcionarios[ob.funcionario_id], ""
+
+    for pos, e in enumerate(ledger.entradas):
+        if e.conta_id == conta.id and e.data <= ref:
+            novo(e.data, 0, pos, e.id, EXTRATO_ENTRADA, _juntar(e.descricao, meios[e.meio_id].nome),
+                 credito=_centavos(e.valor))
+
+    pagamentos_comuns: dict[str, domain.Pagamento] = {}
+    for pos, p in enumerate(ledger.pagamentos):
+        if p.conta_id != conta.id or p.data > ref:
+            continue
+        tipo, quem, ob_desc = beneficiario(p)
+        meio = meios[p.meio_id]
+        if domain.meio_e_cheque(meio):
+            numero = f"cheque nº {p.cheque_numero}" if p.cheque_numero else "cheque"
+            novo(p.data, 1, pos, p.id, EXTRATO_CHEQUE_EMITIDO, _juntar(quem, ob_desc, numero),
+                 valor_inf=_centavos(p.valor))
+            evs = sorted((x for x in ledger.cheque_eventos if x.pagamento_id == p.id and x.data <= ref),
+                         key=lambda x: (x.data, x.criado_em or "", x.id))
+            for k, ev in enumerate(evs):
+                antes = domain.estado_cheque_em_eventos(evs[:k])
+                depois = domain.estado_cheque_em_eventos(evs[:k + 1])
+                desc = _juntar(quem, ev.motivo)
+                posev = ledger.cheque_eventos.index(ev)
+                if antes != domain.EstadoCheque.COMPENSADO and depois == domain.EstadoCheque.COMPENSADO:
+                    novo(ev.data, 2, posev, ev.id, EXTRATO_CHEQUE_COMPENSADO, desc, debito=_centavos(p.valor))
+                elif antes == domain.EstadoCheque.COMPENSADO and depois != domain.EstadoCheque.COMPENSADO:
+                    novo(ev.data, 2, posev, ev.id, EXTRATO_CHEQUE_DEVOLVIDO_APOS_COMPENSACAO, desc,
+                         credito=_centavos(p.valor))
+                elif depois != antes:
+                    tipo_inf = (EXTRATO_CHEQUE_CANCELADO if depois == domain.EstadoCheque.CANCELADO
+                                else EXTRATO_CHEQUE_DEVOLVIDO)
+                    novo(ev.data, 2, posev, ev.id, tipo_inf, desc, valor_inf=_centavos(p.valor))
+        else:
+            pagamentos_comuns[p.id] = p
+            novo(p.data, 3, pos, p.id, tipo, _juntar(quem, ob_desc, meio.nome), debito=_centavos(p.valor))
+
+    for pos, es in enumerate(ledger.estornos):
+        p = pagamentos_comuns.get(es.pagamento_id)
+        if p is not None and es.data <= ref:
+            _, quem, _ = beneficiario(p)
+            novo(es.data, 4, pos, es.id, EXTRATO_ESTORNO_PAGAMENTO, _juntar(quem, es.motivo), credito=_centavos(p.valor))
+
+    estornos_trf = {e.transferencia_id: (i, e) for i, e in enumerate(ledger.estornos_transferencia)}
+    for pos, t in enumerate(ledger.transferencias):
+        recebida = t.conta_destino_id == conta.id
+        if not (recebida or t.conta_origem_id == conta.id) or t.data > ref:
+            continue
+        valor = _centavos(t.valor)
+        if recebida:
+            novo(t.data, 5, pos, t.id, EXTRATO_TRANSFERENCIA_RECEBIDA,
+                 _juntar("De " + contas[t.conta_origem_id], t.observacao), credito=valor)
+        else:
+            novo(t.data, 6, pos, t.id, EXTRATO_TRANSFERENCIA_ENVIADA,
+                 _juntar("Para " + contas[t.conta_destino_id], t.observacao), debito=valor)
+        achado = estornos_trf.get(t.id)
+        if achado is not None and achado[1].data <= ref:
+            i, et = achado
+            if recebida:
+                novo(et.data, 7, i, et.id, EXTRATO_ESTORNO_TRANSFERENCIA_RECEBIDA,
+                     _juntar("De " + contas[t.conta_origem_id], et.motivo), debito=valor)
+            else:
+                novo(et.data, 8, i, et.id, EXTRATO_ESTORNO_TRANSFERENCIA_ENVIADA,
+                     _juntar("Para " + contas[t.conta_destino_id], et.motivo), credito=valor)
+    eventos.sort(key=lambda x: x.chave)
+    return eventos
+
+
+def _conferir_saldo_do_extrato(calculado: int, esperado: Decimal, qual: str) -> None:
+    if calculado != _centavos(esperado):
+        raise domain.ValidationError(f"extrato: divergencia com o saldo da conta ({qual})")
 
 
 # ------------------------------------------------------------------ validações de entrada de consulta
@@ -549,3 +719,69 @@ class ServicoConsultasFinanceiras:
                 e.descricao, e.observacao, "EFETIVA"))
         ordenados = tuple(sorted(itens, key=lambda i: i.data))                # estável: mesma data, ordem do Ledger
         return HistoricoEntradas(estado.revisao, estado.cabeca, ordenados, sum(i.valor_centavos for i in ordenados))
+
+    def extrato_conta(
+        self,
+        conta_id: str,
+        *,
+        data_inicio: date | None = None,
+        data_fim: date | None = None,
+        referencia: date | None = None,
+    ) -> ExtratoConta:
+        """Extrato individual da conta (FIN-01B), somente leitura, sobre UM snapshot do Ledger.
+
+        Quatro saldos distintos: ``saldo_abertura`` (fixo), ``saldo_anterior`` (fim do dia anterior ao início do período; é a
+        abertura quando o período a inclui), ``saldo_final`` (fim do período) e ``saldo_atual`` (na referência, que é "hoje").
+        Eventos posteriores à referência ficam de fora; um período que passa dela é cortado nela. Cada saldo acumulado é
+        conferido contra ``calc.saldo_real`` na MESMA data e no MESMO snapshot; qualquer diferença levanta ``ValidationError``
+        sem devolver valores."""
+        if _validar_uuid_opcional(conta_id, "conta_id") is None:
+            raise domain.ValidationError("conta_id: UUID canonico obrigatorio")
+        _validar_periodo(data_inicio, data_fim)
+        ref = self._referencia_ou_hoje(referencia)
+        estado = self.repo.carregar()
+        ledger = estado.ledger
+        domain.validate_ledger(ledger)
+        conta = next((c for c in ledger.contas if c.id == conta_id), None)
+        if conta is None:
+            raise domain.ValidationError("extrato: conta inexistente")
+        if conta.data_abertura > ref:
+            raise domain.ValidationError("extrato: conta aberta depois da referencia")
+        if data_inicio is not None and data_inicio > ref:
+            raise domain.ValidationError("extrato: inicio posterior a referencia")
+        if data_fim is not None and data_fim < conta.data_abertura:
+            raise domain.ValidationError("extrato: periodo anterior a abertura da conta")
+        inicio = max(data_inicio, conta.data_abertura) if data_inicio is not None else conta.data_abertura
+        fim = min(data_fim, ref) if data_fim is not None else ref
+
+        ix = calc.construir_indice(ledger)
+        kw = {"validar": False, "indice": ix}
+        eventos = _eventos_do_extrato(ledger, conta, ref)
+        abertura = _centavos(conta.saldo_abertura)
+
+        def saldo_ate(dia: date) -> int:
+            return abertura + sum(e.credito - e.debito for e in eventos if e.data <= dia)
+
+        saldo_atual = saldo_ate(ref)
+        _conferir_saldo_do_extrato(saldo_atual, calc.saldo_real(ledger, conta.id, ref, **kw), "atual")
+        if inicio > conta.data_abertura:
+            anterior = saldo_ate(inicio - timedelta(days=1))
+            _conferir_saldo_do_extrato(
+                anterior, calc.saldo_real(ledger, conta.id, inicio - timedelta(days=1), **kw), "anterior")
+        else:
+            anterior = abertura
+
+        linhas, saldo, entradas, saidas = [], anterior, 0, 0
+        for e in eventos:
+            if not inicio <= e.data <= fim:
+                continue
+            saldo += e.credito - e.debito
+            entradas += e.credito
+            saidas += e.debito
+            linhas.append(LinhaExtrato(e.data, e.tipo, e.descricao, e.credito, e.debito, saldo, e.valor_informativo is not None,
+                                       e.valor_informativo, e.origem_id))
+        _conferir_saldo_do_extrato(saldo, calc.saldo_real(ledger, conta.id, fim, **kw), "final")
+        return ExtratoConta(
+            conta.id, conta.nome, conta.tipo, conta.ativo, conta.data_abertura, abertura, ref, inicio, fim, anterior,
+            tuple(linhas), entradas, saidas, saldo, saldo_atual,
+            _centavos(calc.cheques_a_compensar(ledger, conta.id, ref, **kw)), estado.revisao, estado.cabeca)

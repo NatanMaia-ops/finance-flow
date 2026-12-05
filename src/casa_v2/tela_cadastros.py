@@ -26,6 +26,7 @@ from .interface.mensagens import Desfecho, ler_seguro
 from .interface.submissao import Intencao, SubmissaoEmAndamento
 from .componentes import aba, cartao_interno, linha_cadastro, marcar_aba, titulo_pagina
 from .navegacao import estilo_primario, painel
+from .tela_extrato import PainelExtrato
 from .tela_financeiro import COL_INTEIRA, _campo_largo
 
 SECOES_CADASTROS = ("Funcionários", "Fornecedores", "Categorias", "Contas financeiras", "Meios de pagamento")
@@ -249,6 +250,8 @@ class SecaoContas(_SecaoBase):
         self.btn_previa = ft.Button("Ver prévia da abertura", on_click=self.gerar_previa, style=estilo_primario())
         self.btn_confirmar = ft.Button("Confirmar abertura", on_click=self.confirmar, style=estilo_primario(), disabled=True)
         self.btn_salvar = ft.Button("Salvar novo nome", on_click=self.renomear, style=estilo_primario())
+        self.extrato = PainelExtrato(page, repo, hoje=hoje)
+        self.btn_extrato = ft.OutlinedButton("Ver extrato", on_click=self.ver_extrato, visible=False)
 
     def _limpar_previa(self) -> None:
         self.fluxo.invalidar()
@@ -273,6 +276,18 @@ class SecaoContas(_SecaoBase):
             self.data.value = sugerida or ""
         self._atualizar_selecao()
         self.carregar_lista_visual()
+        self.extrato.atualizar()
+
+    def _atualizar_selecao(self) -> None:
+        super()._atualizar_selecao()
+        self.btn_extrato.visible = self._item_selecionado() is not None
+
+    async def ver_extrato(self, e) -> None:
+        item = self._item_selecionado()
+        if item is None:
+            self.page.update()
+            return
+        await self.extrato.abrir(item.id)
 
     def _selecao_id(self) -> str | None:
         return _valor_confirmado(self.selecao)
@@ -348,9 +363,11 @@ class SecaoContas(_SecaoBase):
                 "O saldo inicial entra no saldo da conta e, com a data de abertura, não pode ser alterado depois. "
                 "Depois disso o saldo só muda por entradas e pagamentos."),
             painel("Gerenciar conta", [_campo_largo(self.selecao, COL_INTEIRA), self.selecionado, self.novo_nome,
-                                       ft.Row([self.btn_salvar, self.btn_ativar, self.btn_inativar], wrap=True, spacing=tokens.ESPACO_S),
+                                       ft.Row([self.btn_salvar, self.btn_ativar, self.btn_inativar, self.btn_extrato], wrap=True, spacing=tokens.ESPACO_S),
                                        self.slots["gerenciar"]],
-                   "Conta inativa não aparece para novas entradas e pagamentos; o histórico continua com o nome."),
+                   "Conta inativa não aparece para novas entradas e pagamentos; o histórico continua com o nome. "
+                   "\"Ver extrato\" mostra as movimentações e o saldo da conta escolhida."),
+            self.extrato.construir(),
             painel("Contas financeiras", [self.slots["lista"], self.lista]),
         ], spacing=tokens.ESPACO_L, scroll=ft.ScrollMode.AUTO, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 

@@ -961,6 +961,80 @@ MUTACOES_E21 = [
      'f"Selecionado: {titulo_funcionario(item)} · {item.situacao}" if item', 'f"Selecionado: {item.nome} · {item.situacao}" if item', ALVOS_E21),
 ]
 
+# Extrato individual da conta (FIN-01B): servico, adaptador, painel e mensagens. Uso: ... mutacao.py --fin01b
+EXT_UI = RAIZ / "src" / "casa_v2" / "tela_extrato.py"
+EXT_AD = RAIZ / "src" / "casa_v2" / "interface" / "consultas.py"
+EXT_TC = RAIZ / "src" / "casa_v2" / "tela_cadastros.py"
+EXT_MSG = RAIZ / "src" / "casa_v2" / "interface" / "mensagens.py"
+ALVOS_FIN01B = ["tests/test_extrato_conta.py", "tests/test_extrato_interface.py"]
+MUTACOES_FIN01B = [
+    ("X1 debito antes do credito no mesmo dia", CONS,
+     "grupo = 2 if valor_inf is not None else (0 if credito else 1)", "grupo = 2 if valor_inf is not None else (1 if credito else 0)", ALVOS_FIN01B),
+    ("X2 ordem do mesmo dia ignora a posicao no ledger", CONS,
+     "return (self.data, self.grupo, self.ordem_tipo, self.posicao, self.origem_id)", "return (self.data, self.grupo, self.ordem_tipo, self.origem_id)", ALVOS_FIN01B),
+    ("X3 estorno de pagamento ignorado", CONS,
+     "if p is not None and es.data <= ref:", "if False:", ALVOS_FIN01B),
+    ("X4 estorno de pagamento posterior a referencia incluido", CONS,
+     "if p is not None and es.data <= ref:", "if p is not None:", ALVOS_FIN01B),
+    ("X5 estorno de transferencia ignorado", CONS,
+     "if achado is not None and achado[1].data <= ref:", "if False:", ALVOS_FIN01B),
+    ("X6 estorno de transferencia posterior a referencia incluido", CONS,
+     "if achado is not None and achado[1].data <= ref:", "if achado is not None:", ALVOS_FIN01B),
+    ("X7 transferencia recebida lancada como saida", CONS,
+     '_juntar("De " + contas[t.conta_origem_id], t.observacao), credito=valor)', '_juntar("De " + contas[t.conta_origem_id], t.observacao), debito=valor)', ALVOS_FIN01B),
+    ("X8 compensacao de cheque sem saida", CONS,
+     "EXTRATO_CHEQUE_COMPENSADO, desc, debito=_centavos(p.valor))", "EXTRATO_CHEQUE_COMPENSADO, desc, debito=0)", ALVOS_FIN01B),
+    ("X9 devolucao apos compensacao tratada como informativa", CONS,
+     "elif antes == domain.EstadoCheque.COMPENSADO and depois != domain.EstadoCheque.COMPENSADO:", "elif False:", ALVOS_FIN01B),
+    ("X10 emissao de cheque reduz o saldo", CONS,
+     "valor_inf=_centavos(p.valor))\n            evs =", "valor_inf=_centavos(p.valor), debito=_centavos(p.valor))\n            evs =", ALVOS_FIN01B),
+    ("X11 entrada posterior a referencia incluida", CONS,
+     "if e.conta_id == conta.id and e.data <= ref:", "if e.conta_id == conta.id:", ALVOS_FIN01B),
+    ("X12 periodo nao e cortado na referencia", CONS,
+     "fim = min(data_fim, ref) if data_fim is not None else ref", "fim = data_fim if data_fim is not None else ref", ALVOS_FIN01B),
+    ("X13 inicio anterior a abertura nao e ajustado", CONS,
+     "inicio = max(data_inicio, conta.data_abertura) if data_inicio is not None else conta.data_abertura",
+     "inicio = data_inicio if data_inicio is not None else conta.data_abertura", ALVOS_FIN01B),
+    ("X14 saldo anterior assume a abertura", CONS,
+     "anterior = saldo_ate(inicio - timedelta(days=1))", "anterior = abertura", ALVOS_FIN01B),
+    ("X15 sem conferencia do saldo atual", CONS,
+     '_conferir_saldo_do_extrato(saldo_atual, calc.saldo_real(ledger, conta.id, ref, **kw), "atual")', "pass", ALVOS_FIN01B),
+    ("X16 sem conferencia do saldo final", CONS,
+     '_conferir_saldo_do_extrato(saldo, calc.saldo_real(ledger, conta.id, fim, **kw), "final")', "pass", ALVOS_FIN01B),
+    ("X17 conferencia do saldo anterior contra o dia errado", CONS,
+     'calc.saldo_real(ledger, conta.id, inicio - timedelta(days=1), **kw), "anterior")', 'calc.saldo_real(ledger, conta.id, inicio, **kw), "anterior")', ALVOS_FIN01B),
+    ("X18 cheques a compensar sempre zero", CONS,
+     "_centavos(calc.cheques_a_compensar(ledger, conta.id, ref, **kw)), estado.revisao, estado.cabeca)", "0, estado.revisao, estado.cabeca)", ALVOS_FIN01B),
+    ("X19 revisao e cabeca nao vem do snapshot lido", CONS,
+     "_centavos(calc.cheques_a_compensar(ledger, conta.id, ref, **kw)), estado.revisao, estado.cabeca)",
+     '_centavos(calc.cheques_a_compensar(ledger, conta.id, ref, **kw)), 0, "0" * 64)', ALVOS_FIN01B),
+    ("X20 total de entradas do periodo nao acumula", CONS,
+     "            entradas += e.credito\n", "            entradas += 0\n", ALVOS_FIN01B),
+    ("X21 conta inexistente aceita como identificador vazio", CONS,
+     'if _validar_uuid_opcional(conta_id, "conta_id") is None:', "if False:", ALVOS_FIN01B),
+    ("U1 painel ignora a paginacao", EXT_UI,
+     "itens = self.paginador.fatia(visao.linhas) if visao else ()", "itens = visao.linhas if visao else ()", ALVOS_FIN01B),
+    ("U2 estado vazio com periodo usa o texto sem periodo", EXT_UI,
+     "(VAZIO_NO_PERIODO if visao is not None and visao.com_filtro else VAZIO_SEM_MOVIMENTO) if vazio", "VAZIO_SEM_MOVIMENTO if vazio", ALVOS_FIN01B),
+    ("U3 saida sem a palavra Saida", EXT_UI,
+     'ft.Text(f"Saída {item.saida}"', 'ft.Text(f"{item.saida}"', ALVOS_FIN01B),
+    ("U4 trocar de conta mantem o periodo", EXT_UI,
+     "if conta_id != self.conta_id:", "if False:", ALVOS_FIN01B),
+    ("U5 erro de consulta deixa o resumo anterior na tela", EXT_UI,
+     "            self.resumo.controls = []\n            self.lista.controls = []\n            self.paginador.esvaziar()\n            return",
+     "            self.lista.controls = []\n            self.paginador.esvaziar()\n            return", ALVOS_FIN01B),
+    ("U6 extrato aberto nao e relido apos mudanca", EXT_UI,
+     "if self.aberto and self.conta_id:", "if False:", ALVOS_FIN01B),
+    ("U7 Ver extrato visivel sem conta escolhida", EXT_TC,
+     "self.btn_extrato.visible = self._item_selecionado() is not None", "self.btn_extrato.visible = True", ALVOS_FIN01B),
+    ("U8 rotulo do saldo anterior sempre abertura", EXT_AD,
+     '"Saldo de abertura" if e.periodo_inicio == e.data_abertura else "Saldo anterior ao período"', '"Saldo de abertura"', ALVOS_FIN01B),
+    ("U9 linha informativa sem a nota de que nao altera o saldo", EXT_AD,
+     "if l.informativa else \"\")", "if False else \"\")", ALVOS_FIN01B),
+    ("U10 divergencia sem mensagem propria", EXT_MSG,
+     '("extrato: divergencia", ', '("extrato: xdivergencia", ', ALVOS_FIN01B),
+]
+
 ISOLADO = "CDL_MUTACAO_ISOLADO"
 TOKEN = "CDL_MUTACAO_TOKEN"
 MARCA = ".cdl-mutacao-snapshot.json"      # criada so por executar_isolado, na raiz da copia
@@ -1130,7 +1204,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

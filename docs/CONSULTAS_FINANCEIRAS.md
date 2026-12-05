@@ -50,6 +50,30 @@ inclusive durante `HistoriaPendente`.
 - Filtros suportados: `data_inicio`, `data_fim`, `tipo_beneficiario` (`todos`, `fornecedor`, `funcionario`), `conta_id`
   e `beneficiario_id`.
 
+### 1.5 Extrato individual da conta (FIN-01B) — `extrato_conta(conta_id, *, data_inicio=None, data_fim=None, referencia=None) -> ExtratoConta`
+
+Somente leitura, sobre um único snapshot do Ledger (`revisao` e `cabeca` no resultado). Aberto na tela por Cadastros >
+Contas financeiras > "Ver extrato" (`tela_extrato.py`, `AdaptadorConsultasFinanceiras.consultar_extrato`); sem item novo no menu.
+
+- **Quatro saldos distintos:** `saldo_abertura` (fixo), `saldo_anterior` (fim do dia anterior ao início do período; é a abertura
+  quando o período a inclui), `saldo_final` (fim do período) e `saldo_atual` (na referência, "hoje"). O saldo final de um período
+  histórico nunca é comparado com o saldo de hoje.
+- **Datas efetivas, as mesmas de `calc.saldo_real`:** entrada em `data`; pagamento comum em `data` e seu estorno em `estorno.data`;
+  transferência em `data` (origem sai, destino entra) e, se estornada, o estorno desfaz em `estorno.data`; cheque só sai no
+  evento que o leva a COMPENSADO e volta no que o tira de COMPENSADO (a transição vem de `domain.estado_cheque_em_eventos`).
+  Emissão de cheque, cancelamento e devolução sem compensação são linhas informativas, sem efeito no saldo; os cheques emitidos e
+  não compensados aparecem à parte (`cheques_a_compensar_centavos`). Eventos posteriores à referência ficam de fora e um período
+  que a ultrapassa é cortado nela; um início anterior à abertura começa na abertura.
+- **Ordem determinística:** data, depois créditos antes de débitos (informativas por último), depois tipo e posição do registro no
+  Ledger. A ordem nunca depende do id.
+- **Consistência:** cada saldo acumulado (atual, anterior e final) é conferido contra `calc.saldo_real` na mesma data e no mesmo
+  snapshot; qualquer diferença levanta `ValidationError` ("extrato: divergencia ...") sem valores, e a tela mostra só uma
+  mensagem controlada. Nenhum protegido foi alterado.
+- **Tela:** resumo (saldo de abertura ou anterior, entradas, saídas, saldo final, saldo atual), filtro por período (`dd/mm/aaaa`),
+  linhas paginadas de 50 (trocar de página não relê o Ledger), estado vazio e erros traduzidos. O sentido é dito em texto
+  ("Entrada"/"Saída"). Sem edição, exclusão, exportação nem impressão.
+- Testes: `tests/test_extrato_conta.py` e `tests/test_extrato_interface.py`; mutação seletiva: `mutacao.py --fin01b`.
+
 ### 1.4 Cadastros auxiliares e lacuna de inicialização
 
 > Atualização da M1 (working tree, ainda não commitada; ver `docs/M1_FUNDACAO_OPERACIONAL.md`): a lacuna descrita abaixo

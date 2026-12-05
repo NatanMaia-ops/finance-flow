@@ -26,6 +26,8 @@ from ..aplicacao.consultas_financeiras import (
     ItemPendencia,
     ServicoConsultasFinanceiras,
 )
+from ..aplicacao import consultas_financeiras as cf
+from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite
 from .formatacao import converter_data, formatar_data, formatar_reais
 
@@ -213,6 +215,61 @@ class HistoricoEntradasVisao:
     quantidade: int
     total: str
     total_centavos: int
+
+
+# ------------------------------------------------------------------ extrato individual da conta (FIN-01B)
+ROTULOS_EXTRATO = {
+    cf.EXTRATO_ENTRADA: "Entrada",
+    cf.EXTRATO_PAGAMENTO_FORNECEDOR: "Pagamento a fornecedor",
+    cf.EXTRATO_PAGAMENTO_FUNCIONARIO: "Pagamento a funcionário",
+    cf.EXTRATO_ESTORNO_PAGAMENTO: "Estorno de pagamento",
+    cf.EXTRATO_TRANSFERENCIA_RECEBIDA: "Transferência recebida",
+    cf.EXTRATO_TRANSFERENCIA_ENVIADA: "Transferência enviada",
+    cf.EXTRATO_ESTORNO_TRANSFERENCIA_RECEBIDA: "Estorno de transferência recebida",
+    cf.EXTRATO_ESTORNO_TRANSFERENCIA_ENVIADA: "Estorno de transferência enviada",
+    cf.EXTRATO_CHEQUE_EMITIDO: "Cheque emitido",
+    cf.EXTRATO_CHEQUE_COMPENSADO: "Cheque compensado",
+    cf.EXTRATO_CHEQUE_DEVOLVIDO_APOS_COMPENSACAO: "Cheque devolvido após compensação",
+    cf.EXTRATO_CHEQUE_CANCELADO: "Cheque cancelado",
+    cf.EXTRATO_CHEQUE_DEVOLVIDO: "Cheque devolvido",
+}
+
+
+@dataclass(frozen=True)
+class LinhaExtratoVisao:
+    data: str
+    tipo: str                     # rótulo em português
+    descricao: str
+    entrada: str                  # "" quando não há entrada nesta linha
+    saida: str                    # "" quando não há saída nesta linha
+    saldo: str
+    informativa: bool
+    nota: str                     # só nas informativas: o valor do cheque e a frase de que o saldo não muda
+
+
+@dataclass(frozen=True)
+class ExtratoVisao:
+    conta_id: str
+    nome: str
+    tipo_conta: str
+    situacao: str
+    data_abertura: str
+    saldo_abertura: str
+    referencia: str
+    periodo: str                  # "dd/mm/aaaa a dd/mm/aaaa"
+    com_filtro: bool
+    rotulo_saldo_anterior: str    # "Saldo de abertura" se o período começa na abertura; senão "Saldo anterior ao período"
+    saldo_anterior: str
+    total_entradas: str
+    total_saidas: str
+    saldo_final: str
+    saldo_final_centavos: int
+    saldo_atual: str
+    saldo_atual_centavos: int
+    cheques_a_compensar: str      # "" quando não há
+    linhas: tuple[LinhaExtratoVisao, ...]
+    revisao: int
+    cabeca: str
 
 
 def _rotular_opcoes(itens, prefixo_tipo: str | None = None) -> tuple[OpcaoFiltro, ...]:
@@ -487,3 +544,30 @@ class AdaptadorConsultasFinanceiras:
             for i in res.itens
         )
         return HistoricoEntradasVisao(itens, len(itens), formatar_reais(res.total_centavos), res.total_centavos)
+
+    def consultar_extrato(self, conta_id: str | None, *, data_inicio: str = "", data_fim: str = "") -> ExtratoVisao:
+        """Extrato da conta no período digitado (``dd/mm/aaaa``, vazio = sem limite). Uma só leitura do Ledger."""
+        cid = _id_opcional(conta_id)
+        if cid is None:
+            raise domain.ValidationError("extrato: conta inexistente")
+        inicio, fim = _data_opcional(data_inicio), _data_opcional(data_fim)
+        e = self._svc.extrato_conta(cid, data_inicio=inicio, data_fim=fim)
+        linhas = tuple(
+            LinhaExtratoVisao(
+                formatar_data(l.data), ROTULOS_EXTRATO[l.tipo], l.descricao,
+                formatar_reais(l.entrada_centavos) if l.entrada_centavos else "",
+                formatar_reais(l.saida_centavos) if l.saida_centavos else "",
+                formatar_reais(l.saldo_centavos), l.informativa,
+                f"Valor do cheque {formatar_reais(l.valor_informativo_centavos)}; não altera o saldo."
+                if l.informativa else "")
+            for l in e.linhas)
+        return ExtratoVisao(
+            e.conta_id, e.nome, e.tipo_conta.capitalize(), "Ativa" if e.ativo else "Inativa", formatar_data(e.data_abertura),
+            formatar_reais(e.saldo_abertura_centavos), formatar_data(e.referencia),
+            f"{formatar_data(e.periodo_inicio)} a {formatar_data(e.periodo_fim)}", inicio is not None or fim is not None,
+            "Saldo de abertura" if e.periodo_inicio == e.data_abertura else "Saldo anterior ao período",
+            formatar_reais(e.saldo_anterior_centavos), formatar_reais(e.total_entradas_centavos),
+            formatar_reais(e.total_saidas_centavos), formatar_reais(e.saldo_final_centavos), e.saldo_final_centavos,
+            formatar_reais(e.saldo_atual_centavos), e.saldo_atual_centavos,
+            formatar_reais(e.cheques_a_compensar_centavos) if e.cheques_a_compensar_centavos else "", linhas,
+            e.revisao, e.cabeca)
