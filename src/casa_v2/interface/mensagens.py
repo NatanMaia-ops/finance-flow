@@ -27,6 +27,20 @@ class Traducao:
 
 # Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
 _REGRAS_NEGOCIO = (
+    # Transferências entre contas (FIN-04): vêm antes de tudo, porque as regras gerais (data futura, inativo, inexistente,
+    # motivo, anterior à abertura) mascarariam estas.
+    ("transferencia: origem e destino iguais", "A conta de origem e a de destino precisam ser diferentes."),
+    ("conta de origem: inativo", "A conta de origem está inativa. Escolha outra."),
+    ("conta de destino: inativo", "A conta de destino está inativa. Escolha outra."),
+    ("conta de origem: inexistente", "Conta de origem não encontrada. Atualize a tela."),
+    ("conta de destino: inexistente", "Conta de destino não encontrada. Atualize a tela."),
+    ("transferencia: data futura", "A data da transferência não pode ser futura."),
+    ("transferencia: anterior a abertura da conta", "A data da transferência é anterior à abertura de uma das contas."),
+    ("transferencia: correcao sem alteracao", "Nada foi alterado em relação à transferência original. Mude algum dado ou feche."),
+    ("estorno_transferencia: transferencia ja estornada", "Esta transferência já foi estornada."),
+    ("estorno_transferencia: data futura", "A data do estorno não pode ser futura."),
+    ("estorno_transferencia: anterior a data da transferencia", "A data do estorno não pode ser anterior à data da transferência."),
+    ("transferencia: inexistente", "Transferência não encontrada. Atualize a tela."),
     # Gestão de pagamentos e obrigações (FIN-03): vêm antes de tudo, porque as regras gerais (data futura, motivo,
     # inexistente) mascarariam estas.
     ("estorno: pagamento ja estornado", "Este pagamento já foi estornado."),
@@ -124,7 +138,7 @@ _REGRAS_NEGOCIO = (
     ("funcionario.nome", "Nome inválido: informe de 1 a 200 caracteres."),
     ("nome", "Nome inválido: informe de 1 a 200 caracteres."),
 )
-_RECARREGAR = frozenset({"pagamento ja estornado", "estorno: pagamento ja estornado", "obrigacao: ja cancelada", "nao pertence a este funcionario", "pagamento inexistente",
+_RECARREGAR = frozenset({"estorno_transferencia: transferencia ja estornada", "transferencia: inexistente", "pagamento ja estornado", "estorno: pagamento ja estornado", "obrigacao: ja cancelada", "nao pertence a este funcionario", "pagamento inexistente",
                          "obrigacao: quitada", "obrigacao: cancelada", "acima do saldo em aberto", "excede"})
 _GENERICA = "Os dados informados não puderam ser aceitos. Confira o preenchimento."
 _ESTADO_ANTIGO = "Os dados mudaram desde que a tela foi carregada. Atualize e tente de novo."

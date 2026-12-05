@@ -1178,6 +1178,70 @@ MUTACOES_FIN03R2 = [
     ('R14 mensagem do cancelamento nao diz que nao devolve dinheiro (so mensagem)', IG3, 'Não é devolução de dinheiro: o registro original', 'O registro original', ALVOS_FIN03R2),
 ]
 
+# FIN-04: transferencias entre contas (registro, estorno, correcao). Uso: ... mutacao.py --fin04
+# Classes: F = financeiro (muda dinheiro ou regra de saldo), E = estrutural (protecao, atomicidade, auditoria, replay),
+# A = apresentacao (tela e texto). A classe esta no prefixo do nome.
+TR4 = RAIZ / "src" / "casa_v2" / "aplicacao" / "transferencias.py"
+IT4 = RAIZ / "src" / "casa_v2" / "interface" / "transferencias.py"
+TT4 = RAIZ / "src" / "casa_v2" / "tela_transferencias.py"
+RP4 = RAIZ / "src" / "casa_v2" / "persistencia" / "repositorio.py"
+ALVOS_FIN04 = ["tests/test_fin04_transferencias.py", "tests/test_fin04_interface.py", "tests/test_fin04_r2_temporal.py"]
+_NOVA4 = '    return domain.Transferencia(nid, dia, origem_id, destino_id, _decimal(valor), obs, corrige_id=corrige_id)'
+MUTACOES_FIN04 = [
+    ('F1 origem e destino invertidos', TR4, _NOVA4, '    return domain.Transferencia(nid, dia, destino_id, origem_id, _decimal(valor), obs, corrige_id=corrige_id)', ALVOS_FIN04),
+    ('F2 valor da transferencia errado', TR4, _NOVA4, '    return domain.Transferencia(nid, dia, origem_id, destino_id, _decimal(valor + 1), obs, corrige_id=corrige_id)', ALVOS_FIN04),
+    ('F3 contas iguais aceitas', TR4, '    if origem_id == destino_id:', '    if False:', ALVOS_FIN04),
+    ('F4 conta de destino inativa aceita', TR4, '    destino = _exigir_ativo(_achar(ledger.contas, destino_id, "conta de destino"), "conta de destino")', '    destino = _achar(ledger.contas, destino_id, "conta de destino")', ALVOS_FIN04),
+    ('F5 conta de origem inativa aceita', TR4, '    origem = _exigir_ativo(_achar(ledger.contas, origem_id, "conta de origem"), "conta de origem")', '    origem = _achar(ledger.contas, origem_id, "conta de origem")', ALVOS_FIN04),
+    ('F6 data futura aceita no registro', TR4, '    if dia > hoje:\n        raise domain.ValidationError("transferencia: data futura")', '    if False:\n        raise domain.ValidationError("transferencia: data futura")', ALVOS_FIN04),
+    ('F7 abertura do destino ignorada', TR4, '    if dia < origem.data_abertura or dia < destino.data_abertura:', '    if dia < origem.data_abertura:', ALVOS_FIN04),
+    ('F8 abertura da origem ignorada', TR4, '    if dia < origem.data_abertura or dia < destino.data_abertura:', '    if dia < destino.data_abertura:', ALVOS_FIN04),
+    ('F9 estorno duplicado aceito', TR4, '    if any(e.transferencia_id == trf.id for e in ledger.estornos_transferencia):', '    if False:', ALVOS_FIN04),
+    ('F10 data do estorno anterior a transferencia aceita', TR4, '    if dia < trf.data:', '    if False:', ALVOS_FIN04),
+    ('F11 data futura aceita no estorno', TR4, '    if dia > hoje:\n        raise domain.ValidationError("estorno_transferencia: data futura")', '    if False:\n        raise domain.ValidationError("estorno_transferencia: data futura")', ALVOS_FIN04),
+    ('F12 valor do estorno diferente do original', TR4, 'domain.EstornoTransferencia(eid, trf.id, dia, trf.valor, motivo)', 'domain.EstornoTransferencia(eid, trf.id, dia, trf.valor * 2, motivo)', ALVOS_FIN04),
+    ('F13 correcao sem o estorno (so a nova)', TR4, '    novo = replace(parcial, transferencias=parcial.transferencias + (nova,))', '    novo = replace(ledger, transferencias=ledger.transferencias + (nova,))', ALVOS_FIN04),
+    ('F14 correcao sem a nova (so o estorno)', TR4, '    novo = replace(parcial, transferencias=parcial.transferencias + (nova,))', '    novo = parcial', ALVOS_FIN04),
+    ('F15 correcao sem alteracao aceita', TR4, '        raise domain.ValidationError("transferencia: correcao sem alteracao")', '        pass', ALVOS_FIN04),
+    ('F18 correcao avalia so duas das quatro contas', TR4, '    for cid in conta_ids:', '    for cid in tuple(conta_ids)[:2]:', ALVOS_FIN04),
+    ('F19 registro avalia so a conta de origem', TR4, 'dia, (nova.conta_origem_id, nova.conta_destino_id))', 'dia, (nova.conta_origem_id,))', ALVOS_FIN04),
+    ('E1 confirmacao de saldo negativo nao conferida', TR4, '                if confirmacao is None or not hmac.compare_digest(confirmacao, esperado):', '                if False:', ALVOS_FIN04),
+    ('E2 selo do pedido nao conferido', TR4, '        if not hmac.compare_digest(_selo(tipo, pedido), previa.selo):', '        if False:', ALVOS_FIN04),
+    ('E3 pedido da previa nao revalidado', TR4, '        pedido = self._revalidar_pedido(tipo, dict(previa.pedido))', '        pedido = dict(previa.pedido)', ALVOS_FIN04),
+    ('E4 previa de outro dia aceita', TR4, '            if hoje != previa.referencia:', '            if False:', ALVOS_FIN04),
+    ('E5 sem precondicao de revisao', TR4, 'transformar=transformar, esperado_revisao=previa.revisao,', 'transformar=transformar, esperado_revisao=None,', ALVOS_FIN04),
+    ('E6 sem precondicao de cabeca da auditoria', TR4, 'esperado_cabeca=previa.cabeca)\n\n    def _revalidar_pedido', 'esperado_cabeca=None)\n\n    def _revalidar_pedido', ALVOS_FIN04),
+    ('E7 hash de idempotencia ignora o pedido', TR4, 'request_hash=hash_pedido(tipo, pedido)', 'request_hash=hash_pedido(tipo, {})', ALVOS_FIN04),
+    ('E8 estorno de transferencia fora dos tipos financeiros', RP4, '    "estornar_transferencia",\n', '', ALVOS_FIN04),
+    ('E9 correcao perde o vinculo com a original', TR4, 'pedido["observacao"], hoje, trf.id)', 'pedido["observacao"], hoje, None)', ALVOS_FIN04),
+    ('A1 tela confirma sem exigir a marca do saldo negativo', IT4, '        if resumo.exige_confirmacao and confirmou is not True:', '        if False:', ALVOS_FIN04),
+    ('A2 tela nao envia o token da previa', IT4, '        token = previa.token_confirmacao if resumo.exige_confirmacao else None', '        token = None', ALVOS_FIN04),
+    ('A3 estornada continua com Estornar e Corrigir', TT4, '        if not item.estornada:\n            botoes +=', '        if True:\n            botoes +=', ALVOS_FIN04),
+    ('A4 data do estorno ignorada pela tela', TT4, '(self.data.value if self.modo == REGISTRAR else self.data_evento.value)', 'self.data.value', ALVOS_FIN04),
+    ('A5 editar campo nao invalida a previa', TT4, '    async def mudou(self, e) -> None:\n        self._limpar_previa()\n', '    async def mudou(self, e) -> None:\n', ALVOS_FIN04),
+    ('A6 correcao nao parte dos dados da original', TT4, '                self.valor.value = formatar_reais(ctx.valor_centavos).removeprefix("R$ ")', '                self.valor.value = ""', ALVOS_FIN04),
+    ('A7 pagina da lista acima de 50', TT4, 'LIMITE_LINHAS = TAMANHO_PAGINA ', 'LIMITE_LINHAS = 500 ', ALVOS_FIN04),
+    ('A8 estorno nao avisa que nao executa transferencia bancaria', IT4, 'saldo das contas na data informada. Não executa "', 'saldo das contas na data informada. "', ALVOS_FIN04),
+    ('A9 lista nao relida depois de gravar', TT4, '            self.carregar()\n            self.ao_gravar()\n        else:', '            self.ao_gravar()\n        else:', ALVOS_FIN04),
+    # FIN-04-R2: saldo negativo intermediario (datas de evento entre a data efetiva e hoje) e paginacao da lista.
+    ('F21 saldos intermediarios nao avaliados (so data efetiva e hoje)', TR4, '        datas = {dia, hoje} | _datas_de_eventos(antes, cid, dia, hoje) | _datas_de_eventos(depois, cid, dia, hoje)', '        datas = {dia, hoje}', ALVOS_FIN04),
+    ('F22 datas de transferencias existentes ignoradas', TR4, '    datas |= {t.data for t in ledger.transferencias if t.id in trf}\n', '', ALVOS_FIN04),
+    ('F23 datas de estornos de transferencia ignoradas', TR4, '    datas |= {e.data for e in ledger.estornos_transferencia if e.transferencia_id in trf}\n', '', ALVOS_FIN04),
+    ('F24 datas de pagamentos ignoradas', TR4, '    datas |= {p.data for p in ledger.pagamentos if p.id in pag}\n', '', ALVOS_FIN04),
+    ('F25 datas de estornos de pagamento ignoradas', TR4, '    datas |= {e.data for e in ledger.estornos if e.pagamento_id in pag}\n', '', ALVOS_FIN04),
+    ('F26 datas de eventos de cheque ignoradas', TR4, '    datas |= {e.data for e in ledger.cheque_eventos if e.pagamento_id in pag}      # compensação de cheque já existente\n', '', ALVOS_FIN04),
+    ('F27 datas de entradas ignoradas', TR4, '    datas = {e.data for e in ledger.entradas if e.conta_id == conta_id}', '    datas = set()', ALVOS_FIN04),
+    ('F28 datas fora do intervalo entram na avaliacao', TR4, '    return {d for d in datas if de <= d <= ate}', '    return datas', ALVOS_FIN04),
+    ('F29 pior ocorrencia e a menos negativa', TR4, '                if pior is None or x1 < pior[2]:', '                if pior is None or x1 > pior[2]:', ALVOS_FIN04),
+    ('F30 saldo negativo melhorado ou inalterado conta como agravado', TR4, '            if x1 < x0:\n                n += 1', '            if True:\n                n += 1', ALVOS_FIN04),
+    ('F31 saldo zero tratado como negativo', TR4, '            if x1 >= 0:\n                continue', '            if x1 > 0:\n                continue', ALVOS_FIN04),
+    ('F32 data de hoje fora da avaliacao', TR4, '        datas = {dia, hoje} | _datas_de_eventos(antes', '        datas = {dia} | _datas_de_eventos(antes', ALVOS_FIN04),
+    ('A10 nova transferencia nao volta para a primeira pagina', TT4, '            self.pag.reiniciar()                                 # a nova transferência (ou a substituta) aparece no topo\n', '', ALVOS_FIN04),
+    ('A11 aviso sem a data do pior saldo', IT4, '({formatar_reais(c.pior_depois)} em {formatar_data(c.pior_data)})', '({formatar_reais(c.pior_depois)})', ALVOS_FIN04),
+    ('A12 previa sem a linha do pior saldo negativo', IT4, '        if c.pior_data is not None:                  # saldo negativo criado ou agravado em qualquer data até hoje', '        if False:', ALVOS_FIN04),
+    ('A13 lista ignora a pagina atual (sempre as 50 primeiras)', TT4, 'for i in self.pag.fatia(self.itens)]', 'for i in self.itens[:LIMITE_LINHAS]]', ALVOS_FIN04),
+]
+
 ISOLADO = "CDL_MUTACAO_ISOLADO"
 TOKEN = "CDL_MUTACAO_TOKEN"
 MARCA = ".cdl-mutacao-snapshot.json"      # criada so por executar_isolado, na raiz da copia
@@ -1347,7 +1411,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

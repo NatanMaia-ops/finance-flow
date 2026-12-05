@@ -37,7 +37,7 @@ def test_sub_abas_de_movimentacoes_mantem_rotulos_indices_e_ganham_icone(tmp_pat
     repo, pagina, app = _montar_fin(tmp_path)
     try:
         fin = app.financeiro
-        assert {i: b.content for i, b in fin.sub_botoes.items()} == {2: "Histórico", 3: "Registrar entrada", 4: "Registrar obrigação"}
+        assert {i: b.content for i, b in fin.sub_botoes.items()} == {2: "Histórico", 3: "Registrar entrada", 4: "Registrar obrigação", 5: "Transferências"}
         assert all(b.icon is not None for b in fin.sub_botoes.values())
     finally:
         repo.fechar()

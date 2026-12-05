@@ -59,6 +59,7 @@ SECOES_METADATA = (
 
 # Seções de registro da área Movimentações (M3.2): índices 3 e 4, sem aba própria quando a tela roda isolada.
 SECAO_ENTRADA, SECAO_OBRIGACAO = 3, 4
+SECAO_TRANSFERENCIA = 5          # FIN-04: transferências entre contas, sub-aba de Movimentações
 METADATA_SECOES = {
     **dict(enumerate(SECOES_METADATA)),
     SECAO_ENTRADA: (
@@ -68,6 +69,10 @@ METADATA_SECOES = {
     SECAO_OBRIGACAO: (
         "Registrar obrigação",
         "Registre uma conta a pagar de fornecedor. Isto não é um pagamento: nenhum saldo muda até pagar.",
+    ),
+    SECAO_TRANSFERENCIA: (
+        "Transferências entre contas",
+        "Mova dinheiro de uma conta para outra no sistema. Não é receita nem despesa e não executa transferência bancária real.",
     ),
 }
 
@@ -421,6 +426,8 @@ class TelaFinanceiro:
         self.barra_movimentacoes = ft.Row([], wrap=True, spacing=8, run_spacing=8, visible=False)
 
         self.secoes: list[ft.Column] = []
+        self.painel_transferencias: ft.Control | None = None
+        self.ao_abrir_transferencias: Callable[[], None] | None = None
         self.navegacao: list[ft.Button] = []
 
     def definir_movimentacoes(self, *, entrada: ft.Control, obrigacao: ft.Control, painel_pagamento: ft.Control,
@@ -443,6 +450,10 @@ class TelaFinanceiro:
         self.ao_gerir_obrigacao, self.ao_gerir_pagamento = ao_gerir_obrigacao, ao_gerir_pagamento
         self.aviso_escopo.value = ("Ainda não existem: correção retroativa da data de um lançamento, eventos de cheque, "
                                    "exclusão física de registros e retificação de transferências.")
+
+    def definir_transferencias(self, painel: ft.Control, ao_abrir: Callable[[], None] | None = None) -> None:
+        """FIN-04: liga o painel de transferências como sub-aba de Movimentações (antes de ``construir_conteudo``)."""
+        self.painel_transferencias, self.ao_abrir_transferencias = painel, ao_abrir
 
     def definir_inicio(self, bloco: ft.Control, atalhos: ft.Control | None = None) -> None:
         """Liga o bloco de preparo e atalhos do Início (antes de ``construir_conteudo``)."""
@@ -1067,6 +1078,8 @@ class TelaFinanceiro:
             self.mostrar_secao(indice, "Movimentações")
             if indice == 2:
                 self.garantir_historico()
+            elif indice == SECAO_TRANSFERENCIA and self.ao_abrir_transferencias is not None:
+                self.ao_abrir_transferencias()
             self._sincronizar_status_ativo()
             self.page.update()
         return escolher
@@ -1154,12 +1167,15 @@ class TelaFinanceiro:
             for formulario in (self.formulario_entrada, self.formulario_obrigacao):
                 self.secoes.append(ft.Column([formulario], spacing=16, visible=False,
                                              horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
-            self.sub_botoes = {
-                indice: aba(texto, self.navegar_movimentacoes(indice), icone=icone)
-                for indice, texto, icone in ((2, "Histórico", ft.Icons.HISTORY),
-                                             (SECAO_ENTRADA, "Registrar entrada", ft.Icons.ADD_CIRCLE_OUTLINE),
-                                             (SECAO_OBRIGACAO, "Registrar obrigação", ft.Icons.NOTE_ADD_OUTLINED))
-            }
+            abas = [(2, "Histórico", ft.Icons.HISTORY),
+                    (SECAO_ENTRADA, "Registrar entrada", ft.Icons.ADD_CIRCLE_OUTLINE),
+                    (SECAO_OBRIGACAO, "Registrar obrigação", ft.Icons.NOTE_ADD_OUTLINED)]
+            if self.painel_transferencias is not None:
+                self.secoes.append(ft.Column([self.painel_transferencias], spacing=16, visible=False,
+                                             horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+                abas.append((SECAO_TRANSFERENCIA, "Transferências", ft.Icons.SWAP_HORIZ))
+            self.sub_botoes = {indice: aba(texto, self.navegar_movimentacoes(indice), icone=icone)
+                               for indice, texto, icone in abas}
             self.barra_movimentacoes.controls = list(self.sub_botoes.values())
         self.navegacao = [
             aba(texto, self.navegar(i), i == 0)

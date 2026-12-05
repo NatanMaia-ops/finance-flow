@@ -357,6 +357,7 @@ class AplicacaoCasaDoLeite:
         from .tela_cadastros import AreaCadastros
         from .tela_inicio import PainelInicio
         from .tela_gestao import PainelGestao
+        from .tela_transferencias import PainelTransferencias
         from .tela_movimentacoes import FormularioEntrada, FormularioObrigacao, PainelPagamentoFornecedor
 
         self.page = page
@@ -385,6 +386,8 @@ class AplicacaoCasaDoLeite:
         self.gestao_pagamento = PainelGestao(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas,
                                              ao_fechar=self._fechar_gestao_pagamento)
 
+        self.transferencias = PainelTransferencias(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas)
+
         self.area_cadastros = AreaCadastros(page, repo, hoje=hoje, ao_alterar=self.atualizar_apos_cadastro)
         # M4.1/M4.2-D1: com a pasta de backups da sessão, a área Sistema mostra o painel de backup (uma única instância, criada aqui
         # e nunca recriada ao navegar); sem ela (demonstrações, testes de tela isolada) Sistema só informa que não há pasta.
@@ -404,6 +407,8 @@ class AplicacaoCasaDoLeite:
         self.form_entrada.carregar_opcoes()
         self.form_obrigacao.carregar_opcoes()
         self.painel_pagamento.recarregar_opcoes()
+        self.transferencias.carregar_opcoes()
+        self.transferencias.carregar()
         self.financeiro.carregar(incluir_historico=self.modulo_atual == MODULO_MOVIMENTACOES and self.financeiro.indice_secao == 2)
         self.funcionarios.carregar()
 
@@ -411,6 +416,12 @@ class AplicacaoCasaDoLeite:
         """Depois de gravar: Início, Pendências e Histórico releem o banco (nada é atualizado por conta própria)."""
         self.financeiro.carregar(incluir_historico=self.modulo_atual == MODULO_MOVIMENTACOES and self.financeiro.indice_secao == 2)
         self.painel_inicio.carregar()
+        self.transferencias.carregar_opcoes()
+        self.transferencias.carregar()
+
+    def _abrir_transferencias(self) -> None:
+        self.transferencias.carregar_opcoes()
+        self.transferencias.carregar()
 
     def _fechar_pagamento(self) -> None:
         self.financeiro.pagamento_obrigacao_id = None
@@ -531,6 +542,7 @@ class AplicacaoCasaDoLeite:
             painel_obrigacao=self.gestao_obrigacao.conteudo, painel_pagamento=self.gestao_pagamento.conteudo,
             pagamento_aberto=lambda: self.gestao_pagamento.aberto, ao_gerir_obrigacao=self._gerir_obrigacao,
             ao_gerir_pagamento=self._gerir_pagamento)
+        self.financeiro.definir_transferencias(self.transferencias.construir(), self._abrir_transferencias)
         self.financeiro.definir_inicio(self.painel_inicio.construir(), self.painel_inicio.atalhos)
         self.container_financeiro.content = self.financeiro.construir_conteudo(incluir_historico=False)
         self.financeiro.definir_abas_visiveis(False)
