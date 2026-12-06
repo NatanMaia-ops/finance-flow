@@ -29,7 +29,7 @@ Identificadores como `EME-03D` ou `M4.2` são nomes de etapas do projeto e podem
 3. Antes de implementar, conferir branch, HEAD e `git status` e, se a tarefa mexer em código, a baseline (`scripts/validar.py --modo integridade`, ou o teste direcionado correspondente).
 4. Durante o desenvolvimento, só testes direcionados.
 5. Regressão completa (`scripts/validar.py --modo completo`) só quando autorizada ou prevista na etapa.
-6. Relatório técnico com comando e saída para cada número (formato em `CLAUDE.md`, seção Entrega).
+6. Relatório técnico com comando e saída para cada número (formato conciso em `CLAUDE.md`, seção Relatório de entrega; estado em `docs/STATUS.md`).
 
 ## Níveis de evidência (declare qual vale)
 

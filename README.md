@@ -2,11 +2,13 @@
 
 Sistema de gestão financeira rural desenvolvido para operação local, com foco em simplicidade, integridade financeira e segurança operacional.
 
-**Versão atual:** 1.0.2
-**Estado:** MVP instalado no ambiente do cliente, em validação operacional.
+**Versão instalada:** 1.0.2 (`main`)
+**Estado:** MVP instalado no ambiente do cliente, em validação operacional. O estado atual, o roadmap e as pendências estão em [docs/STATUS.md](docs/STATUS.md).
 **Distribuição:** privada.
 
-## Funcionalidades
+## Funcionalidades da versão 1.0.2
+
+Funcionalidades posteriores (estornos, correções, transferências, retificações retroativas, migração de esquema) estão em branches de trabalho, fora da `main`; ver [docs/STATUS.md](docs/STATUS.md). Requisitos do cliente: [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 - Painel de posição financeira.
 - Controle de caixas e contas bancárias.
@@ -143,21 +145,7 @@ Testes direcionados ao ciclo de vida Web:
 
 ### Evidências de qualidade
 
-| Etapa | Resultado registrado |
-|---|---|
-| Baseline integrada M5.1-G (histórica) | 1653 aprovados, 4 ignorados |
-| Baseline completa homologada (EME-03D) | 1977 aprovados, 4 ignorados, sem falhas nem warnings |
-| Validação direcionada 1.0.2 | 59 testes aprovados |
-| Ciclos de encerramento e reabertura em laboratório | 10 de 10 aprovados |
-| Fechamento direto do navegador em produção | Dois ciclos aprovados |
-| Atualização com preservação de banco sintético | Aprovada |
-| Integridade do núcleo financeiro | Preservada |
-
-Os números acima representam validações realizadas em etapas distintas. A regressão financeira completa não foi repetida na versão 1.0.2.
-
-Os 4 testes ignorados dependem do motor legado (`CDL_ENGINE_ROOT`), que o validador remove do ambiente: o oráculo V1 não é executado nessa baseline.
-
-A integração das ferramentas ao CI (`.github/workflows/ci.yml`) ainda não foi homologada remotamente.
+A baseline vigente (comando, data e total), as validações da 1.0.2 e as limitações conhecidas ficam em [docs/STATUS.md](docs/STATUS.md); os números de etapas antigas, em [docs/HISTORICO.md](docs/HISTORICO.md). Os 4 testes ignorados dependem do motor legado (`CDL_ENGINE_ROOT`), que o validador remove do ambiente: o oráculo V1 não é executado nessa baseline. A integração do CI (`.github/workflows/ci.yml`) ainda não foi homologada remotamente.
 
 ## Instalação e distribuição
 
@@ -173,6 +161,10 @@ Diretórios operacionais no Windows:
 Os dados financeiros não devem ser incluídos no controle de versão.
 
 ## Documentação técnica
+
+Fonte do projeto (leia nesta ordem): [CLAUDE.md](CLAUDE.md) (regras permanentes), [docs/STATUS.md](docs/STATUS.md) (estado e roadmap), [docs/DECISOES.md](docs/DECISOES.md), [docs/REQUISITOS.md](docs/REQUISITOS.md) e [docs/HISTORICO.md](docs/HISTORICO.md) (registro anterior a 06/12/2026).
+
+Por tema:
 
 - [Garantias de integridade](docs/GARANTIAS.md)
 - [Esquema de persistência](docs/ESQUEMA.md)
