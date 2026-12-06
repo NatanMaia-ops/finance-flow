@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 import pathlib
+import re
 
 import pytest
 
@@ -162,14 +163,20 @@ def test_adaptador_estados_vazios_e_erros_traduzidos_sem_escrever(repo):
     assert _marcas(repo) == antes
 
 
+# Atributo privado da conexão do repositório (``RepositorioSqlite._con``). Fronteira de palavra: ``self._confirmar_*`` não é a conexão.
+CONEXAO_PRIVADA = r"\._con\b"
+
+
 def test_telas_flet_e_interface_pura_respeitam_separacao_arquitetural():
     for arq in pathlib.Path(pacote_interface.__file__).parent.glob("*.py"):
         texto = arq.read_text(encoding="utf-8")
-        for proibido in ("sqlite3.connect", ".execute(", "repo.executar", "._con", "self.repo", "float(", "import flet", "Decimal("):
+        for proibido in ("sqlite3.connect", ".execute(", "repo.executar", "self.repo", "float(", "import flet", "Decimal("):
             assert proibido not in texto, (arq.name, proibido)
+        assert not re.search(CONEXAO_PRIVADA, texto), (arq.name, "._con")
 
     raiz_pkg = pathlib.Path(casa_v2.__file__).parent
     for nome in ("navegacao.py", "tela_financeiro.py", "tela_funcionarios.py"):
         texto = (raiz_pkg / nome).read_text(encoding="utf-8")
-        for proibido in ("sqlite3.connect", ".execute(", "repo.executar", "._con", "float(", "Decimal(", "calculations"):
+        for proibido in ("sqlite3.connect", ".execute(", "repo.executar", "float(", "Decimal(", "calculations"):
             assert proibido not in texto, (nome, proibido)
+        assert not re.search(CONEXAO_PRIVADA, texto), (nome, "._con")
