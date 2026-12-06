@@ -1,5 +1,6 @@
 """Prova por mutação (não é teste): quebra de propósito uma linha do código da V2, roda os testes que deveriam falhar,
-restaura o arquivo e confere que o teste voltou a passar. Só mexe em src/casa_v2 da V2 (nunca no repositório antigo).
+restaura o arquivo e confere que o teste voltou a passar. Alvos ficam em src/casa_v2 ou, para protótipo apenas
+sintético, no suporte de testes explicitamente indicado (nunca no repositório antigo).
 
 Isolamento: as mutações NUNCA são aplicadas na working tree. O script copia o projeto (conteúdo atual de src, tests e
 docs, incluindo arquivos modificados e não rastreados, mais pytest.ini) para uma pasta temporária, reexecuta a si mesmo
@@ -1404,6 +1405,15 @@ PADROES_IGNORADOS = ("__pycache__", "*.py[co]", ".pytest_cache", ".venv", "venv"
 
 
 O44B = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_origem.py"
+S44C = RAIZ / "tests" / "apoio" / "migracao_sintetica.py"
+ALVOS_44C = ["tests/test_fin06a_s44c_transacao.py"]
+MUTACOES_44C = [
+    ("C1 permite conexao em arquivo", S44C, 'if any(nome not in ("main", "temp") or caminho for _, nome, caminho in bancos):', 'if False:', ALVOS_44C),
+    ("C2 ignora F0", S44C, 'or atual != esperado:', 'or False:', ALVOS_44C),
+    ("C3 ignora assinatura V2", S44C, 'or not conferir_assinatura_v2(con).valida:', 'or False:', ALVOS_44C),
+    ("C4 nao reverte transacao", S44C, '            con.execute("ROLLBACK")', '            pass', ALVOS_44C),
+    ("C5 nao classifica falha apos commit", S44C, '        if commit_tentado:', '        if False:', ALVOS_44C),
+]
 ALVOS_44B = ["tests/test_fin06a_s44b_origem.py"]
 MUTACOES_44B = [
     ("O1 ignora testemunha", O44B, "            verificar_testemunha(con, origem, estado)", "            None", ALVOS_44B),
@@ -1609,6 +1619,7 @@ def main():
                  "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2, "--fin05b": MUTACOES_FIN05B, "--fin05br2": MUTACOES_FIN05BR2, "--fin05c": MUTACOES_FIN05C, "--fin06a": MUTACOES_FIN06A}
     conjuntos["--fin06a-s44a"] = MUTACOES_44A
     conjuntos["--fin06a-s44b"] = MUTACOES_44B
+    conjuntos["--fin06a-s44c"] = MUTACOES_44C
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:
