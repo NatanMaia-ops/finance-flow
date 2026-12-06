@@ -30,7 +30,7 @@ def _inseridos(detalhe) -> dict[str, int]:
     """Contagem de linhas inseridas por tabela, lida do detalhe de um elo de operação. Ilegível é ``CadeiaInvalida``."""
     try:
         d = json.loads(detalhe)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RecursionError) as exc:
         raise CadeiaInvalida("elo de auditoria com detalhe ilegivel") from exc
     ins = d.get("inseridos") if isinstance(d, dict) else None
     if not isinstance(ins, dict) or any(k not in POR_NOME or type(v) is not int or v < 0 for k, v in ins.items()):
@@ -90,6 +90,7 @@ TIPOS_FINANCEIROS = frozenset({
 # quem chama: sem esta conferência, um serviço financeiro poderia gravar obrigações e pagamentos sob um tipo cadastral.
 TABELAS_CADASTRAIS = frozenset({"funcionario", "fornecedor", "categoria"})
 TIPO_RESTAURACAO = "restauracao"
+TIPOS_SISTEMA = frozenset({"migracao_esquema"})
 
 
 class RepositorioError(Exception):
@@ -200,6 +201,35 @@ def verificar_cadeia(con: sqlite3.Connection) -> int:
     if cabeca != anterior:
         raise CadeiaInvalida("cabeca da cadeia diverge da meta")
     return n
+
+
+def _verificar_migracoes_esquema(con: sqlite3.Connection) -> None:
+    """Valida versão/criação/eventos no snapshot atual; não faz escrita nem migração."""
+    versao = con.execute("PRAGMA user_version").fetchone()[0]
+    if versao != VERSAO_ESQUEMA:
+        raise EsquemaInvalido("versao de esquema nao suportada")
+    criacao = con.execute("SELECT detalhe FROM auditoria WHERE revisao=0 AND tipo='criacao'").fetchone()
+    if criacao is None:
+        raise CadeiaInvalida("evento de criacao ausente")
+    try:
+        d = json.loads(criacao[0])
+        esquema_criacao = d.get("esquema") if type(d) is dict else None
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise CadeiaInvalida("detalhe de criacao ilegivel") from exc
+    eventos = con.execute("SELECT count(*) FROM auditoria WHERE tipo='migracao_esquema'").fetchone()[0]
+    operacoes = con.execute("SELECT count(*) FROM operacao_registrada WHERE tipo='migracao_esquema'").fetchone()[0]
+    if eventos != operacoes:
+        raise CadeiaInvalida("eventos de migracao divergem das operacoes")
+    if type(esquema_criacao) is not int or esquema_criacao + eventos != versao:
+        raise CadeiaInvalida("versao diverge da criacao e dos eventos de migracao")
+    if esquema_criacao == versao:
+        if eventos:
+            raise CadeiaInvalida("evento de migracao inesperado")
+        return
+    if esquema_criacao != 1 or versao != 2 or eventos != 1:
+        raise CadeiaInvalida("sequencia de migracao nao suportada")
+    from .verificacao_migracao import conferir_evento_migracao
+    conferir_evento_migracao(con)
 
 
 def _acrescentar_auditoria(con, *, revisao, geracao, tipo, operation_id, request_hash, detalhe, criado_em, anterior):
@@ -496,6 +526,7 @@ class RepositorioSqlite:
                               "ORDER BY seq").fetchall()
             elos = con.execute("SELECT operation_id, tipo, request_hash, revisao, detalhe FROM auditoria "
                                "ORDER BY seq").fetchall()
+            _verificar_migracoes_esquema(con)
         finally:
             con.execute("COMMIT")
         por_op: dict[str, tuple] = {}
@@ -539,11 +570,18 @@ class RepositorioSqlite:
 
     def verificar_integridade(self) -> dict:
         con = self._con
-        integ = [r[0] for r in con.execute("PRAGMA integrity_check")]
-        fk = con.execute("PRAGMA foreign_key_check").fetchall()
-        elos = verificar_cadeia(con)
-        est = self.carregar()
-        domain.validate_ledger(est.ledger)
+        con.execute("BEGIN")
+        try:
+            integ = [r[0] for r in con.execute("PRAGMA integrity_check")]
+            fk = con.execute("PRAGMA foreign_key_check").fetchall()
+            elos = verificar_cadeia(con)
+            inst, corte, rev, ger, cab = con.execute(
+                "SELECT installation_id,data_corte,revisao,geracao,cabeca_cadeia FROM meta WHERE id=1").fetchone()
+            est = Estado(carregar_ledger(con, corte), rev, ger, cab, inst)
+            _verificar_migracoes_esquema(con)
+            domain.validate_ledger(est.ledger)
+        finally:
+            con.execute("ROLLBACK")
         return {"integrity_check": integ, "foreign_key_violacoes": len(fk), "elos": elos, "revisao": est.revisao}
 
     # ------------------------------------------------------------------ escrita
@@ -557,6 +595,8 @@ class RepositorioSqlite:
         restauração o mesmo número volta com outro conteúdo; a cabeça (hash do histórico inteiro) identifica.
         """
         domain.validate_id(operation_id)
+        if tipo in TIPOS_SISTEMA:
+            raise RepositorioError("tipo de operacao reservado ao sistema")
         if len(request_hash) != 64:
             raise RepositorioError("request_hash invalido")
         if (esperado_revisao is None) != (esperado_cabeca is None):
@@ -571,13 +611,15 @@ class RepositorioSqlite:
         con.execute("BEGIN IMMEDIATE")
         try:
             self._gancho("apos_begin")
-            ja = con.execute("SELECT request_hash, revisao, resultado FROM operacao_registrada WHERE operation_id = ?",
+            ja = con.execute("SELECT tipo, request_hash, revisao, resultado FROM operacao_registrada WHERE operation_id = ?",
                              (operation_id,)).fetchone()
             if ja is not None:
-                if ja[0] != request_hash:
+                if ja[0] in TIPOS_SISTEMA:
+                    raise RepositorioError("replay de operacao reservada ao sistema")
+                if ja[1] != request_hash:
                     raise IdempotenciaConflito("operation_id ja usado com outro pedido")
                 con.execute("ROLLBACK")
-                return Resultado(operation_id, True, ja[1], json.loads(ja[2]))
+                return Resultado(operation_id, True, ja[2], json.loads(ja[3]))
             # Ordem: replay (acima), id descartado, pendência. UMA leitura de todos os eventos, pela regra semântica única
             # (analisar_evento_restauracao), nesta transação: sem cache, sem janela, sem erro bruto do SQLite.
             pendente, _, descartados = resumo_recuperacao(con)

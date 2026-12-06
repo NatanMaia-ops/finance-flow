@@ -1430,6 +1430,15 @@ MUTACOES_B31_R = [
     ("R2 ignora cabeca meta", V31, '    if cabeca_elo != (cab_atual,):', '    if False:', ALVOS_B31_R),
     ("R3 afirma F0 sem conferir", V31, 'atual, atual and f0 is not None)', 'atual, True)', ALVOS_B31_R),
 ]
+REP = RAIZ / "src" / "casa_v2" / "persistencia" / "repositorio.py"
+ALVOS_B31_INT = ["tests/test_repo_migracao_leitura.py"]
+MUTACOES_B31_INT = [
+    ("I0 ignora divergencia entre eventos e operacoes", REP, '    if eventos != operacoes:', '    if False:', ALVOS_B31_INT),
+    ("I1 leitura omite verificador de migracao", REP, "    conferir_evento_migracao(con)", "    pass", ALVOS_B31_INT),
+    ("I2 permite escrever tipo de sistema", REP, '        if tipo in TIPOS_SISTEMA:\n            raise RepositorioError("tipo de operacao reservado ao sistema")', '        if False:\n            raise RepositorioError("tipo de operacao reservado ao sistema")', ALVOS_B31_INT),
+    ("I3 replay devolve resultado de tipo sistema", REP, '                if ja[0] in TIPOS_SISTEMA:', '                if False:', ALVOS_B31_INT),
+    ("I4 aceita detalhe aninhado", REP, '    except (TypeError, ValueError, RecursionError) as exc:\n        raise CadeiaInvalida("elo de auditoria com detalhe ilegivel") from exc', '    except (TypeError, ValueError) as exc:\n        raise CadeiaInvalida("elo de auditoria com detalhe ilegivel") from exc', ALVOS_B31_INT),
+]
 MUTACOES_B31 = [
     ("B1 V0 aceita evento duplicado", V31, "    if len(ops) > 1 or len(elos) > 1:", "    if False:", ALVOS_B31),
     ("B2 V3 ignora hash do resultado", V31, 'if hashlib.sha256(texto.encode("utf-8")).hexdigest() != m["resultado_sha256"]:', "if False:", ALVOS_B31),
@@ -1646,6 +1655,7 @@ def main():
     conjuntos["--fin06a-s44c"] = MUTACOES_44C
     conjuntos["--fin06a-s44c-b31"] = MUTACOES_B31
     conjuntos["--fin06a-s44c-b31-r"] = MUTACOES_B31_R
+    conjuntos["--fin06a-b31-integracao"] = MUTACOES_B31_INT
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:
