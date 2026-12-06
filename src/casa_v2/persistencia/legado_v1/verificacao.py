@@ -1,6 +1,7 @@
 """Inspeção de um arquivo do esquema 1 e verificação de backup F1 (FIN-06A, contratos B1 e B2).
 
-``inspecionar_v1`` é somente leitura e falha fechado: cabeçalho, estrutura contra o DDL congelado, ``integrity_check``,
+``inspecionar_v1`` é somente leitura e falha fechado: cabeçalho, assinatura estrutural canônica contra a referência
+do DDL congelado (``assinatura.py``, doc 08), ``integrity_check``,
 ``foreign_key_check``, cadeia de auditoria pela fórmula congelada, correspondência bidirecional entre auditoria e
 ``operacao_registrada``, procedência (``detalhe["inseridos"]``), ``validate_ledger`` do domínio vivo (só para validar),
 digest do esquema 1 e hash por tabela.
@@ -12,14 +13,18 @@ conexões (P1).
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
-import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
 from ...dominio import domain
+from ..assinatura import (
+    ESTRUTURA_ADULTERADA, ESTRUTURA_INESPERADA, VERSAO_NAO_SUPORTADA, Assinatura, AssinaturaIndeterminada, Comparacao,
+    comparar as comparar_assinaturas, extrair as extrair_assinatura, normalizar_sql,
+)
 from ..backup import BackupInvalido
 from ..identificacao import APPLICATION_ID_CDL, CabecalhoInvalido, auxiliares_presentes, interpretar_cabecalho
 from ..manifesto import ManifestoLido, ler as ler_manifesto
@@ -31,7 +36,6 @@ from .leitor import DadosV1, LeituraV1Invalida, hash_de_linhas_v1, ler_v1
 ZERO = "0" * 64
 _TIPOS_SEM_OPERACAO = frozenset({"criacao", "restauracao"})
 _TABELAS = frozenset(t for t, _g, _c, _cols in TABELAS_V1)
-_VERSAO_MINIMA_SQLITE = (3, 37, 0)
 
 
 class InspecaoV1Reprovada(RepositorioError):
@@ -51,67 +55,71 @@ class InspecaoV1:
     elos: int
 
 
-# ------------------------------------------------------------------ estrutura (normalização N1, doc 08)
-_TOKEN = re.compile(r"""
-    (?P<literal>'(?:[^']|'')*')
-  | (?P<ident>"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\])
-  | (?P<comentario>--[^\n]*|/\*.*?\*/)
-  | (?P<espaco>\s+)
-  | (?P<palavra>[A-Za-z_][A-Za-z0-9_$]*)
-  | (?P<numero>[0-9]+(?:\.[0-9]+)?)
-  | (?P<simbolo>.)
-""", re.VERBOSE | re.DOTALL | re.ASCII)
+# ------------------------------------------------------------------ estrutura (assinatura canônica, doc 08)
+#: SHA-256 dourado da assinatura estrutural (versão de assinatura 2) do DDL congelado com ``application_id`` e
+#: ``user_version = 1``. A versão 1 (``c362a9f7...``) fundia identificador delimitado com palavra-chave em expressões e
+#: foi substituída na FIN-06A-S4.2-R1; o DDL congelado não mudou, só a normalização. Gerado uma vez pelo extrator sobre ``contrato.DDL``; ``assinatura_referencia_v1`` recalcula e
+#: confere este valor a cada uso, de modo que um extrator degradado (outro SQLite, mudança de código) falha fechado em
+#: vez de comparar contra uma referência errada. Nunca ajustar este valor para fazer um banco passar.
+SHA_ASSINATURA_V1 = "cb9f1244fb75e78c6c949c97353f0a37d7e86ab8af2127eeab03e6ca00062e56"
+
+_MOTIVOS_ESTRUTURA = {
+    ESTRUTURA_ADULTERADA: "estrutura adulterada em relacao ao esquema 1",
+    ESTRUTURA_INESPERADA: "estrutura inesperada para o esquema 1",
+    VERSAO_NAO_SUPORTADA: "versao de esquema nao suportada pela estrutura",
+}
 
 
-def normalizar_sql(sql: str) -> str:
-    """Normalização N1: sem espaço nem comentário, palavras em minúsculas, identificadores sem aspas, literais intactos."""
-    toks = []
-    for m in _TOKEN.finditer(sql):
-        tipo, texto = m.lastgroup, m.group()
-        if tipo in ("espaco", "comentario"):
-            continue
-        if tipo == "palavra":
-            toks.append(texto.lower())
-        elif tipo == "ident":
-            toks.append(texto[1:-1].lower())
-        else:
-            toks.append(texto)
-    return " ".join(toks)
+class EstruturaV1Reprovada(InspecaoV1Reprovada):
+    """A assinatura estrutural diverge da referência do esquema 1. ``comparacao`` traz a categoria e as camadas."""
+
+    def __init__(self, comparacao: Comparacao):
+        super().__init__(_MOTIVOS_ESTRUTURA[comparacao.categoria])
+        self.comparacao = comparacao
 
 
-def _objetos(con: sqlite3.Connection) -> set[tuple[str, str, str, str]]:
-    linhas = con.execute("SELECT type, name, tbl_name, sql FROM sqlite_master").fetchall()
-    saida = set()
-    for tipo, nome, tabela, sql in linhas:
-        if tipo == "index" and nome.startswith("sqlite_autoindex_") and sql is None:
-            continue
-        saida.add((tipo, nome.lower(), tabela.lower(), normalizar_sql(sql or "")))
-    return saida
-
-
-def objetos_esperados_v1() -> set[tuple[str, str, str, str]]:
-    """Objetos do esquema 1 derivados do DDL congelado, executado num banco em memória."""
+@functools.lru_cache(maxsize=1)
+def assinatura_referencia_v1() -> Assinatura:
+    """Assinatura do DDL congelado, executado num banco em memória, conferida contra ``SHA_ASSINATURA_V1``."""
     mem = sqlite3.connect(":memory:")
     try:
         for instrucao in DDL:
             mem.execute(instrucao)
-        return _objetos(mem)
+        mem.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+        mem.execute(f"PRAGMA user_version = {VERSAO}")
+        ref = extrair_assinatura(mem)
     finally:
         mem.close()
+    if ref.sha256 != SHA_ASSINATURA_V1:
+        raise AssinaturaIndeterminada("referencia do esquema 1 nao reproduz o valor dourado")
+    return ref
 
 
-def conferir_estrutura_v1(con: sqlite3.Connection) -> None:
-    """Exige exatamente os objetos do DDL congelado (comparação N1 estrita, sem tolerar reordenação de colunas)."""
-    if sqlite3.sqlite_version_info < _VERSAO_MINIMA_SQLITE:
-        raise InspecaoV1Reprovada("versao do sqlite insuficiente")
+def _comparar_com_v1(con: sqlite3.Connection, *, com_cabecalho: bool) -> Comparacao:
+    try:
+        return comparar_assinaturas(extrair_assinatura(con), assinatura_referencia_v1(), com_cabecalho=com_cabecalho)
+    except AssinaturaIndeterminada as exc:
+        raise InspecaoV1Reprovada(exc.motivo) from exc
+
+
+def conferir_assinatura_v1(con: sqlite3.Connection) -> Comparacao:
+    """Assinatura completa (cabeçalho e estrutura) contra a referência do esquema 1. Levanta ``EstruturaV1Reprovada``."""
+    comp = _comparar_com_v1(con, com_cabecalho=True)
+    if not comp.valida:
+        raise EstruturaV1Reprovada(comp)
+    return comp
+
+
+def conferir_estrutura_v1(con: sqlite3.Connection) -> Comparacao:
+    """Só as camadas estruturais contra a referência do esquema 1 (o cabeçalho é conferido à parte, em
+    ``inspecionar_v1``). Equivalência canônica (doc 08, N2): texto equivalente e ordem de colunas não contam; qualquer
+    objeto, item, coluna, chave, índice ou gatilho diferente reprova."""
     if con.execute("PRAGMA encoding").fetchone()[0] != "UTF-8":
         raise InspecaoV1Reprovada("codificacao inesperada")
-    if _objetos(con) != objetos_esperados_v1():
-        raise InspecaoV1Reprovada("estrutura diverge do esquema 1")
-    for nome, tipo, strict, wr in con.execute(
-            "SELECT name, type, strict, wr FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%'"):
-        if tipo != "table" or strict != 1 or wr != 0:
-            raise InspecaoV1Reprovada("estrutura diverge do esquema 1")
+    comp = _comparar_com_v1(con, com_cabecalho=False)
+    if not comp.valida:
+        raise EstruturaV1Reprovada(comp)
+    return comp
 
 
 # ------------------------------------------------------------------ cadeia e procedência (regras do 1.0.x)
@@ -122,14 +130,18 @@ def _cadeia(con: sqlite3.Connection, dados: DadosV1) -> list[tuple]:
     ``criacao`` (revisão 0, geração 1) na mesma transação da ``meta``; cada operação e cada restauração gravam o novo elo e
     atualizam a ``meta`` para a revisão, a geração e o hash dele. Portanto, num esquema 1 íntegro:
 
-    * a cadeia nunca é vazia e começa pelo elo ``criacao`` com revisão 0 e geração 1;
+    * a cadeia nunca é vazia e começa pelo elo ``criacao`` com revisão 0 e geração 1, e nenhum elo posterior é
+      ``criacao`` (só ``repositorio.criar`` grava esse tipo, uma única vez);
     * as revisões são contíguas e cada elo aponta para o hash do anterior, com selo conferido;
+    * a geração nunca regride: cada operação mantém a geração do elo anterior, e só uma restauração (elo
+      ``restauracao`` sem operação) a aumenta, sempre estritamente (``_proxima_geracao`` parte do maior valor conhecido
+      e soma 1);
     * o último elo tem hash, revisão e geração iguais a ``meta.cabeca_cadeia``, ``meta.revisao`` e ``meta.geracao``.
 
     O estado inicial legítimo é a cadeia só com o elo ``criacao`` e a ``meta`` em revisão 0 e geração 1. Uma cadeia sem
     nenhum elo não é produzível pelo 1.0.x e é reprovada, mesmo com a cabeça zerada. Tipos fora do formato (revisão ou
     geração que não sejam inteiros) também reprovam; nada é normalizado nem corrigido."""
-    elos, anterior, rev_ant = [], ZERO, -1
+    elos, anterior, rev_ant, ger_ant, falha_sequencia = [], ZERO, -1, None, None
     for seq, rev, ger, tipo, op, rh, det, cri, ant, h in con.execute(
             "SELECT seq, revisao, geracao, tipo, operation_id, request_hash, detalhe, criado_em, anterior, hash "
             "FROM auditoria ORDER BY seq"):
@@ -139,8 +151,10 @@ def _cadeia(con: sqlite3.Connection, dados: DadosV1) -> list[tuple]:
             raise InspecaoV1Reprovada("cadeia de auditoria com encadeamento quebrado")
         if selo_auditoria_v1(ant, rev, ger, tipo, op, rh, det, cri) != h:
             raise InspecaoV1Reprovada("cadeia de auditoria com selo que nao confere")
+        if ger_ant is not None and falha_sequencia is None:
+            falha_sequencia = _transicao_entre_elos(ger_ant, ger, tipo, op)
         elos.append((op, tipo, rh, rev, det, ger))
-        anterior, rev_ant = h, rev
+        anterior, rev_ant, ger_ant = h, rev, ger
     if not elos:
         raise InspecaoV1Reprovada("cadeia de auditoria vazia")
     _op, tipo0, _rh, _rev, _det, ger0 = elos[0]
@@ -152,7 +166,23 @@ def _cadeia(con: sqlite3.Connection, dados: DadosV1) -> list[tuple]:
                                                    ("geracao", elos[-1][5], dados.geracao)) if elo != meta]
     if divergentes:
         raise InspecaoV1Reprovada("meta diverge do ultimo elo da cadeia: " + ", ".join(divergentes))
+    if falha_sequencia is not None:                    # depois das conferências acima, que têm motivo mais específico
+        raise InspecaoV1Reprovada(falha_sequencia)
     return [e[:5] for e in elos]
+
+
+def _transicao_entre_elos(anterior: int, atual: int, tipo, op) -> str | None:
+    """Motivo de reprovação de um elo posterior ao primeiro (tipo e passagem de geração), ou ``None`` se é legítimo."""
+    if tipo == "criacao":
+        return "cadeia de auditoria com criacao fora do primeiro elo"
+    restauracao = tipo == "restauracao" and op is None
+    if atual < anterior:
+        return "cadeia de auditoria com geracao regressiva"
+    if atual > anterior and not restauracao:
+        return "cadeia de auditoria com geracao alterada fora de restauracao"
+    if atual == anterior and restauracao:
+        return "cadeia de auditoria com restauracao sem nova geracao"
+    return None
 
 
 def _inseridos(detalhe) -> dict[str, int]:
@@ -245,7 +275,7 @@ def inspecionar_v1(caminho) -> InspecaoV1:
         ver = con.execute("PRAGMA user_version").fetchone()[0]
         if app != APPLICATION_ID or ver != VERSAO:
             raise InspecaoV1Reprovada("cabecalho diverge do esquema 1")
-        conferir_estrutura_v1(con)
+        conferir_assinatura_v1(con)
         if [r[0] for r in con.execute("PRAGMA integrity_check")] != ["ok"]:
             raise InspecaoV1Reprovada("integrity_check falhou")
         if con.execute("PRAGMA foreign_key_check").fetchall():
