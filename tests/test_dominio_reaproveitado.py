@@ -1,4 +1,8 @@
-"""O domínio da V2 é cópia literal de dois arquivos do motor antigo. Estes testes fixam isso."""
+"""O domínio da V2 nasceu como cópia literal de dois arquivos do motor antigo e evolui de forma controlada (DA-9).
+
+Dois conjuntos de pinos, que não se misturam: os **históricos** (``PINOS_MOTOR_V1``) são os SHA-256 dos arquivos do motor V1
+e só o teste do oráculo os usa; os do **domínio evoluído** (``PINOS``) são os dos arquivos vivos. A FIN-06A S4.3 alterou só
+``domain.py`` (estruturas do esquema 2); ``calculations.py`` continua igual ao motor V1 (decisão DA-2)."""
 import hashlib
 import os
 from pathlib import Path
@@ -8,9 +12,13 @@ import pytest
 import casa_v2.dominio.calculations as calculations
 import casa_v2.dominio.domain as domain
 
-PINOS = {  # SHA-256 dos arquivos copiados de Casa-do-Leite-Excel/src/v11 (HEAD 28677ca, sem modificações locais)
+PINOS_MOTOR_V1 = {  # SHA-256 dos arquivos copiados de Casa-do-Leite-Excel/src/v11 (HEAD 28677ca, sem modificações locais)
     "domain.py": "5c3d1c2c03f0e6b66be87843bea7c281559c75fdb4dbd86dff25e5fc566f1698",
     "calculations.py": "f3d21477888b3028ec46f9a14608e223f677f1ca2101f44515ed3fc1de84812f",
+}
+PINOS = {  # SHA-256 do domínio evoluído (vivo): domain.py da FIN-06A S4.3; calculations.py ainda igual ao motor V1
+    "domain.py": "14293ab5b076b8d065201fbbd9aa52ac6c2713c3c2a70c66ab06e6799d0233ba",
+    "calculations.py": PINOS_MOTOR_V1["calculations.py"],
 }
 
 
@@ -46,4 +54,4 @@ def test_dominio_so_importa_biblioteca_padrao_e_ele_mesmo():
 @pytest.mark.parametrize("nome", ["domain.py", "calculations.py"])
 def test_copia_identica_ao_motor_antigo(nome):
     antigo = Path(os.environ["CDL_ENGINE_ROOT"]) / "src" / "v11" / nome
-    assert _sha(antigo) == PINOS[nome]
+    assert _sha(antigo) == PINOS_MOTOR_V1[nome]

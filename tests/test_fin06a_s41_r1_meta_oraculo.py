@@ -14,6 +14,7 @@ from casa_v2.persistencia import identificacao as idf
 from casa_v2.persistencia.legado_v1 import contrato, verificacao as vf
 from casa_v2.persistencia.repositorio import RepositorioSqlite, verificar_cadeia
 from tests.apoio import fixtures_v1 as fx
+from tests.apoio.escritor_v1 import com_escritor_v1, escritor_v1
 from tests.apoio import oraculo_102
 from tests.test_fin06a_s41_compat_v1 import (
     _alterar, _arquivos, _campos, _copia_do_arquivo, _copia_do_par, _resselar,
@@ -23,6 +24,7 @@ ZERO = "0" * 64
 
 
 @pytest.fixture(scope="module")
+@com_escritor_v1
 def pares(tmp_path_factory):
     """Backups F1 (modo DELETE) das fixtures vazio e histórico e de um banco restaurado (geração 2)."""
     base = tmp_path_factory.mktemp("r1")
@@ -286,5 +288,5 @@ def test_pacote_102_continua_produzindo_backups_aceitos(tmp_path):
     insp = vf.inspecionar_v1(manifesto.with_name(lido.manifesto.arquivo))
     assert lido.manifesto.digest_ledger == r["digest"] == insp.digest
     assert (insp.dados.revisao, insp.dados.geracao) == (lido.manifesto.revisao, lido.manifesto.geracao)
-    with RepositorioSqlite.abrir(Path(r["banco"])) as repo:
+    with escritor_v1(), RepositorioSqlite.abrir(Path(r["banco"])) as repo:  # o código vivo grava o esquema 2 (S4.3)
         assert repo.carregar().revisao == insp.dados.revisao

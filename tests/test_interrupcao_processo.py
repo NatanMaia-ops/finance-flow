@@ -18,7 +18,8 @@ from tests.conftest import semear
 
 FILHO = Path(filho.__file__)
 N_OPS = 3                  # 6 operações de escrita (obrigação + pagamento por rodada)
-GANCHOS_POR_OP = 18        # apos_begin, antes_gravar, 13 tabelas, antes_commit, apos_commit, apos_testemunha
+GANCHOS_POR_OP = 20        # apos_begin, antes_gravar, 15 tabelas (13 do esquema 1 + 2 do esquema 2), antes_commit, apos_commit, apos_testemunha
+GANCHOS_ATE_O_COMMIT = GANCHOS_POR_OP - 2   # índice (base 0) do primeiro gancho depois do COMMIT: apos_commit
 
 
 def _preparar(caminho, relogio):
@@ -73,7 +74,7 @@ def test_morte_em_qualquer_ponto_deixa_so_operacoes_inteiras(tmp_path, relogio, 
         digest = digest_ledger(repo.carregar().ledger)
         assert digest in prefixos                             # é um prefixo exato das operações
         confirmadas = prefixos.index(digest)
-        assert confirmadas == (k - 1) // GANCHOS_POR_OP + (1 if (k - 1) % GANCHOS_POR_OP >= 16 else 0)
+        assert confirmadas == (k - 1) // GANCHOS_POR_OP + (1 if (k - 1) % GANCHOS_POR_OP >= GANCHOS_ATE_O_COMMIT else 0)
     r2 = _rodar(banco, 0)                                     # refaz tudo: o que já valia vira replay
     assert r2.returncode == 0, r2.stderr[-400:]
     with RepositorioSqlite.abrir(banco) as repo:

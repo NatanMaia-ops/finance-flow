@@ -15,6 +15,7 @@ from casa_v2.persistencia import backup as bk
 from casa_v2.persistencia.legado_v1 import contrato, verificacao as vf
 from casa_v2.persistencia.repositorio import RepositorioSqlite
 from tests.apoio import fixtures_v1 as fx
+from tests.apoio.escritor_v1 import com_escritor_v1
 from tests.apoio import oraculo_102
 from tests.test_fin06a_s41_compat_v1 import _alterar, _arquivos, _campos, _copia_do_par, _resselar
 from tests.test_fin06a_s41_r1_meta_oraculo import _ressselar_cadeia
@@ -122,6 +123,7 @@ def _recriar_com_ddl(origem: Path, destino: Path, ddl) -> Path:
 
 
 @pytest.fixture(scope="module")
+@com_escritor_v1
 def pares(tmp_path_factory):
     """Backups F1: fixtures do S4.1 e um banco com duas restaurações e uma operação entre elas (gerações 1, 2 e 3)."""
     base = tmp_path_factory.mktemp("s42")

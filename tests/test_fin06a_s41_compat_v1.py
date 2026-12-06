@@ -25,6 +25,7 @@ from casa_v2.persistencia.repositorio import RepositorioSqlite
 from casa_v2.dominio import domain
 from tests.apoio import fixtures_v1 as fx
 from tests.apoio import oraculo_102
+from tests.apoio.escritor_v1 import escritor_v1, tabelas_v1
 
 #: Digests dourados do esquema 1, gerados uma vez com o código do HEAD ec2fdff (antes de qualquer mudança de domínio).
 DIGEST_DOURADO = {
@@ -114,7 +115,7 @@ def test_contrato_tem_as_35_instrucoes_douradas_e_igual_ao_esquema_vivo_de_hoje(
     assert sum(s.startswith("CREATE TABLE") for s in contrato.DDL) == 16
     assert sum(s.startswith("CREATE TRIGGER") for s in contrato.DDL) == 19
     assert hashlib.sha256("\n".join(contrato.DDL).encode()).hexdigest() == DDL_DOURADO
-    assert contrato.DDL == esquema.MIGRACOES[1]          # hoje o esquema vivo ainda é o 1
+    assert contrato.DDL == esquema.MIGRACOES[1]          # a migração 1 viva é literal e igual ao contrato (S4.3)
     assert contrato.APPLICATION_ID == esquema.APPLICATION_ID and contrato.VERSAO == 1
 
 
@@ -126,10 +127,13 @@ def test_contrato_nao_importa_esquema_nem_dominio_vivos():
 
 
 def test_tabelas_e_campos_do_contrato_correspondem_ao_layout_1x():
-    assert [(t, g, c) for t, g, c, _ in contrato.TABELAS_V1] == [(t.nome, t.grupo, t.classe) for t in esquema.TABELAS]
-    for (_t, _g, _c, colunas), viva in zip(contrato.TABELAS_V1, esquema.TABELAS):
-        assert colunas == tuple((c.nome, c.tipo) for c in viva.colunas)
-    assert set(contrato.CAMPOS_LEDGER_V1) == {t.grupo for t in esquema.TABELAS} | {"data_corte"}
+    # S4.3: o esquema vivo é o 2; as 13 tabelas do contrato são o prefixo de TABELAS e só ``entrada`` ganhou uma coluna (no fim).
+    n = len(contrato.TABELAS_V1)
+    assert [(t, g, c) for t, g, c, _ in contrato.TABELAS_V1] == [(t.nome, t.grupo, t.classe) for t in esquema.TABELAS[:n]]
+    for (nome, _g, _c, colunas), viva in zip(contrato.TABELAS_V1, esquema.TABELAS[:n]):
+        v2 = tuple((c.nome, c.tipo) for c in viva.colunas)
+        assert v2 == colunas + ((("corrige_id", "id"),) if nome == "entrada" else ()), nome
+    assert set(contrato.CAMPOS_LEDGER_V1) == {t.grupo for t in esquema.TABELAS[:n]} | {"data_corte"}
 
 
 def test_selo_de_auditoria_congelado_igual_ao_do_repositorio():
@@ -210,11 +214,12 @@ def test_cabecalho_truncado_ou_invalido_e_ilegivel_e_ausente_e_ausente(tmp_path,
 @pytest.mark.parametrize("nome", sorted(fx.FIXTURES))
 def test_digest_v1_reproduz_o_digest_historico(fixtures, nome):
     banco, _ = fixtures[nome]
-    repo = RepositorioSqlite.abrir(banco, relogio=fx.relogio())
-    try:
-        vivo = digest_ledger(repo.carregar().ledger)
-    finally:
-        repo.fechar()
+    with escritor_v1():  # o código vivo grava o esquema 2; o digest histórico é o do escritor 1 (S4.3)
+        repo = RepositorioSqlite.abrir(banco, relogio=fx.relogio())
+        try:
+            vivo = digest_ledger(repo.carregar().ledger)
+        finally:
+            repo.fechar()
     con = sqlite3.connect(f"{banco.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None)
     try:
         dados = ler_v1(con)
@@ -245,7 +250,7 @@ def test_dominio_vivo_aceita_os_ledgers_lidos_do_esquema_1(fixtures):
 
 def _linha_valida(tabela, seq=1):
     """Uma linha que satisfaz os CHECK do esquema 1 (valores sintéticos; FKs desligadas no banco de teste)."""
-    t = esquema.POR_NOME[tabela]
+    t = {x.nome: x for x in tabelas_v1()}[tabela]
     valores = {"seq": seq}
     for c in t.colunas:
         valores[c.nome] = {"id": "1" * 36, "texto": "a", "dinheiro": 150, "data": "2026-01-01", "bool": 1,
@@ -271,13 +276,13 @@ def _banco_de_linhas(linhas):
 
 
 def test_hash_por_tabela_muda_com_qualquer_celula_e_com_seq_em_cada_uma_das_13_tabelas():
-    base = {t.nome: _linha_valida(t.nome) for t in esquema.TABELAS}
+    base = {t.nome: _linha_valida(t.nome) for t in tabelas_v1()}
     con = _banco_de_linhas(base)
     referencia = hash_de_linhas_v1(con)
     con.close()
-    assert set(referencia) == {t.nome for t in esquema.TABELAS}
+    assert set(referencia) == {t.nome for t in tabelas_v1()}
     casos = 0
-    for t in esquema.TABELAS:
+    for t in tabelas_v1():
         variantes = [("seq", 2)] + [(c.nome, _alternativo(c, base[t.nome][c.nome])) for c in t.colunas]
         for coluna, novo in variantes:
             if novo is ...:
@@ -486,7 +491,8 @@ def test_nome_divergente_e_aviso_e_nome_sem_cabeca_e_aceito(fixtures, tmp_path):
     novo = _manifesto_novo(par.parent, sem_cabeca.replace(".sqlite", ".json"), **{**campos, "arquivo": sem_cabeca})
     assert mf.ler(novo).avisos == ()
     assert vf.verificar_backup_v1(novo).manifesto.arquivo == sem_cabeca
-    assert bk.verificar_backup(novo).arquivo == sem_cabeca  # o leitor atual também aceita
+    with escritor_v1():  # o leitor vivo é o do esquema 2 (S4.3); o do esquema 1 é o escritor 1
+        assert bk.verificar_backup(novo).arquivo == sem_cabeca  # o leitor do esquema 1 também aceita
     outro = novo.with_name("outro-nome.json")
     shutil.copy2(novo, outro)
     assert mf.ler(outro).avisos == (mf.AVISO_NOME_DIVERGENTE,)
@@ -499,7 +505,8 @@ def test_nome_divergente_e_aviso_e_nome_sem_cabeca_e_aceito(fixtures, tmp_path):
 def test_backup_f1_verificado_como_o_leitor_atual(fixtures, nome):
     _, manifesto = fixtures[nome]
     lido = vf.verificar_backup_v1(manifesto)
-    assert lido.manifesto == bk.verificar_backup(manifesto)
+    with escritor_v1():  # o leitor vivo é o do esquema 2 (S4.3); o do esquema 1 é o escritor 1
+        assert lido.manifesto == bk.verificar_backup(manifesto)
     assert lido.manifesto.digest_ledger == DIGEST_DOURADO[nome]
 
 
@@ -568,12 +575,13 @@ def test_abertura_v1_atual_preservada_depois_das_leituras_de_compatibilidade(fix
     idf.identificar(banco)
     assert _arquivos(banco.parent) == antes_banco
     vf.verificar_backup_v1(manifesto)
-    repo = RepositorioSqlite.abrir(banco, relogio=fx.relogio())
-    try:
-        assert digest_ledger(repo.carregar().ledger) == DIGEST_DOURADO["funcionarios"]
-        assert repo.verificar_integridade()["integrity_check"] == ["ok"]
-    finally:
-        repo.fechar()
+    with escritor_v1():  # o código vivo grava o esquema 2 (S4.3); a abertura do esquema 1 é o escritor 1
+        repo = RepositorioSqlite.abrir(banco, relogio=fx.relogio())
+        try:
+            assert digest_ledger(repo.carregar().ledger) == DIGEST_DOURADO["funcionarios"]
+            assert repo.verificar_integridade()["integrity_check"] == ["ok"]
+        finally:
+            repo.fechar()
     assert idf.identificar(banco).classe == idf.ESQUEMA_1
 
 

@@ -19,7 +19,7 @@ from tests.conftest import op
 from tests.test_atomicidade import ANTES_DO_COMMIT, DEPOIS_DO_COMMIT, Falha, _falhar_em
 
 FILHO = Path(filho.__file__)
-GANCHOS_POR_OP = 18        # apos_begin, antes_gravar, 13 tabelas, antes_commit, apos_commit, apos_testemunha
+GANCHOS_POR_OP = 20        # apos_begin, antes_gravar, 15 tabelas (13 do esquema 1 + 2 do 2), antes_commit, apos_commit, apos_testemunha
 
 ESCRITAS = {
     "cadastro": (lambda svc, fid, vista: svc.cadastrar_funcionario(operation_id=op(9), nome="Bia"),
@@ -190,7 +190,7 @@ def test_morte_em_qualquer_ponto_deixa_so_escritas_inteiras_e_a_auditoria_fecha(
     _criar(banco, relogio)
     r1 = _rodar(banco, k)
     assert r1.returncode == 77, r1.stderr[-400:]
-    confirmadas = (k - 1) // GANCHOS_POR_OP + (1 if (k - 1) % GANCHOS_POR_OP >= 16 else 0)
+    confirmadas = (k - 1) // GANCHOS_POR_OP + (1 if (k - 1) % GANCHOS_POR_OP >= GANCHOS_POR_OP - 2 else 0)
     with RepositorioSqlite.abrir(banco) as repo:
         _integro(repo)
         e = repo.carregar()

@@ -1,5 +1,6 @@
 """Fixtures sintéticas do esquema 1 para a FIN-06A S4.1. Só dados sintéticos e determinísticos (ids por UUID v5, relógio
-fixo), gerados em pasta temporária pelo código atual, que grava o esquema 1 como os pacotes 1.0.x."""
+fixo), gerados em pasta temporária pelo código atual sob ``escritor_v1`` (S4.3: o código vivo grava o esquema 2), que
+grava o esquema 1 como os pacotes 1.0.x."""
 from __future__ import annotations
 
 import itertools
@@ -12,6 +13,7 @@ from casa_v2.aplicacao.transferencias import ServicoTransferencias
 from casa_v2.persistencia import backup as bk
 from casa_v2.persistencia.repositorio import RepositorioSqlite
 from tests.apoio import gerador as g
+from tests.apoio.escritor_v1 import com_escritor_v1
 from tests.conftest import op, semear
 from tests.test_pagamentos_funcionarios import _montar, _pagar, _servico
 
@@ -29,12 +31,14 @@ def _criar(caminho: Path) -> RepositorioSqlite:
     return RepositorioSqlite.criar(caminho, data_corte=CORTE, installation_id=INSTALACAO, relogio=relogio())
 
 
+@com_escritor_v1
 def fx_vazio(caminho: Path) -> Path:
     """Banco recém-criado: só o elo ``criacao``."""
     _criar(caminho).fechar()
     return caminho
 
 
+@com_escritor_v1
 def fx_historico(caminho: Path) -> Path:
     """Histórico financeiro: obrigações com pagamentos parciais e totais, entradas e transferências com um estorno."""
     repo = _criar(caminho)
@@ -59,6 +63,7 @@ def fx_historico(caminho: Path) -> Path:
     return caminho
 
 
+@com_escritor_v1
 def fx_funcionarios(caminho: Path) -> Path:
     """Funcionário com dois pagamentos e um estorno integral."""
     repo = _criar(caminho)
@@ -79,6 +84,7 @@ def fx_funcionarios(caminho: Path) -> Path:
 FIXTURES = {"vazio": fx_vazio, "historico": fx_historico, "funcionarios": fx_funcionarios}
 
 
+@com_escritor_v1
 def criar_backup_f1(banco: Path, pasta: Path) -> Path:
     """Backup F1 pelo mecanismo atual (o mesmo escritor do 1.0.x). Devolve o caminho do manifesto."""
     repo = RepositorioSqlite.abrir(banco, relogio=relogio())

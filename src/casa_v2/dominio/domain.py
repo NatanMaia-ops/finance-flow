@@ -356,6 +356,7 @@ class Entrada:
     observacao: str = ""
     origem: str | None = None
     estado: str = "efetivo"
+    corrige_id: str | None = None  # esquema 2 (DA-3): só a coluna; uso e validação são da FIN-06B
 
 
 @dataclass(frozen=True)
@@ -365,6 +366,28 @@ class Estorno:
     data: date
     valor: Decimal
     motivo: str
+    origem: str | None = None
+
+
+@dataclass(frozen=True)
+class EstornoEntrada:
+    """Esquema 2: estrutura do estorno de entrada. Regras financeiras são da FIN-06B (hoje recusado por validate_ledger)."""
+    id: str
+    entrada_id: str
+    data: date
+    valor: Decimal
+    motivo: str = ""
+    origem: str | None = None
+
+
+@dataclass(frozen=True)
+class RemocaoCadastral:
+    """Esquema 2: estrutura da remoção lógica de cadastro (DA-1). Regras são da FIN-06B (hoje recusado por validate_ledger)."""
+    id: str
+    tabela: str       # fornecedor, categoria, conta, meio ou funcionario
+    registro_id: str  # referência polimórfica, sem FK
+    data: date
+    motivo: str = ""
     origem: str | None = None
 
 
@@ -384,6 +407,8 @@ class Ledger:
     cheque_eventos: tuple[ChequeEvento, ...] = ()
     funcionarios: tuple[Funcionario, ...] = ()
     operacoes: tuple[Operacao, ...] = ()
+    estornos_entrada: tuple[EstornoEntrada, ...] = ()
+    remocoes: tuple[RemocaoCadastral, ...] = ()
 
 
 def validate_ledger(ledger: Ledger) -> None:
@@ -397,6 +422,7 @@ def validate_ledger(ledger: Ledger) -> None:
         "estorno_transferencia": ledger.estornos_transferencia,
         "cheque_evento": ledger.cheque_eventos,
         "funcionario": ledger.funcionarios, "operacao": ledger.operacoes,
+        "estorno_entrada": ledger.estornos_entrada, "remocao_cadastral": ledger.remocoes,
     }
     ids: dict[str, set[str]] = {}
     all_ids: set[str] = set()
@@ -411,6 +437,13 @@ def validate_ledger(ledger: Ledger) -> None:
             seen.add(record.id)
             all_ids.add(record.id)
         ids[kind] = seen
+
+    # Guardas do esquema 2 (FIN-06A): a estrutura existe, mas nenhuma regra financeira a sustenta ainda. Falha fechado
+    # até a FIN-06B substituir estas guardas pelas regras reais.
+    if ledger.estornos_entrada or any(e.corrige_id is not None for e in ledger.entradas):
+        raise ValidationError("estorno de entrada ainda nao suportado")
+    if ledger.remocoes:
+        raise ValidationError("remocao cadastral ainda nao suportada")
 
     if ledger.data_corte is not None and (not isinstance(ledger.data_corte, date) or ledger.data_corte.day != 1):
         raise ValidationError("data_corte: deve ser dia 1 do mês")

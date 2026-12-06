@@ -3,16 +3,25 @@
 Origem: `C:\Projetos\Casa-do-Leite-Excel`, HEAD `28677ca`, branch `test/x02-caracterizacao-regressao`. Os dois arquivos copiados
 não tinham modificação local (`git status` não os lista) e foram conferidos por SHA-256.
 
-## Copiado sem alteração (2 arquivos)
+## Copiado do motor V1 (2 arquivos): `calculations.py` sem alteração, `domain.py` com alteração controlada
 
-| Arquivo na V2 | Origem | Linhas | SHA-256 |
-|---|---|---|---|
-| `src/casa_v2/dominio/domain.py` | `src/v11/domain.py` | 736 | `5c3d1c2c03f0e6b66be87843bea7c281559c75fdb4dbd86dff25e5fc566f1698` |
-| `src/casa_v2/dominio/calculations.py` | `src/v11/calculations.py` | 548 | `f3d21477888b3028ec46f9a14608e223f677f1ca2101f44515ed3fc1de84812f` |
+Pinos **históricos** (SHA-256 dos arquivos do motor V1; o teste do oráculo, `test_copia_identica_ao_motor_antigo`, os confere com
+`CDL_ENGINE_ROOT` e continua valendo) e pinos do **domínio evoluído** (arquivos vivos, em `PINOS` de
+`tests/test_dominio_reaproveitado.py`), decisão DA-9. Cada mudança de `domain.py` é deliberada e atualiza os dois lugares.
+
+| Arquivo na V2 | Origem | Linhas | SHA-256 histórico (motor V1) | SHA-256 do domínio evoluído (vivo) |
+|---|---|---|---|---|
+| `src/casa_v2/dominio/domain.py` | `src/v11/domain.py` | 736 (V1), 769 (vivo) | `5c3d1c2c03f0e6b66be87843bea7c281559c75fdb4dbd86dff25e5fc566f1698` | `14293ab5b076b8d065201fbbd9aa52ac6c2713c3c2a70c66ab06e6799d0233ba` |
+| `src/casa_v2/dominio/calculations.py` | `src/v11/calculations.py` | 548 | `f3d21477888b3028ec46f9a14608e223f677f1ca2101f44515ed3fc1de84812f` | igual ao histórico (sem alteração) |
+
+Alteração controlada de `domain.py` (FIN-06A S4.3, esquema 2, só aditiva): dataclasses `EstornoEntrada` e `RemocaoCadastral`;
+`Entrada.corrige_id` opcional; `Ledger.estornos_entrada` e `Ledger.remocoes` (padrão vazio, no fim); os dois grupos entram na
+verificação de ids únicos; e guardas em `validate_ledger` que recusam dado nos grupos novos e `corrige_id` não nulo
+("ainda nao suportado") até a FIN-06B. Nenhuma regra de dinheiro mudou; um Ledger válido do esquema 1 continua válido.
 
 Motivo: só importam a biblioteca padrão (verificado por AST em `test_dominio_so_importa_biblioteca_padrao_e_ele_mesmo`), concentram as
 regras de dinheiro (`validate_ledger`, saldos, pendências, cheque, estorno, transferência) e não mexem em arredondamento. Nenhuma
-linha foi reescrita. Qualquer mudança futura nesses arquivos deve ser feita no motor da V2 e o pino atualizado de propósito.
+linha existente foi reescrita. Qualquer mudança futura nesses arquivos deve ser feita no motor da V2 e o pino atualizado de propósito.
 
 ## Adaptado (reescrito, mesma intenção)
 

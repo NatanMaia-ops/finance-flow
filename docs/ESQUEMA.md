@@ -1,4 +1,4 @@
-# Esquema SQLite da POC (versão 1)
+# Esquema SQLite da POC (versão 2)
 
 Gerado por `casa_v2.persistencia.esquema.gerar_documentacao`. Não editar à mão.
 
@@ -122,6 +122,7 @@ Grupo do Ledger: `entradas`; classe de domínio: `Entrada`.
 | observacao | TEXT | não |  |
 | origem | TEXT | sim |  |
 | estado | TEXT | não | IN (efetivo) |
+| corrige_id | TEXT | sim | FK -> entrada(id) |
 
 ## estorno (imutável)
 Grupo do Ledger: `estornos`; classe de domínio: `Estorno`.
@@ -190,6 +191,37 @@ Grupo do Ledger: `operacoes`; classe de domínio: `Operacao`.
 | obrigacao_id | TEXT | não | FK -> obrigacao(id) |
 | pagamento_id | TEXT | não | FK -> pagamento(id) |
 | criado_em | TEXT | não |  |
+
+## estorno_entrada (imutável)
+Grupo do Ledger: `estornos_entrada`; classe de domínio: `EstornoEntrada`.
+
+| coluna | tipo | nulo | restrição |
+|---|---|---|---|
+| seq | INTEGER PK | não | posição no Ledger |
+| id | TEXT | não | UNIQUE, 36 caracteres |
+| entrada_id | TEXT | não | FK -> entrada(id) |
+| data | TEXT (ISO) | não |  |
+| valor | INTEGER (centavos) | não | > 0 |
+| motivo | TEXT | não |  |
+| origem | TEXT | sim |  |
+
+## remocao_cadastral (imutável)
+Grupo do Ledger: `remocoes`; classe de domínio: `RemocaoCadastral`.
+
+| coluna | tipo | nulo | restrição |
+|---|---|---|---|
+| seq | INTEGER PK | não | posição no Ledger |
+| id | TEXT | não | UNIQUE, 36 caracteres |
+| tabela | TEXT | não | IN (fornecedor, categoria, conta, meio, funcionario) |
+| registro_id | TEXT | não |  |
+| data | TEXT (ISO) | não |  |
+| motivo | TEXT | não |  |
+| origem | TEXT | sim |  |
+
+Restrição composta: UNIQUE (tabela, registro_id).
+
+## Migrações
+Migração 1: criação do esquema 1 (literal congelada, 35 instruções). Migração 2: `entrada.corrige_id` (nula) e as tabelas imutáveis `estorno_entrada` e `remocao_cadastral` (literal, 7 instruções). Um banco novo nasce no esquema 2 por replay das migrações; não há migrador do esquema 1 para o 2 nesta versão.
 
 ## Tabelas de controle
 ```sql

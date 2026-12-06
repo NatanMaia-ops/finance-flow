@@ -37,11 +37,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 PROTEGIDOS = {
     "src/casa_v2/dominio/domain.py":
-        "6f2d165cd8e40cca265c6394cffc736ca4c9622d",
+        "987a47554c1e69e1b64483ab4d12094ea6ad6091",
     "src/casa_v2/dominio/calculations.py":
         "97af55bedbffe6441755167869bb4fd860ca241a",
     "src/casa_v2/persistencia/esquema.py":
-        "2970e32726ed859fe6a2b713d8360d67199fe20a",
+        "556d2f206deeb1064c28f70ad8349f40af7ce031",
 }
 
 MODOS = (

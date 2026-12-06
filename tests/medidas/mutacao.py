@@ -1403,6 +1403,32 @@ PADROES_IGNORADOS = ("__pycache__", "*.py[co]", ".pytest_cache", ".venv", "venv"
                      "*.csv", "*.zip", "*.7z", "*.bak", "*.pem", "*.key", "*.pfx", "credenciais*")
 
 
+ES6 = RAIZ / "src" / "casa_v2" / "persistencia" / "esquema.py"
+DM6 = RAIZ / "src" / "casa_v2" / "dominio" / "domain.py"
+ALVOS_FIN06A = ["tests/test_fin06a_s43_esquema_v2.py", "tests/test_esquema.py"]
+# Os trechos de esquema.py estao em forma de ``repr`` (as quebras de linha sao a sequencia de dois caracteres barra-n).
+MUTACOES_FIN06A = [
+    ('S1 banco novo grava user_version 1', R, 'con.execute(f"PRAGMA user_version = {VERSAO_ESQUEMA}")', 'con.execute("PRAGMA user_version = 1")', ALVOS_FIN06A),
+    ('S2 UNIQUE (tabela, registro_id) removido da migracao 2', ES6, r',\n  UNIQUE (tabela, registro_id)\n) STRICT"', r'\n) STRICT"', ALVOS_FIN06A),
+    ('S3 enum de tabela sem funcionario', ES6, "'meio', 'funcionario'))", "'meio'))", ALVOS_FIN06A),
+    ('S4 FK de estorno_entrada removida', ES6, r"origem TEXT,\n  FOREIGN KEY (entrada_id) REFERENCES entrada(id) DEFERRABLE INITIALLY DEFERRED\n) STRICT", r"origem TEXT\n) STRICT", ALVOS_FIN06A),
+    ('S5 gatilho de UPDATE de remocao_cadastral removido', ES6, "\"CREATE TRIGGER remocao_cadastral_sem_update BEFORE UPDATE ON remocao_cadastral BEGIN SELECT RAISE(ABORT, 'registro imutavel: remocao_cadastral'); END\",", '"SELECT 1",', ALVOS_FIN06A),
+    ('S6 gatilho de DELETE de estorno_entrada removido', ES6, "\"CREATE TRIGGER estorno_entrada_sem_delete BEFORE DELETE ON estorno_entrada BEGIN SELECT RAISE(ABORT, 'registro imutavel: estorno_entrada'); END\",", '"SELECT 1",', ALVOS_FIN06A),
+    ('S7 FK de entrada.corrige_id removida', ES6, "length(corrige_id) = 36) REFERENCES entrada(id) DEFERRABLE INITIALLY DEFERRED'", "length(corrige_id) = 36)'", ALVOS_FIN06A),
+    ('S8 CHECK de tamanho de entrada.corrige_id removido', ES6, "CHECK (corrige_id IS NULL OR length(corrige_id) = 36) REFERENCES entrada", "REFERENCES entrada", ALVOS_FIN06A),
+    ('S9 entrada.corrige_id deixa de ser nula', ES6, "ALTER TABLE entrada ADD COLUMN corrige_id TEXT CHECK", "ALTER TABLE entrada ADD COLUMN corrige_id TEXT NOT NULL DEFAULT '' CHECK", ALVOS_FIN06A),
+    ('S10 migracao 1 deixa de ser a congelada', ES6, r"cheque_numero TEXT,\n", r"cheque_numero TEXT NOT NULL,\n", ALVOS_FIN06A),
+    ('S11 migracao 2 truncada no registro de migracoes', ES6, '{1: MIGRACAO_1, 2: MIGRACAO_2}', '{1: MIGRACAO_1, 2: MIGRACAO_2[:5]}', ALVOS_FIN06A),
+    ('S12 UNIQUE composto ignorado na derivacao das tabelas', ES6, '    for u in t.unicos:\n        partes.append("UNIQUE (" + ", ".join(u) + ")")\n', '', ALVOS_FIN06A),
+    ('S13 criacao de banco novo sem replay da migracao 2', R, 'for versao in range(1, VERSAO_ESQUEMA + 1):', 'for versao in range(1, 2):', ALVOS_FIN06A),
+    ('S14 guarda de remocao cadastral desligada', DM6, '    if ledger.remocoes:\n        raise ValidationError("remocao cadastral ainda nao suportada")', '    if False:\n        raise ValidationError("remocao cadastral ainda nao suportada")', ALVOS_FIN06A),
+    ('S15 guarda de estorno de entrada desligada', DM6, '    if ledger.estornos_entrada or any(e.corrige_id is not None for e in ledger.entradas):', '    if any(e.corrige_id is not None for e in ledger.entradas):', ALVOS_FIN06A),
+    ('S16 guarda de entrada.corrige_id desligada', DM6, '    if ledger.estornos_entrada or any(e.corrige_id is not None for e in ledger.entradas):', '    if ledger.estornos_entrada:', ALVOS_FIN06A),
+    ('S17 grupos novos fora da unicidade de ids', DM6, '        "estorno_entrada": ledger.estornos_entrada, "remocao_cadastral": ledger.remocoes,\n', '', ALVOS_FIN06A),
+    ('S18 documentacao do esquema nao menciona a restricao composta', ES6, '            linhas.append("Restrição composta: UNIQUE (" + ", ".join(u) + ").")', '            linhas.append("")', ALVOS_FIN06A),
+]
+
+
 def _ignorado(nome):
     return any(fnmatch.fnmatch(nome, p) for p in PADROES_IGNORADOS)
 
@@ -1558,7 +1584,7 @@ def main():
     conjuntos = {"--funcionarios": MUTACOES_FUNCIONARIOS, "--b01": MUTACOES_B01, "--b02": MUTACOES_B02,
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
-                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2, "--fin05b": MUTACOES_FIN05B, "--fin05br2": MUTACOES_FIN05BR2, "--fin05c": MUTACOES_FIN05C}
+                 "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2, "--fin05b": MUTACOES_FIN05B, "--fin05br2": MUTACOES_FIN05BR2, "--fin05c": MUTACOES_FIN05C, "--fin06a": MUTACOES_FIN06A}
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

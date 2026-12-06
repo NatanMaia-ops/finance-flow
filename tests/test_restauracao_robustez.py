@@ -190,7 +190,7 @@ def test_destino_em_modo_delete_com_leitor_recusa_antes_de_copiar_qualquer_coisa
 def test_wal_residual_de_processo_morto_e_consolidado_e_entra_na_copia_anterior(repo, banco, tmp_path, relogio):
     m0 = bk.criar_backup(repo, tmp_path / "bk", relogio=relogio)                    # backup do banco vazio
     repo.fechar()
-    p = subprocess.run([sys.executable, "-B", str(FILHO_F), str(banco), "17"], capture_output=True, text=True,
+    p = subprocess.run([sys.executable, "-B", str(FILHO_F), str(banco), "19"], capture_output=True, text=True,
                        stdin=subprocess.DEVNULL, timeout=120)
     assert p.returncode == 77                                                       # morreu depois do COMMIT
     wal = banco.with_name(banco.name + "-wal")
@@ -204,7 +204,7 @@ def test_wal_residual_de_processo_morto_e_consolidado_e_entra_na_copia_anterior(
 def test_wal_pendente_que_nao_pode_ser_consolidado_nao_e_ignorado(repo, banco, tmp_path, relogio):
     m0 = bk.criar_backup(repo, tmp_path / "bk", relogio=relogio)
     repo.fechar()
-    p = subprocess.run([sys.executable, "-B", str(FILHO_F), str(banco), "17"], capture_output=True, text=True,
+    p = subprocess.run([sys.executable, "-B", str(FILHO_F), str(banco), "19"], capture_output=True, text=True,
                        stdin=subprocess.DEVNULL, timeout=120)
     assert p.returncode == 77
     wal = banco.with_name(banco.name + "-wal")
@@ -491,7 +491,7 @@ def _banco_corrompido_com_wal(repo, banco, tmp_path, relogio):
     m0 = bk.criar_backup(repo, tmp_path / "bk", relogio=relogio)
     svc.cadastrar_funcionario(operation_id=op(2), nome="Meio")                      # a testemunha passa a diferir do backup
     repo.fechar()
-    p = subprocess.run([sys.executable, "-B", str(FILHO_F), str(banco), "17"], capture_output=True, text=True,
+    p = subprocess.run([sys.executable, "-B", str(FILHO_F), str(banco), "19"], capture_output=True, text=True,
                        stdin=subprocess.DEVNULL, timeout=120)
     assert p.returncode == 77
     with open(banco, "r+b") as f:

@@ -351,8 +351,9 @@ class RepositorioSqlite:
         agora = relogio()
         con.execute("BEGIN IMMEDIATE")
         try:
-            for instrucao in MIGRACOES[1]:
-                con.execute(instrucao)
+            for versao in range(1, VERSAO_ESQUEMA + 1):  # banco novo: replay das migracoes ate a versao vigente
+                for instrucao in MIGRACOES[versao]:
+                    con.execute(instrucao)
             con.execute(f"PRAGMA application_id = {APPLICATION_ID}")
             con.execute(f"PRAGMA user_version = {VERSAO_ESQUEMA}")
             detalhe = json.dumps({"esquema": VERSAO_ESQUEMA}, sort_keys=True)
