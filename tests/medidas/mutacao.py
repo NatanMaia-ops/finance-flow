@@ -1403,6 +1403,19 @@ PADROES_IGNORADOS = ("__pycache__", "*.py[co]", ".pytest_cache", ".venv", "venv"
                      "*.csv", "*.zip", "*.7z", "*.bak", "*.pem", "*.key", "*.pfx", "credenciais*")
 
 
+P44 = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_projecao.py"
+D44 = RAIZ / "src" / "casa_v2" / "persistencia" / "digest_versionado.py"
+A44 = RAIZ / "src" / "casa_v2" / "persistencia" / "assinatura_v2.py"
+ALVOS_44A = ["tests/test_fin06a_s44_projecao.py", "tests/test_fin06a_s44a_fundamentos.py"]
+MUTACOES_44A = [
+    ("P1 ignora estorno", P44, "ledger.estornos_entrada or ledger.remocoes", "ledger.remocoes", ALVOS_44A),
+    ("P2 ignora remocao", P44, "ledger.estornos_entrada or ledger.remocoes or", "ledger.estornos_entrada or", ALVOS_44A),
+    ("P3 ignora corrige_id", P44, "or any(e.corrige_id is not None for e in ledger.entradas)", "or False", ALVOS_44A),
+    ("P4 aceita estrutura desconhecida", P44, "if type(ledger) is not domain.Ledger or {f.name for f in fields(ledger)} != campos_ledger:", "if False:", ALVOS_44A),
+    ("D1 aceita bool como versao", D44, "type(versao) is not int", "not isinstance(versao, int)", ALVOS_44A),
+    ("A1 nao confere dourado", A44, "if ref.sha256 != SHA_ASSINATURA_V2:", "if False:", ALVOS_44A),
+]
+
 ES6 = RAIZ / "src" / "casa_v2" / "persistencia" / "esquema.py"
 DM6 = RAIZ / "src" / "casa_v2" / "dominio" / "domain.py"
 ALVOS_FIN06A = ["tests/test_fin06a_s43_esquema_v2.py", "tests/test_esquema.py"]
@@ -1585,6 +1598,7 @@ def main():
                  "--b03": MUTACOES_B03, "--b2": MUTACOES_B2, "--b3": MUTACOES_B3,
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
                  "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2, "--fin05b": MUTACOES_FIN05B, "--fin05br2": MUTACOES_FIN05BR2, "--fin05c": MUTACOES_FIN05C, "--fin06a": MUTACOES_FIN06A}
+    conjuntos["--fin06a-s44a"] = MUTACOES_44A
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

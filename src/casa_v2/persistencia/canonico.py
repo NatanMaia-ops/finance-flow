@@ -10,6 +10,8 @@ from enum import Enum
 
 from ..dominio.domain import Ledger
 
+VERSAO_DIGEST = 2
+
 
 def _valor(v):
     if isinstance(v, Enum):
