@@ -1439,6 +1439,23 @@ MUTACOES_B31_INT = [
     ("I3 replay devolve resultado de tipo sistema", REP, '                if ja[0] in TIPOS_SISTEMA:', '                if False:', ALVOS_B31_INT),
     ("I4 aceita detalhe aninhado", REP, '    except (TypeError, ValueError, RecursionError) as exc:\n        raise CadeiaInvalida("elo de auditoria com detalhe ilegivel") from exc', '    except (TypeError, ValueError) as exc:\n        raise CadeiaInvalida("elo de auditoria com detalhe ilegivel") from exc', ALVOS_B31_INT),
 ]
+MUTACOES_B4 = [
+    ("B4-1 aceita sem L1 L2", P / "migracao_coordenacao.py",
+     'if self._arquivo is None or self._mutex is None or self._encerrada:', 'if False:',
+     ["tests/test_fin06a_b4_coordenacao.py"]),
+    ("B4-2 ignora F0 obsoleto", P / "migracao_coordenacao.py",
+     'if atual != esperado:', 'if False:', ["tests/test_fin06a_b4_coordenacao.py"]),
+    ("B4-3 ignora L2", P / "migracao_coordenacao.py",
+     'msvcrt.locking(arquivo.fileno(), msvcrt.LK_NBLCK, 1)', 'pass',
+     ["tests/test_fin06a_b4_coordenacao.py"]),
+]
+MUTACOES_B4_R = [
+    ("R1 nao limpa aquisicao", P / "migracao_coordenacao.py", 'if not adquirido:', 'if False:', ["tests/test_fin06a_b4_coordenacao.py"]),
+    ("R2 converte interrupcao", P / "migracao_coordenacao.py", 'except Exception as exc:', 'except BaseException as exc:', ["tests/test_fin06a_b4_coordenacao.py"]),
+    ("R3 ignora checkpoint ocupado", P / "migracao_coordenacao.py", 'if busy is None or busy[0] != 0:', 'if False:', ["tests/test_fin06a_b4_coordenacao.py"]),
+    ("R4 nao fecha L3", P / "migracao_coordenacao.py", '                con.close()', '                pass', ["tests/test_fin06a_b4_coordenacao.py"]),
+    ("R5 ignora F0 apos L3", P / "migracao_coordenacao.py", 'if (auxiliares_presentes(origem) or _sha256(origem) != esperado.sha256_origem', 'if (False or False', ["tests/test_fin06a_b4_coordenacao.py"]),
+]
 MUTACOES_B31 = [
     ("B1 V0 aceita evento duplicado", V31, "    if len(ops) > 1 or len(elos) > 1:", "    if False:", ALVOS_B31),
     ("B2 V3 ignora hash do resultado", V31, 'if hashlib.sha256(texto.encode("utf-8")).hexdigest() != m["resultado_sha256"]:', "if False:", ALVOS_B31),
@@ -1656,6 +1673,8 @@ def main():
     conjuntos["--fin06a-s44c-b31"] = MUTACOES_B31
     conjuntos["--fin06a-s44c-b31-r"] = MUTACOES_B31_R
     conjuntos["--fin06a-b31-integracao"] = MUTACOES_B31_INT
+    conjuntos["--fin06a-b4"] = MUTACOES_B4
+    conjuntos["--fin06a-b4-r"] = MUTACOES_B4_R
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:
