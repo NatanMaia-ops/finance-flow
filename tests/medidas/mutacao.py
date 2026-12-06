@@ -1422,6 +1422,30 @@ MUTACOES_44B = [
     ("O4 sobrescreve arquivo parcial", O44B, 'destino.open("xb")', 'destino.open("wb")', ALVOS_44B),
 ]
 
+V31 = RAIZ / "src" / "casa_v2" / "persistencia" / "verificacao_migracao.py"
+ALVOS_B31 = ["tests/test_fin06a_s44c_b31.py"]
+ALVOS_B31_R = ["tests/test_fin06a_s44c_b31.py", "-k", "aninhado or cabeca_meta or legitimo or depois_do_uso"]
+MUTACOES_B31_R = [
+    ("R1 V10 nao trata recursao", V31, 'except (TypeError, ValueError, KeyError, RecursionError):\n            _erro("contagem_divergente")', 'except (TypeError, ValueError, KeyError):\n            _erro("contagem_divergente")', ALVOS_B31_R),
+    ("R2 ignora cabeca meta", V31, '    if cabeca_elo != (cab_atual,):', '    if False:', ALVOS_B31_R),
+    ("R3 afirma F0 sem conferir", V31, 'atual, atual and f0 is not None)', 'atual, True)', ALVOS_B31_R),
+]
+MUTACOES_B31 = [
+    ("B1 V0 aceita evento duplicado", V31, "    if len(ops) > 1 or len(elos) > 1:", "    if False:", ALVOS_B31),
+    ("B2 V3 ignora hash do resultado", V31, 'if hashlib.sha256(texto.encode("utf-8")).hexdigest() != m["resultado_sha256"]:', "if False:", ALVOS_B31),
+    ("B3 V4 aceita chave duplicada", V31, 'raise ValueError("chave duplicada")', "pass", ALVOS_B31),
+    ("B4 V5 aceita bool como inteiro", V31, 'or type(r["formato"]) is not int or r["formato"] != 1', 'or r["formato"] != 1', ALVOS_B31),
+    ("B5 V6 ignora forma canonica", V31, 'if json.dumps(r, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False) != texto:', "if False:", ALVOS_B31),
+    ("B6 V8 ignora request_hash", V31, "if _pedido(inst, ger, r) != rh:", "if False:", ALVOS_B31),
+    ("B7 V8 ignora operation_id", V31, "if opid != esperado:", "if False:", ALVOS_B31),
+    ("B8 V9 ignora assinatura V2", V31, 'if (r["assinatura_v2"] != SHA_ASSINATURA_V2 or', "if (False or", ALVOS_B31),
+    ("B9 V10 ignora contagem", V31, 'if contagem != r["linhas_por_tabela"]:', "if False:", ALVOS_B31),
+    ("B10 V11 ignora digest V2", V31, 'if digest_por_versao(ledger, 2) != r["digest_v2"]:', "if False:", ALVOS_B31),
+    ("B11 ignora F0", V31, "if f0 is not None and (f0.installation_id, f0.geracao, f0.revisao, f0.cabeca, f0.digest_v1) != (", "if False and (f0.installation_id, f0.geracao, f0.revisao, f0.cabeca, f0.digest_v1) != (", ALVOS_B31),
+    ("B12 aceita versao nao suportada", V31, "    if versao != 2:", "    if False:", ALVOS_B31),
+    ("B13 nao verifica a cadeia", V31, "    verificar_cadeia(con)", "    pass", ALVOS_B31),
+]
+
 P44 = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_projecao.py"
 D44 = RAIZ / "src" / "casa_v2" / "persistencia" / "digest_versionado.py"
 A44 = RAIZ / "src" / "casa_v2" / "persistencia" / "assinatura_v2.py"
@@ -1620,6 +1644,8 @@ def main():
     conjuntos["--fin06a-s44a"] = MUTACOES_44A
     conjuntos["--fin06a-s44b"] = MUTACOES_44B
     conjuntos["--fin06a-s44c"] = MUTACOES_44C
+    conjuntos["--fin06a-s44c-b31"] = MUTACOES_B31
+    conjuntos["--fin06a-s44c-b31-r"] = MUTACOES_B31_R
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

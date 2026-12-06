@@ -9,7 +9,7 @@ import json
 import sqlite3
 
 from casa_v2.dominio import domain
-from casa_v2.persistencia import esquema
+from casa_v2.persistencia import esquema, verificacao_migracao
 from casa_v2.persistencia.assinatura_v2 import SHA_ASSINATURA_V2, conferir_assinatura_v2
 from casa_v2.persistencia.digest_versionado import digest_por_versao
 from casa_v2.persistencia.legado_v1 import verificacao as v1
@@ -161,11 +161,19 @@ def transformar(con, f0, *, relogio, gancho=lambda _fase: None):
             raise ValueError("meta alterada")
         gancho("antes_validacao")
         _conferir(con, f0, auditoria_anterior, operacoes_anteriores)
+        # B3.1 V0-V11 independente do escritor, dentro da transação de escrita (contrato doc 05, 2A.4).
+        verificacao_migracao.conferir_evento_migracao(con, f0=f0)
         gancho("antes_commit")
         commit_tentado = True
         con.execute("COMMIT")
         gancho("apos_commit")
         _conferir(con, f0, auditoria_anterior, operacoes_anteriores)
+        # Depois do COMMIT: leitura própria do estado confirmado, em transação de leitura descartada.
+        con.execute("BEGIN")
+        try:
+            verificacao_migracao.conferir_evento_migracao(con, f0=f0)
+        finally:
+            con.execute("ROLLBACK")
     except BaseException as exc:
         if con.in_transaction:
             con.execute("ROLLBACK")
