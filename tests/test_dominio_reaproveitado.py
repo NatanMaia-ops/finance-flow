@@ -2,7 +2,7 @@
 
 Dois conjuntos de pinos, que não se misturam: os **históricos** (``PINOS_MOTOR_V1``) são os SHA-256 dos arquivos do motor V1
 e só o teste do oráculo os usa; os do **domínio evoluído** (``PINOS``) são os dos arquivos vivos. A FIN-06A S4.3 alterou só
-``domain.py`` (estruturas do esquema 2); ``calculations.py`` continua igual ao motor V1 (decisão DA-2)."""
+``domain.py`` (estruturas do esquema 2); a FIN-06B evolui os dois arquivos vivos para estornos de entrada."""
 import hashlib
 import os
 from pathlib import Path
@@ -16,9 +16,9 @@ PINOS_MOTOR_V1 = {  # SHA-256 dos arquivos copiados de Casa-do-Leite-Excel/src/v
     "domain.py": "5c3d1c2c03f0e6b66be87843bea7c281559c75fdb4dbd86dff25e5fc566f1698",
     "calculations.py": "f3d21477888b3028ec46f9a14608e223f677f1ca2101f44515ed3fc1de84812f",
 }
-PINOS = {  # SHA-256 do domínio evoluído (vivo): domain.py da FIN-06A S4.3; calculations.py ainda igual ao motor V1
-    "domain.py": "14293ab5b076b8d065201fbbd9aa52ac6c2713c3c2a70c66ab06e6799d0233ba",
-    "calculations.py": PINOS_MOTOR_V1["calculations.py"],
+PINOS = {  # SHA-256 do domínio evoluído (vivo), FIN-06B.1
+    "domain.py": "f8280f6045b1db36fafbd2979f1a67082e1cfd76f181d52da37dd583cbd05aef",
+    "calculations.py": "7333ed4268af4424e1f66007d0a45e174a6b63a6c102aca9d4ac25f05ffb1283",
 }
 
 

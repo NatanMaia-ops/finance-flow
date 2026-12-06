@@ -37,9 +37,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 PROTEGIDOS = {
     "src/casa_v2/dominio/domain.py":
-        "987a47554c1e69e1b64483ab4d12094ea6ad6091",
+        "c0557fb68fd46a4757517d9de989e1ac2b4b8be7",
     "src/casa_v2/dominio/calculations.py":
-        "97af55bedbffe6441755167869bb4fd860ca241a",
+        "83195996630db06e6a92c353b4b2c2f3970931f5",
     "src/casa_v2/persistencia/esquema.py":
         "556d2f206deeb1064c28f70ad8349f40af7ce031",
 }

@@ -59,6 +59,19 @@ class PreviaPagamentoFornecedor:
     contas: tuple[ContaAfetada, ...] = ()    # FIN-04B: a conta que paga, com a pior ocorrência temporal (se houver)
 
 
+@dataclass(frozen=True)
+class PreviaCancelamentoEntrada:
+    entrada_id: str
+    data: date
+    motivo: str
+    referencia: date
+    revisao: int
+    cabeca: str
+    contas: tuple[ContaAfetada, ...]
+    exige_confirmacao: bool
+    token: str | None
+
+
 # ------------------------------------------------------------------ validação do pedido (sem consultar o banco)
 def _id(valor, nome: str) -> str:
     try:
@@ -192,6 +205,62 @@ class ServicoMovimentacoes:
         self._hoje = hoje
 
     # ------------------------------------------------------------------ M2.1: entrada
+    def _analisar_cancelamento_entrada(self, ledger, entrada_id, data, motivo, hoje):
+        entrada = _achar(ledger.entradas, entrada_id, "entrada")
+        if any(e.entrada_id == entrada_id for e in ledger.estornos_entrada):
+            raise domain.ValidationError("entrada: ja estornada")
+        if data < entrada.data or data > hoje:
+            raise domain.ValidationError("estorno de entrada: data invalida")
+        provisoria = id_provisorio(ledger, _ID_PREVIA)
+        estorno = domain.EstornoEntrada(provisoria, entrada_id, data, entrada.valor, motivo)
+        projetado = replace(ledger, estornos_entrada=ledger.estornos_entrada + (estorno,))
+        domain.validate_ledger(projetado)
+        contas, pior = avaliar_contas(ledger, projetado, hoje, data, (entrada.conta_id,))
+        exige = contas[0].hoje_depois < 0 or pior is not None
+        return entrada, contas, exige, pior
+
+    def previa_cancelamento_entrada(self, *, entrada_id: str, data: date, motivo: str) -> PreviaCancelamentoEntrada:
+        entrada_id = _id(entrada_id, "entrada_id")
+        data = _data(data, "data")
+        motivo = _texto(motivo, "motivo", MAX_OBSERVACAO, obrigatorio=True)
+        hoje = _hoje_de(self._hoje)
+        estado = self.repo.carregar()
+        _, contas, exige, pior = self._analisar_cancelamento_entrada(estado.ledger, entrada_id, data, motivo, hoje)
+        pedido = {"entrada_id": entrada_id, "data": data.isoformat(), "motivo": motivo}
+        chave = chave_do_saldo(contas[0].hoje_depois, pior)
+        token = _token(pedido, hoje, chave, estado.revisao, estado.cabeca) if exige else None
+        return PreviaCancelamentoEntrada(entrada_id, data, motivo, hoje, estado.revisao, estado.cabeca, contas, exige, token)
+
+    def cancelar_entrada(self, *, operation_id: str, previa: PreviaCancelamentoEntrada,
+                         confirmacao: str | None = None) -> Resultado:
+        domain.validate_id(operation_id)
+        if not isinstance(previa, PreviaCancelamentoEntrada):
+            raise domain.ValidationError("previa: invalida")
+        pedido = {"entrada_id": _id(previa.entrada_id, "entrada_id"), "data": _data(previa.data, "data").isoformat(),
+                  "motivo": _texto(previa.motivo, "motivo", MAX_OBSERVACAO, obrigatorio=True)}
+        estorno_id = str(uuid5(UUID(operation_id), "estorno_entrada"))
+
+        def transformar(ledger):
+            hoje = _hoje_de(self._hoje)
+            if hoje != previa.referencia:
+                raise RevisaoDesatualizada("o dia mudou desde a previa")
+            entrada, contas, exige, pior = self._analisar_cancelamento_entrada(
+                ledger, pedido["entrada_id"], previa.data, pedido["motivo"], hoje)
+            token_atual = (_token(pedido, hoje, chave_do_saldo(contas[0].hoje_depois, pior), previa.revisao, previa.cabeca)
+                           if exige else None)
+            if previa.contas != contas or previa.exige_confirmacao != exige or previa.token != token_atual:
+                raise domain.ValidationError("previa: divergente da operacao")
+            if exige:
+                esperado = token_atual
+                if not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, esperado):
+                    raise ConfirmacaoDeSaldoNegativoInvalida("cancelamento exige confirmacao de saldo negativo")
+            estorno = domain.EstornoEntrada(estorno_id, entrada.id, previa.data, entrada.valor, pedido["motivo"])
+            return replace(ledger, estornos_entrada=ledger.estornos_entrada + (estorno,)), {"estorno_id": estorno_id, "entrada_id": entrada.id}
+
+        return self.repo.executar(operation_id=operation_id, tipo="cancelar_entrada",
+                                  request_hash=hash_pedido("cancelar_entrada", pedido), transformar=transformar,
+                                  esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)
+
     def registrar_entrada(self, *, operation_id: str, conta_id: str, meio_id: str, data: date, valor_centavos: int,
                           descricao: str, observacao: str = "") -> Resultado:
         domain.validate_id(operation_id)

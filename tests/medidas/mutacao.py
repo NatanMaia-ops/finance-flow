@@ -1456,6 +1456,38 @@ MUTACOES_B4_R = [
     ("R4 nao fecha L3", P / "migracao_coordenacao.py", '                con.close()', '                pass', ["tests/test_fin06a_b4_coordenacao.py"]),
     ("R5 ignora F0 apos L3", P / "migracao_coordenacao.py", 'if (auxiliares_presentes(origem) or _sha256(origem) != esperado.sha256_origem', 'if (False or False', ["tests/test_fin06a_b4_coordenacao.py"]),
 ]
+MOV06 = RAIZ / "src" / "casa_v2" / "aplicacao" / "movimentacoes.py"
+MUTACOES_ENTRADA_CANCELAMENTO = [
+    ("EC1 permite estorno duplicado", MOV06,
+     'if any(e.entrada_id == entrada_id for e in ledger.estornos_entrada):', 'if False:',
+     ["tests/test_fin06b_cancelamento_entrada.py"]),
+    ("EC2 aceita previa adulterada", MOV06,
+     'if previa.contas != contas or previa.exige_confirmacao != exige or previa.token != token_atual:', 'if False:',
+     ["tests/test_fin06b_cancelamento_entrada.py"]),
+    ("EC3 ignora revisao esperada", MOV06,
+     'esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)\n\n    def registrar_entrada',
+     'esperado_revisao=None, esperado_cabeca=None)\n\n    def registrar_entrada',
+     ["tests/test_fin06b_cancelamento_entrada.py"]),
+]
+TELA06 = RAIZ / "src" / "casa_v2" / "tela_financeiro.py"
+MUTACOES_ENTRADA_FLET = [
+    ("EF1 exibe cancelar para estornadas", TELA06,
+     'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
+    ("EF2 ignora token negativo", MOV06,
+     'if not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, esperado):',
+     'if False:', ["tests/test_fin06b_cancelamento_entrada.py"]),
+]
+MUTACOES_ENTRADA_REVISAO = [
+    ("M7 sucessor sem estorno", RAIZ / "src" / "casa_v2" / "dominio" / "domain.py",
+     'or anterior in sucessores or estorno is None:', 'or anterior in sucessores:',
+     ["tests/test_fin06b_entradas_dominio.py"]),
+    ("M8 ignora data de estorno", RAIZ / "src" / "casa_v2" / "aplicacao" / "_saldos_temporais.py",
+     '    datas |= {e.data for e in ledger.estornos_entrada if e.entrada_id in entradas}', '    pass',
+     ["tests/test_fin06b_entradas_dominio.py"]),
+    ("M9 ignora reconhecimento", TELA06,
+     'if previa is None or (previa.exige_confirmacao and not self._cancelamento_reconhecido):', 'if previa is None:',
+     ["tests/test_fin06b_cancelamento_entrada.py"]),
+]
 MUTACOES_B31 = [
     ("B1 V0 aceita evento duplicado", V31, "    if len(ops) > 1 or len(elos) > 1:", "    if False:", ALVOS_B31),
     ("B2 V3 ignora hash do resultado", V31, 'if hashlib.sha256(texto.encode("utf-8")).hexdigest() != m["resultado_sha256"]:', "if False:", ALVOS_B31),
@@ -1675,6 +1707,9 @@ def main():
     conjuntos["--fin06a-b31-integracao"] = MUTACOES_B31_INT
     conjuntos["--fin06a-b4"] = MUTACOES_B4
     conjuntos["--fin06a-b4-r"] = MUTACOES_B4_R
+    conjuntos["--fin06b-cancelamento"] = MUTACOES_ENTRADA_CANCELAMENTO
+    conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
+    conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:

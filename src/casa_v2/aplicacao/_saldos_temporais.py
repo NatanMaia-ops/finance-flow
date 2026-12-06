@@ -45,6 +45,8 @@ class ContaAfetada:
 def datas_de_eventos(ledger: domain.Ledger, conta_id: str, de: date, ate: date) -> set[date]:
     """Datas em que algum evento do livro pode mudar o saldo da conta (as mesmas fontes de ``calculations.saldo_real``)."""
     datas = {e.data for e in ledger.entradas if e.conta_id == conta_id}
+    entradas = {e.id for e in ledger.entradas if e.conta_id == conta_id}
+    datas |= {e.data for e in ledger.estornos_entrada if e.entrada_id in entradas}
     trf = {t.id for t in ledger.transferencias if conta_id in (t.conta_origem_id, t.conta_destino_id)}
     datas |= {t.data for t in ledger.transferencias if t.id in trf}
     datas |= {e.data for e in ledger.estornos_transferencia if e.transferencia_id in trf}

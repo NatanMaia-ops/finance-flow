@@ -393,10 +393,9 @@ def test_guarda_recusa_estorno_de_entrada_e_corrige_id_e_remocao_com_dado():
     domain.validate_ledger(ledger)                                              # entrada comum: válida
     estorno = domain.EstornoEntrada(id="b" * 8 + "-0000-4000-8000-" + "0" * 12, entrada_id=entrada.id,
                                     data=date(2026, 2, 2), valor=Decimal("10.00"), motivo="m")
-    with pytest.raises(domain.ValidationError, match="estorno de entrada ainda nao suportado"):
-        domain.validate_ledger(dataclasses.replace(ledger, estornos_entrada=(estorno,)))
+    domain.validate_ledger(dataclasses.replace(ledger, estornos_entrada=(estorno,)))
     ledger_c, _ = _com_entrada(corrige_id=ledger.entradas[0].id if ledger.entradas else entrada.id)
-    with pytest.raises(domain.ValidationError, match="estorno de entrada ainda nao suportado"):
+    with pytest.raises(domain.ValidationError, match="entrada: vinculo de correcao invalido"):
         domain.validate_ledger(ledger_c)
     remocao = domain.RemocaoCadastral(id="c" * 8 + "-0000-4000-8000-" + "0" * 12, tabela="conta",
                                       registro_id=ledger.contas[0].id, data=date(2026, 2, 2), motivo="m")
@@ -440,7 +439,7 @@ def test_repositorio_recusa_remocao_e_estorno_de_entrada_sem_escrever_nada(repo,
     nova = domain.Entrada(id=g.uid("ent-x"), data=date(2026, 3, 1), conta_id=ledger.contas[0].id,
                           meio_id=ledger.meios[0].id, valor=Decimal("5.00"), descricao="x", corrige_id=g.uid("ent-y"))
     com_corrige = dataclasses.replace(ledger, entradas=(*ledger.entradas, nova))
-    with pytest.raises(domain.ValidationError, match="estorno de entrada ainda nao suportado"):
+    with pytest.raises(domain.ValidationError, match="entrada: vinculo de correcao invalido"):
         repo.executar(operation_id=g.uid("op-ce"), tipo="teste_corrige", request_hash="b" * 64,
                       transformar=lambda antigo: (com_corrige, {}))
     assert _estado(banco) == antes
@@ -545,8 +544,8 @@ def test_pinos_historicos_do_motor_v1_inalterados_e_pinos_evoluidos_separados():
         "domain.py": "5c3d1c2c03f0e6b66be87843bea7c281559c75fdb4dbd86dff25e5fc566f1698",
         "calculations.py": "f3d21477888b3028ec46f9a14608e223f677f1ca2101f44515ed3fc1de84812f"}
     assert pinos.PINOS["domain.py"] != pinos.PINOS_MOTOR_V1["domain.py"]
-    assert pinos.PINOS["calculations.py"] == pinos.PINOS_MOTOR_V1["calculations.py"]      # DA-2: calculations intacto
-    assert pinos._sha(Path(calculations.__file__)) == pinos.PINOS_MOTOR_V1["calculations.py"]
+    assert pinos.PINOS["calculations.py"] != pinos.PINOS_MOTOR_V1["calculations.py"]  # FIN-06B: motor vivo evoluído
+    assert pinos._sha(Path(calculations.__file__)) == pinos.PINOS["calculations.py"]
     assert pinos._sha(Path(domain.__file__)) == pinos.PINOS["domain.py"]
 
 

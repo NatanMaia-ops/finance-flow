@@ -307,6 +307,13 @@ def _eventos_do_extrato(ledger: domain.Ledger, conta: domain.ContaFinanceira, re
             novo(e.data, 0, pos, e.id, EXTRATO_ENTRADA, _juntar(e.descricao, meios[e.meio_id].nome),
                  credito=_centavos(e.valor))
 
+    entradas_conta = {e.id: e for e in ledger.entradas if e.conta_id == conta.id}
+    for pos, estorno in enumerate(ledger.estornos_entrada):
+        original = entradas_conta.get(estorno.entrada_id)
+        if original is not None and estorno.data <= ref:
+            novo(estorno.data, 0, pos, estorno.id, "estorno_entrada",
+                 _juntar(original.descricao, estorno.motivo), debito=_centavos(estorno.valor))
+
     pagamentos_comuns: dict[str, domain.Pagamento] = {}
     for pos, p in enumerate(ledger.pagamentos):
         if p.conta_id != conta.id or p.data > ref:
@@ -707,6 +714,7 @@ class ServicoConsultasFinanceiras:
         if cnt_id is not None and cnt_id not in contas:
             raise domain.ValidationError("historico: conta inexistente")
         itens = []
+        entradas_estornadas = {e.entrada_id for e in ledger.estornos_entrada}
         for e in ledger.entradas:
             if data_inicio is not None and e.data < data_inicio:
                 continue
@@ -716,7 +724,19 @@ class ServicoConsultasFinanceiras:
                 continue
             itens.append(ItemHistoricoEntrada(
                 e.id, e.data, _centavos(e.valor), e.conta_id, contas[e.conta_id], e.meio_id, meios[e.meio_id],
-                e.descricao, e.observacao, "EFETIVA"))
+                e.descricao, e.observacao, "ESTORNADA" if e.id in entradas_estornadas else "EFETIVA"))
+        entradas_por_id = {e.id: e for e in ledger.entradas}
+        for estorno in ledger.estornos_entrada:
+            e = entradas_por_id[estorno.entrada_id]
+            if data_inicio is not None and estorno.data < data_inicio:
+                continue
+            if data_fim is not None and estorno.data > data_fim:
+                continue
+            if cnt_id is not None and e.conta_id != cnt_id:
+                continue
+            itens.append(ItemHistoricoEntrada(
+                estorno.id, estorno.data, -_centavos(estorno.valor), e.conta_id, contas[e.conta_id],
+                e.meio_id, meios[e.meio_id], "Estorno: " + e.descricao, estorno.motivo, "ESTORNO"))
         ordenados = tuple(sorted(itens, key=lambda i: i.data))                # estável: mesma data, ordem do Ledger
         return HistoricoEntradas(estado.revisao, estado.cabeca, ordenados, sum(i.valor_centavos for i in ordenados))
 

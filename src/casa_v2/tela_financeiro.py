@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Callable
+from uuid import uuid4
 
 import flet as ft
 
@@ -36,6 +37,8 @@ from .componentes import (PESO_SEMIBOLD, PainelFiltros, aba, cartao_interno, est
                           selo, titulo_pagina)
 from .interface.gestao import ids_obrigacoes_com_cheque
 from .interface.mensagens import ler_seguro
+from .interface.formatacao import formatar_reais
+from .aplicacao.movimentacoes import ServicoMovimentacoes
 from .navegacao import (
     EstruturaNavegacao,
     ItemNavegacao,
@@ -270,6 +273,14 @@ class TelaFinanceiro:
     def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today):
         self.page = page
         self.repo = repo
+        self._hoje = hoje
+        self._cancelar_entrada_servico = ServicoMovimentacoes(repo, hoje=hoje)
+        self._cancelamento_item = None
+        self._cancelamento_previa = None
+        self._cancelamento_operacao = None
+        self._cancelamento_motivo = ft.TextField(label="Motivo do cancelamento", max_length=500)
+        self._cancelamento_reconhecido = False
+        self._cancelamento_painel = None
         self.consultas = AdaptadorConsultasFinanceiras(repo, hoje=hoje)
         self._historico_chave = None
         self._itens_historico: tuple = ()
@@ -925,6 +936,8 @@ class TelaFinanceiro:
             itens_e = self.pag_entradas.fatia(self._itens_entradas)
             self.lista_entradas.controls = [self._renderizar_entrada(i) for i in itens_e] or [
                 ft.Text("Nenhuma entrada encontrada para os filtros informados.", color=tema.SECUNDARIO)]
+            if self._cancelamento_painel is not None:
+                self.lista_entradas.controls.insert(0, self._cancelamento_painel)
         self._paginas_renderizadas = (self.pag_historico.pagina, self.pag_entradas.pagina)
 
     async def _ao_mudar_pagina(self) -> None:
@@ -946,19 +959,101 @@ class TelaFinanceiro:
     def _renderizar_entrada(self, item) -> ft.Container:
         """Entrada: mesmo desenho do pagamento, com o selo de entrada e o valor à direita (sem sinal calculado pela interface)."""
         esquerda = [
-            ft.Row([selo("Entrada", ft.Icons.ARROW_DOWNWARD, cor=tema.SUCESSO, fundo=tema.SUPERFICIE_SUCESSO),
+            ft.Row([selo("Estorno de entrada" if item.valor_centavos < 0 else "Entrada", ft.Icons.ARROW_DOWNWARD, cor=tema.SUCESSO, fundo=tema.SUPERFICIE_SUCESSO),
                     ft.Text(item.data, color=tema.SECUNDARIO)], wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_XS),
             ft.Text(item.descricao, weight=PESO_SEMIBOLD, size=tokens.TAM_TITULO_COMPONENTE, color=tema.TEXTO),
             ft.Text(f"Conta: {item.conta} · Meio de recebimento: {item.meio}", size=13, color=tema.SECUNDARIO),
         ]
         if item.observacao:
             esquerda.append(ft.Text(f"Observação: {item.observacao}", size=tokens.TAM_AUXILIAR, color=tema.SECUNDARIO))
+        if item.situacao == "ESTORNADA":
+            esquerda.append(ft.Text("Entrada estornada", color=tema.SECUNDARIO))
+        if item.situacao == "EFETIVA":
+            esquerda.append(ft.OutlinedButton("Cancelar entrada", on_click=lambda _e: self._abrir_cancelamento(item)))
         return cartao_interno(ft.ResponsiveRow([
             ft.Column(esquerda, spacing=tokens.ESPACO_XS, col={"xs": 12, "md": 8}),
-            ft.Column([ft.Text(item.valor, size=tokens.TAM_TITULO_SECAO, weight=PESO_SEMIBOLD, color=tema.SUCESSO,
+            ft.Column([ft.Text(item.valor, size=tokens.TAM_TITULO_SECAO, weight=PESO_SEMIBOLD, color=tema.SECUNDARIO if item.valor_centavos < 0 else tema.SUCESSO,
                                text_align=ft.TextAlign.RIGHT)], col={"xs": 12, "md": 4},
                       horizontal_alignment=ft.CrossAxisAlignment.END),
         ], spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_S), borda=ft.Border.all(1, tema.BORDA))
+
+    def _abrir_cancelamento(self, item):
+        self._cancelamento_item = item
+        self._cancelamento_previa = None
+        self._cancelamento_reconhecido = False
+        self._cancelamento_operacao = str(uuid4())
+        self._cancelamento_motivo.value = ""
+        self._cancelamento_motivo.disabled = False
+        self._mostrar_cancelamento()
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _mostrar_cancelamento(self, erro=""):
+        item = self._cancelamento_item
+        conteudo = [ft.Text("Cancelar entrada", weight=PESO_SEMIBOLD),
+                    ft.Text(f"{item.descricao} · {item.valor} · {item.data} · {item.conta}"),
+                    self._cancelamento_motivo]
+        previa = self._cancelamento_previa
+        if previa is None:
+            conteudo.append(ft.OutlinedButton("Ver prévia", on_click=self._gerar_previa_cancelamento))
+        else:
+            conta = previa.contas[0]
+            conteudo.extend([ft.Text(f"Data do estorno: {previa.data:%d/%m/%Y} · valor: {item.valor}"),
+                             ft.Text(f"Saldo hoje: {formatar_reais(conta.hoje_antes)} → {formatar_reais(conta.hoje_depois)}"),
+                             ft.Text("A operação cria ou agrava saldo negativo." if previa.exige_confirmacao else "Confira os dados antes de confirmar.")])
+            if previa.exige_confirmacao:
+                conteudo.append(ft.Checkbox(label="Reconheço o risco de saldo negativo", value=self._cancelamento_reconhecido,
+                                            on_change=self._reconhecer_cancelamento))
+            conteudo.append(ft.Button("Confirmar cancelamento", on_click=self._confirmar_cancelamento,
+                                     disabled=previa.exige_confirmacao and not self._cancelamento_reconhecido))
+            if conta.pior_data:
+                conteudo.append(ft.Text(f"Pior saldo em {conta.pior_data:%d/%m/%Y}: {formatar_reais(conta.pior_antes)} → {formatar_reais(conta.pior_depois)}"))
+        if erro:
+            conteudo.append(ft.Text(erro, color=tema.SECUNDARIO))
+        conteudo.append(ft.TextButton("Fechar", on_click=self._fechar_cancelamento))
+        self._cancelamento_painel = cartao_interno(ft.Column(conteudo))
+
+    def _gerar_previa_cancelamento(self, _e):
+        self._cancelamento_reconhecido = False
+        previa, erro = ler_seguro(lambda: self._cancelar_entrada_servico.previa_cancelamento_entrada(
+            entrada_id=self._cancelamento_item.entrada_id, data=self._hoje(), motivo=self._cancelamento_motivo.value or ""))
+        self._cancelamento_previa = previa if not erro else None
+        self._cancelamento_motivo.disabled = not bool(erro)
+        self._mostrar_cancelamento(erro.mensagem if erro else "")
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _confirmar_cancelamento(self, _e):
+        previa = self._cancelamento_previa
+        if previa is None or (previa.exige_confirmacao and not self._cancelamento_reconhecido):
+            return
+        resultado, erro = ler_seguro(lambda: self._cancelar_entrada_servico.cancelar_entrada(
+            operation_id=self._cancelamento_operacao, previa=previa, confirmacao=previa.token))
+        if erro:
+            if erro.previa_obsoleta:
+                self._cancelamento_previa = None
+                self._cancelamento_motivo.disabled = False
+            self._mostrar_cancelamento(erro.mensagem)
+            self._renderizar_paginas()
+        else:
+            self._cancelamento_painel = self._cancelamento_item = self._cancelamento_previa = None
+            self._historico_chave = None
+            self.atualizar_historico()
+            self.atualizar_posicao()
+            self.status.value = "Entrada cancelada com sucesso."
+            self.status.visible = True
+        self.page.update()
+
+    def _reconhecer_cancelamento(self, e):
+        self._cancelamento_reconhecido = e.control.value is True
+        self._mostrar_cancelamento()
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _fechar_cancelamento(self, _e):
+        self._cancelamento_painel = self._cancelamento_item = self._cancelamento_previa = None
+        self._renderizar_paginas()
+        self.page.update()
 
     def atualizar_entradas(self) -> bool:
         """Entradas no mesmo período e conta do histórico. Não têm beneficiário: com filtro de beneficiário, não se aplicam."""

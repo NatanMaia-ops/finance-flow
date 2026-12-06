@@ -438,10 +438,7 @@ def validate_ledger(ledger: Ledger) -> None:
             all_ids.add(record.id)
         ids[kind] = seen
 
-    # Guardas do esquema 2 (FIN-06A): a estrutura existe, mas nenhuma regra financeira a sustenta ainda. Falha fechado
-    # até a FIN-06B substituir estas guardas pelas regras reais.
-    if ledger.estornos_entrada or any(e.corrige_id is not None for e in ledger.entradas):
-        raise ValidationError("estorno de entrada ainda nao suportado")
+    # Remoção cadastral permanece indisponível até sua implementação própria.
     if ledger.remocoes:
         raise ValidationError("remocao cadastral ainda nao suportada")
 
@@ -698,6 +695,36 @@ def validate_ledger(ledger: Ledger) -> None:
             raise ValidationError("entrada: estado invalido")
         _money(entry.valor, "entrada.valor", positive=True)
         _text(entry.descricao, "entrada.descricao")
+    entradas = {entrada.id: entrada for entrada in ledger.entradas}
+    estornos_entrada = {}
+    for estorno in ledger.estornos_entrada:
+        original = entradas.get(estorno.entrada_id)
+        if original is None or estorno.entrada_id in estornos_entrada:
+            raise ValidationError("estorno de entrada: referencia invalida ou duplicada")
+        if type(estorno.data) is not date or estorno.data < original.data:
+            raise ValidationError("estorno de entrada: data invalida")
+        _money(estorno.valor, "estorno de entrada.valor", positive=True)
+        if estorno.valor != original.valor:
+            raise ValidationError("estorno de entrada: exige valor integral")
+        _text(estorno.motivo, "estorno de entrada.motivo")
+        estornos_entrada[original.id] = estorno
+    sucessores = set()
+    for entrada in ledger.entradas:
+        anterior = entrada.corrige_id
+        if anterior is None:
+            continue
+        estorno = estornos_entrada.get(anterior)
+        if anterior == entrada.id or anterior not in entradas or anterior in sucessores or estorno is None:
+            raise ValidationError("entrada: vinculo de correcao invalido")
+        sucessores.add(anterior)
+    for entrada in ledger.entradas:
+        visitados = set()
+        atual = entrada
+        while atual.corrige_id is not None:
+            if atual.id in visitados:
+                raise ValidationError("entrada: ciclo de correcao")
+            visitados.add(atual.id)
+            atual = entradas[atual.corrige_id]
     _validar_operacoes_funcionarios(ledger)
 
 

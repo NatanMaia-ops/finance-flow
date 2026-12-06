@@ -223,6 +223,9 @@ def saldo_real(ledger: Ledger, account_id: str, reference: date, *, validar: boo
         raise ValidationError("conta: inexistente na data de referencia")
 
     receipts = sum((e.valor for e in ledger.entradas if e.conta_id == account_id and e.data <= reference), ZERO)
+    entradas_conta = {e.id for e in ledger.entradas if e.conta_id == account_id}
+    receipts -= sum((e.valor for e in ledger.estornos_entrada
+                     if e.entrada_id in entradas_conta and e.data <= reference), ZERO)
 
     trf_in = sum(
         (t.valor for t in ledger.transferencias
@@ -480,7 +483,8 @@ def entrou_no_periodo(ledger: Ledger, start: date, end: date, *, validar: bool =
     if validar:
         validate_ledger(ledger)
     _period(ledger, start, end)
-    return sum((e.valor for e in ledger.entradas if start <= e.data <= end), ZERO)
+    return (sum((e.valor for e in ledger.entradas if start <= e.data <= end), ZERO)
+            - sum((e.valor for e in ledger.estornos_entrada if start <= e.data <= end), ZERO))
 
 
 def pago_no_periodo(ledger: Ledger, start: date, end: date, *, validar: bool = True,

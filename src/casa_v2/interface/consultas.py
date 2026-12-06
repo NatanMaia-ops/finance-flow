@@ -212,6 +212,7 @@ class LinhaEntradaVisao:
     meio: str
     descricao: str
     observacao: str
+    situacao: str = "EFETIVA"
 
 
 @dataclass(frozen=True)
@@ -597,7 +598,7 @@ class AdaptadorConsultasFinanceiras:
         itens = tuple(
             LinhaEntradaVisao(
                 i.entrada_id, formatar_data(i.data), formatar_reais(i.valor_centavos), i.valor_centavos,
-                i.conta_nome, i.meio_nome, i.descricao, i.observacao,
+                i.conta_nome, i.meio_nome, i.descricao, i.observacao, i.situacao,
             )
             for i in res.itens
         )
