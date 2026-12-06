@@ -15,9 +15,19 @@ O objetivo é a rotina financeira do cliente funcionando, não um ERP. A interfa
 4. Regra de negócio não contemplada: pergunte só sobre ela, com uma recomendação, e continue o resto. Não decida por conta própria.
 5. Dívida técnica fora do critério de aceite é registrada (decisão, motivo, quando reavaliar) e adiada. Não refatore em geral nem abra uma auditoria nova sem um problema concreto.
 
+## Análise de impacto
+
+Antes de implementar, registre o escopo e os critérios de aceite. Examine o diff e os arquivos novos ou modificados, seus consumidores e dependências efetivamente atingidos, as invariantes financeiras e de dados e as skills necessárias. Classifique pelo comportamento, não pelo nome do arquivo:
+
+- **Baixo:** apresentação, mensagens e alterações sem efeito financeiro.
+- **Médio:** serviços, consultas, cadastros e fluxos de aplicação.
+- **Alto:** efeitos sobre saldos, Ledger, auditoria, esquema, migração, backup ou recuperação.
+
+Uma alteração na interface que mude valores, confirmação ou ações financeiras não é automaticamente de baixo risco. Registre a justificativa e reclassifique quando o escopo ou as dependências mudarem. Use casa-test-optimization para selecionar validações e increment-review para revisão independente quando exigida pelo risco ou pela etapa.
+
 ## Condição de encerramento
 
-A etapa termina quando: os critérios de aceite têm teste que passa; a suíte completa roda uma vez no fim; os hashes protegidos e o drift do esquema conferem; a mutação seletiva dos grupos afetados passa; a documentação do módulo diz só o que foi feito; e o relatório lista o que não foi testado. Depois disso, pare e aguarde a revisão. Não comece a etapa seguinte nem faça commit sem pedido.
+A etapa termina quando os critérios de aceite têm evidência adequada, os gates aplicáveis estão satisfeitos e o relatório registra testes, skips e limitações. Selecione testes e mutação por impacto conforme casa-test-optimization; execute regressão completa nos checkpoints obrigatórios ou quando o impacto cruzado exigir, respeitando a autorização da etapa. Preserve hashes protegidos, drift e demais gates financeiros quando aplicáveis. A revisão independente segue o protocolo e os critérios da etapa; não comece outra etapa nem faça commit sem pedido.
 
 ## O que nunca é cortado por prazo
 

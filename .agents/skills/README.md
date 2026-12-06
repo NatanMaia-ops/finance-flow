@@ -1,11 +1,14 @@
 # Biblioteca de skills — Casa do Leite V2
 
-Skills próprias ficam em `.agents/skills/<nome>/SKILL.md` (uma cópia só, versionada). Regras do projeto vencem qualquer skill: `CLAUDE.md`, `docs/PROTOCOLO_AGENTES.md` e `docs/MUTACAO.md`.
+Skills próprias têm fonte única em .agents/skills/<nome>/SKILL.md. Neste ambiente, .claude/skills é uma junção NTFS para .agents/skills; não há sincronização física, e mudanças na fonte ficam visíveis pela junção. Não crie, remova ou substitua a junção sem autorização aplicável. Claude Code utiliza o caminho .claude/skills na configuração local atual; Antigravity utiliza .agents/skills. A junção não é versionada no Git. Um clone em outra máquina precisa configurar explicitamente o acesso das ferramentas às skills e verificar a configuração real; não presuma que a junção exista.
 
-## Como os agentes descobrem as skills (verificado nesta sessão)
+Regras do projeto prevalecem: CLAUDE.md, docs/PROTOCOLO_AGENTES.md e docs/MUTACAO.md. A presença de arquivos ou sua aparição no catálogo de uma sessão não prova que um agente os leu ou aplicou. Registre no relatório os nomes e caminhos das skills efetivamente consultadas. Se a descoberta não estiver demonstrada, forneça o caminho no pedido.
 
-- **Antigravity:** lê `.agents/skills/*/SKILL.md` do workspace (documentado em `~/.gemini/antigravity/builtin/skills/agy-customizations`). Se um dia as skills forem movidas, `.agents/skills.json` com `{"entries":[{"path":"..."}]}` aponta o diretório. Se ele também lê `~/.agents/skills` não foi verificado.
-- **Claude Code:** lê `~/.claude/skills` (as globais são links para `~/.agents/skills`) e `.claude/skills` do projeto. **Não lê `.agents/skills` diretamente.** Neste computador existe uma junção local `.claude\skills` apontando para `.agents\skills`, ignorada pelo Git (`.git/info/exclude`) e por isso não versionada: quem clonar o repositório precisa recriá-la (ou apontar a skill pelo caminho no pedido). Com a junção, as 15 skills locais foram confirmadas na lista de skills de uma sessão do Claude Code. A origem exata da descoberta (a junção do projeto ou outro mecanismo) não foi isolada.
+## Roteamento e verificação
+
+casa-mvp-delivery registra escopo, dependências, invariantes e risco pelo efeito efetivo do diff. casa-test-optimization seleciona testes por risco; casa-testes-regressao preserva segurança e evidências. increment-review revisa o diff e decisões aprovadas, classificando bloqueadores, ressalvas e melhorias opcionais. casa-integridade-financeira e casa-data-lifecycle tratam suas invariantes e contratos específicos.
+
+Confirme a junção com Get-Item -LiteralPath .claude/skills -Force e suas propriedades LinkType e Target; confira os arquivos relativos e hashes pelos dois caminhos. Essa verificação confirma acesso e identidade no ambiente examinado, não invocação automática das skills.
 
 ## Matriz de ativação (local + global)
 
@@ -16,7 +19,7 @@ Skills próprias ficam em `.agents/skills/<nome>/SKILL.md` (uma cópia só, vers
 | Escrever serviço ou regra | `casa-python-implementation`, `casa-integridade-financeira`, `test-driven-development` (com a ressalva abaixo) |
 | Persistência, SQLite, recuperação | `sqlite-integrity-review`, `casa-data-lifecycle` |
 | Decidir quanto testar, mutação, tempo | `casa-test-optimization`, `casa-testes-regressao` |
-| Rodar suíte com protegidos e relatório, diagnóstico de arquitetura, Web isolada, CI | `docs/FERRAMENTAS_ENGENHARIA.md` (escolha pela escada de `casa-test-optimization`) |
+| Rodar suíte com protegidos e relatório, diagnóstico de arquitetura, Web isolada, CI | `docs/FERRAMENTAS_ENGENHARIA.md` (escolha pela política de risco e impacto de `casa-test-optimization`) |
 | Bug ou teste que falha | `systematic-debugging` |
 | Revisar incremento ou diff | `increment-review`, `financial-regression-review` |
 | Desenhar tela e fluxo | `casa-ux-workflow`, `casa-flet-ui` (`frontend-design`, `web-design-guidelines` só como princípios) |
