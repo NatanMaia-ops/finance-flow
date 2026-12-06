@@ -1386,7 +1386,7 @@ MUTACOES_FIN05C = [
     ('X17 retificacao de transferencia sem a data original pre-preenchida', TT5C, '                    self.data.value = formatar_data(ctx.data)     # parte da data original', '                    pass     # parte da data original', ALVOS_FIN05C),
     ('X18 pagamento neutralizado oferece acoes', TF5C, 'self.ao_gerir_pagamento is not None and not item.inativo_financeiro and not item.eh_cheque', 'self.ao_gerir_pagamento is not None and not item.eh_cheque', ALVOS_FIN05C),
     ('X20 rotulo longo de confirmacao (cortado a 1280 px na homologacao)', IT5C, 'rotulo = f"Confirmo retificar esta transferência desde {formatar_data(d[\'original\'])} (muda saldos passados)"', 'rotulo = f"Confirmo retificar esta transferência: a original deixa de valer desde {formatar_data(d[\'original\'])} e os saldos de datas passadas mudam"', ALVOS_FIN05C),
-    ('X21 aviso de escopo volta a negar a retificacao', TF5C, '"Ainda não existem: eventos de cheque, exclusão física de registros, estorno e retificação "', '"Ainda não existem: correção retroativa da data de um lançamento, eventos de cheque, retificação de transferências, "', ALVOS_FIN05C),
+    ('X21 aviso de escopo volta a negar a retificacao', TF5C, '"Ainda não existem: eventos de cheque, exclusão física de registros e retificação de "', '"Ainda não existem: correção retroativa da data de um lançamento, eventos de cheque, retificação de transferências, "', ALVOS_FIN05C),
     ('X19 limite do funcionario sem mensagem propria', MS5C, '    ("retificacao funcionario: data anterior ao pagamento original", ', '    ("retificacao funcionario: regra desligada pelo mutante", ', ALVOS_FIN05C),
 ]
 
@@ -1465,11 +1465,34 @@ MUTACOES_ENTRADA_CANCELAMENTO = [
      'if previa.contas != contas or previa.exige_confirmacao != exige or previa.token != token_atual:', 'if False:',
      ["tests/test_fin06b_cancelamento_entrada.py"]),
     ("EC3 ignora revisao esperada", MOV06,
-     'esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)\n\n    def registrar_entrada',
-     'esperado_revisao=None, esperado_cabeca=None)\n\n    def registrar_entrada',
+     'esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)\n\n    # ',
+     'esperado_revisao=None, esperado_cabeca=None)\n\n    # ',
      ["tests/test_fin06b_cancelamento_entrada.py"]),
 ]
 TELA06 = RAIZ / "src" / "casa_v2" / "tela_financeiro.py"
+
+MSG06 = RAIZ / "src" / "casa_v2" / "interface" / "mensagens.py"
+T_COR = ["tests/test_fin06b_correcao_entrada.py"]
+MUTACOES_ENTRADA_CORRECAO = [
+    ("C1 retificacao estorna na data nova", MOV06, 'dia_estorno = original.data if retro else dia', 'dia_estorno = dia', T_COR),
+    ("C2 permite estorno duplicado", MOV06, 'if any(e.entrada_id == original.id for e in ledger.estornos_entrada):', 'if False:', T_COR),
+    ("C3 aceita previa adulterada", MOV06, 'if previa != esperada:', 'if False:', T_COR),
+    ("C4 ignora token negativo", MOV06, 'if exige and (not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, esperada.token)):', 'if False:', T_COR),
+    ("C5 aceita correcao sem alteracao", MOV06, 'if igual and (not retro or dia == original.data):', 'if False:', T_COR),
+    ("C6 janela ignora data original", MOV06, 'datas_afetadas=(original.data,) if retro else ())', 'datas_afetadas=())', T_COR),
+    ("C7 sucessor sem vinculo", MOV06, 'pedido["descricao"], pedido["observacao"], corrige_id=original.id)', 'pedido["descricao"], pedido["observacao"], corrige_id=None)', T_COR),
+    ("C8 ignora revisao esperada", MOV06, 'request_hash=hash_pedido(tipo, pedido),\n                                  transformar=transformar, esperado_revisao=previa.revisao,', 'request_hash=hash_pedido(tipo, pedido),\n                                  transformar=transformar, esperado_revisao=None,', T_COR),
+    ("C9 tipo de auditoria unico", MOV06, 'tipo = _TIPO_MODALIDADE[pedido["modalidade"]]', 'tipo = "corrigir_entrada"', T_COR),
+    ("C10 avalia so a conta nova", MOV06, '(original.conta_id, conta.id),', '(conta.id,),', T_COR),
+    ("C11 ignora reconhecimento no Flet", TELA06, 'if previa is None or (previa.exige_confirmacao and not self._correcao_reconhecido):', 'if previa is None:', T_COR),
+    ("C12 mensagem fora da lista", TELA06, 'if self._mensagem_entradas:           # junto da lista', 'if False:           # junto da lista', T_COR),
+    ("C13 modalidade desconhecida aceita", MOV06, 'if modalidade not in MODALIDADES_ENTRADA:', 'if False:', T_COR),
+    ("C14 data futura aceita", MOV06, 'if dia > hoje:\n            raise domain.ValidationError("entrada: data futura")\n        if dia_estorno', 'if False:\n            raise domain.ValidationError("entrada: data futura")\n        if dia_estorno', T_COR),
+    ("C15 ja estornada sem traducao propria", MSG06, '    ("entrada: ja estornada", "Esta entrada', '    ("entrada: ja estornada XX", "Esta entrada', T_COR),
+    ("C16 ja estornada sem recarga", MSG06, 'frozenset({"entrada: ja estornada", ', 'frozenset({', T_COR),
+    ("C17 correcao sem alteracao sem traducao propria", MSG06, '("entrada: correcao sem alteracao", ', '("entrada: correcao sem alteracao XX", ', T_COR),
+    ("C18 data anterior a original sem traducao propria", MSG06, '("correcao de entrada: anterior a data da entrada original", ', '("correcao de entrada: anterior a data da entrada original XX", ', T_COR),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1708,6 +1731,7 @@ def main():
     conjuntos["--fin06a-b4"] = MUTACOES_B4
     conjuntos["--fin06a-b4-r"] = MUTACOES_B4_R
     conjuntos["--fin06b-cancelamento"] = MUTACOES_ENTRADA_CANCELAMENTO
+    conjuntos["--fin06b-correcao"] = MUTACOES_ENTRADA_CORRECAO
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:

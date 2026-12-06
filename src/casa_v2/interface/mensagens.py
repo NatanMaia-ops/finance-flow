@@ -27,6 +27,12 @@ class Traducao:
 
 # Mensagens de ValidationError dos serviços, reconhecidas por um trecho. A ordem importa: o primeiro trecho que casar vale.
 _REGRAS_NEGOCIO = (
+    # Entradas (FIN-06B): cancelamento, correção e retificação. Vêm antes das regras gerais ("sem alteracao", "anterior").
+    ("entrada: retificacao sem alteracao", "Nada foi alterado em relação à entrada original. Mude algum dado ou feche."),
+    ("entrada: correcao sem alteracao", "Nada foi alterado em relação à entrada original. Para mudar só a data, use Retificar."),
+    ("entrada: ja estornada", "Esta entrada já foi estornada."),
+    ("correcao de entrada: anterior a data da entrada original", "A data não pode ser anterior à data da entrada original."),
+    ("previa: divergente da operacao", "O pedido mudou depois da prévia. Gere uma nova prévia."),
     # Anulação e retificação retroativas (FIN-05C): vêm antes de tudo, porque "anterior", "data" e "sem alteracao" das regras
     # gerais mascarariam estas. A recusa de data anterior para funcionário é a limitação temporária da FIN-05B (FIN-06B).
     ("retificacao funcionario: data anterior ao pagamento original", "Para pagamento de funcionário, a data corrigida não "
@@ -151,7 +157,7 @@ _REGRAS_NEGOCIO = (
     ("funcionario.nome", "Nome inválido: informe de 1 a 200 caracteres."),
     ("nome", "Nome inválido: informe de 1 a 200 caracteres."),
 )
-_RECARREGAR = frozenset({"previa: conteudo diferente do apresentado", "previa: conteudo invalido",
+_RECARREGAR = frozenset({"entrada: ja estornada", "previa: divergente da operacao", "previa: conteudo diferente do apresentado", "previa: conteudo invalido",
                          "historico: leitura concorrente", "estorno_transferencia: transferencia ja estornada", "transferencia: inexistente", "pagamento ja estornado", "estorno: pagamento ja estornado", "obrigacao: ja cancelada", "nao pertence a este funcionario", "pagamento inexistente",
                          "obrigacao: quitada", "obrigacao: cancelada", "acima do saldo em aberto", "excede"})
 _GENERICA = "Os dados informados não puderam ser aceitos. Confira o preenchimento."

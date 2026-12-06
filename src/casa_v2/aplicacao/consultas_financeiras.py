@@ -194,7 +194,8 @@ class ItemHistoricoEntrada:
     meio_nome: str
     descricao: str
     observacao: str
-    situacao: str                            # "EFETIVA" (o domínio só admite o estado efetivo)
+    situacao: str                            # "EFETIVA", "ESTORNADA" ou "ESTORNO"
+    corrige_id: str | None = None            # FIN-06B.1: entrada anterior que esta sucede (correção/retificação)
 
 
 @dataclass(frozen=True)
@@ -724,7 +725,7 @@ class ServicoConsultasFinanceiras:
                 continue
             itens.append(ItemHistoricoEntrada(
                 e.id, e.data, _centavos(e.valor), e.conta_id, contas[e.conta_id], e.meio_id, meios[e.meio_id],
-                e.descricao, e.observacao, "ESTORNADA" if e.id in entradas_estornadas else "EFETIVA"))
+                e.descricao, e.observacao, "ESTORNADA" if e.id in entradas_estornadas else "EFETIVA", e.corrige_id))
         entradas_por_id = {e.id: e for e in ledger.entradas}
         for estorno in ledger.estornos_entrada:
             e = entradas_por_id[estorno.entrada_id]

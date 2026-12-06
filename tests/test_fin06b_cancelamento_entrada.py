@@ -16,6 +16,20 @@ from tests.test_tela_financeiro import Pagina, _textos_botoes
 from casa_v2.tela_financeiro import TelaFinanceiro
 
 
+def _achar_botao(controle, texto):
+    """Procura o botão pelo texto, também dentro da linha de ações (Confirmar e Fechar ficam juntos)."""
+    if getattr(controle, 'content', None) == texto:
+        return controle
+    filhos = list(getattr(controle, 'controls', None) or [])
+    if getattr(controle, 'content', None) is not None and not isinstance(controle.content, str):
+        filhos.append(controle.content)
+    for filho in filhos:
+        achado = _achar_botao(filho, texto)
+        if achado is not None:
+            return achado
+    return None
+
+
 def test_cancelamento_replay_saldo_e_reabertura(repo, banco):
     semear(repo, g.base())
     svc = ServicoMovimentacoes(repo, hoje=lambda: date(2026, 2, 20))
@@ -150,14 +164,14 @@ def test_flet_exige_checkbox_para_saldo_negativo(repo):
     tela._gerar_previa_cancelamento(None)
     assert tela._cancelamento_previa.exige_confirmacao
     controles = tela._cancelamento_painel.content.controls
-    botao = next(c for c in controles if getattr(c, 'content', None) == 'Confirmar cancelamento')
+    botao = _achar_botao(tela._cancelamento_painel, 'Confirmar cancelamento')
     checkbox = next(c for c in controles if c.__class__.__name__ == 'Checkbox')
     assert botao.disabled and not checkbox.value
     tela._confirmar_cancelamento(None)
     assert not repo.carregar().ledger.estornos_entrada
     checkbox.value = True
     tela._reconhecer_cancelamento(type('Evento', (), {'control': checkbox})())
-    botao = next(c for c in tela._cancelamento_painel.content.controls if getattr(c, 'content', None) == 'Confirmar cancelamento')
+    botao = _achar_botao(tela._cancelamento_painel, 'Confirmar cancelamento')
     assert not botao.disabled
     tela._confirmar_cancelamento(None)
     assert len(repo.carregar().ledger.estornos_entrada) == 1

@@ -271,7 +271,8 @@ def test_aviso_de_escopo_nao_nega_anulacao_e_retificacao(tmp_path):
     try:
         aviso = app.financeiro.aviso_escopo.value
         assert "retificação de transferências" not in aviso and "correção retroativa da data" not in aviso
-        assert "eventos de cheque" in aviso and "entradas" in aviso and "funcionário para data anterior" in aviso
+        assert "eventos de cheque" in aviso and "funcionário para data anterior" in aviso
+        assert "entradas" not in aviso                      # FIN-06B: cancelamento, correção e retificação de entradas existem
     finally:
         repo.fechar()
 

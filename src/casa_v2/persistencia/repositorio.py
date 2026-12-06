@@ -75,6 +75,8 @@ TIPOS_FINANCEIROS = frozenset({
     "retificar_transferencia",
     "registrar_entrada",
     "cancelar_entrada",
+    "corrigir_entrada",
+    "retificar_entrada",
     "criar_obrigacao_fornecedor",
     "registrar_pagamento_fornecedor",
     TIPO_INICIO_OPERACAO,

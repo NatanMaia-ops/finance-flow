@@ -72,6 +72,32 @@ class PreviaCancelamentoEntrada:
     token: str | None
 
 
+MODALIDADE_CORRECAO = "correcao"            # estorno e nova entrada na MESMA data (a do pedido)
+MODALIDADE_RETIFICACAO = "retificacao"      # estorno na data da entrada original; nova entrada na data do pedido
+MODALIDADES_ENTRADA = (MODALIDADE_CORRECAO, MODALIDADE_RETIFICACAO)
+_TIPO_MODALIDADE = {MODALIDADE_CORRECAO: "corrigir_entrada", MODALIDADE_RETIFICACAO: "retificar_entrada"}
+
+
+@dataclass(frozen=True)
+class PreviaCorrecaoEntrada:
+    modalidade: str
+    entrada_id: str
+    data: date                               # data da nova entrada (e do estorno, na correção)
+    data_estorno: date                       # correção: igual a ``data``; retificação: data da entrada original
+    conta_id: str
+    meio_id: str
+    valor_centavos: int
+    descricao: str
+    observacao: str
+    motivo: str
+    referencia: date
+    revisao: int
+    cabeca: str
+    contas: tuple[ContaAfetada, ...]
+    exige_confirmacao: bool
+    token: str | None
+
+
 # ------------------------------------------------------------------ validação do pedido (sem consultar o banco)
 def _id(valor, nome: str) -> str:
     try:
@@ -132,6 +158,7 @@ def _conferir_meio_de_movimentacao(ledger: domain.Ledger, meio_id: str) -> domai
 
 
 _ID_PREVIA = "00000000-0000-4000-8000-000000000004"        # base do id provisório (``id_provisorio``): nunca gravado
+_ID_PREVIA_NOVA = "00000000-0000-4000-8000-000000000005"   # segundo id provisório (entrada sucessora da prévia)
 
 
 # ------------------------------------------------------------------ análise do pagamento (sempre do Ledger)
@@ -260,6 +287,109 @@ class ServicoMovimentacoes:
         return self.repo.executar(operation_id=operation_id, tipo="cancelar_entrada",
                                   request_hash=hash_pedido("cancelar_entrada", pedido), transformar=transformar,
                                   esperado_revisao=previa.revisao, esperado_cabeca=previa.cabeca)
+
+    # ------------------------------------------------------------------ FIN-06B.1: correção e retificação de entrada
+    @staticmethod
+    def _pedido_correcao_entrada(modalidade, entrada_id, data, conta_id, meio_id, valor_centavos, descricao, observacao,
+                                 motivo) -> dict:
+        if modalidade not in MODALIDADES_ENTRADA:
+            raise domain.ValidationError("modalidade: correcao ou retificacao")
+        return {"modalidade": modalidade, "entrada_id": _id(entrada_id, "entrada_id"),
+                "data": _data(data, "data").isoformat(), "conta_id": _id(conta_id, "conta_id"),
+                "meio_id": _id(meio_id, "meio_id"), "valor_centavos": _valor(valor_centavos),
+                "descricao": _texto(descricao, "descricao", MAX_DESCRICAO, obrigatorio=True),
+                "observacao": _texto(observacao, "observacao", MAX_OBSERVACAO, obrigatorio=False),
+                "motivo": _texto(motivo, "motivo", MAX_OBSERVACAO, obrigatorio=True)}
+
+    def _analisar_correcao_entrada(self, ledger, pedido, hoje, estorno_id, nova_id):
+        """Estorno integral da original + entrada sucessora (``corrige_id``), sempre decididos do Ledger."""
+        domain.validate_ledger(ledger)
+        original = _achar(ledger.entradas, pedido["entrada_id"], "entrada")
+        if any(e.entrada_id == original.id for e in ledger.estornos_entrada):
+            raise domain.ValidationError("entrada: ja estornada")
+        retro = pedido["modalidade"] == MODALIDADE_RETIFICACAO
+        dia = date.fromisoformat(pedido["data"])
+        dia_estorno = original.data if retro else dia
+        if dia > hoje:
+            raise domain.ValidationError("entrada: data futura")
+        if dia_estorno < original.data:
+            raise domain.ValidationError("correcao de entrada: anterior a data da entrada original")
+        conta = _exigir_ativo(_achar(ledger.contas, pedido["conta_id"], "conta"), "conta")
+        _conferir_meio_de_movimentacao(ledger, pedido["meio_id"])
+        if dia < conta.data_abertura:
+            raise domain.ValidationError("entrada: anterior a abertura da conta")
+        igual = (conta.id, pedido["meio_id"], _centavos(original.valor), pedido["descricao"],
+                 pedido["observacao"]) == (original.conta_id, original.meio_id, _centavos(original.valor),
+                                          original.descricao, original.observacao)
+        igual = igual and pedido["valor_centavos"] == _centavos(original.valor)
+        if igual and (not retro or dia == original.data):
+            raise domain.ValidationError("entrada: retificacao sem alteracao" if retro else "entrada: correcao sem alteracao")
+        estorno = domain.EstornoEntrada(estorno_id, original.id, dia_estorno, original.valor, pedido["motivo"])
+        nova = domain.Entrada(nova_id, dia, conta.id, pedido["meio_id"], _decimal(pedido["valor_centavos"]),
+                              pedido["descricao"], pedido["observacao"], corrige_id=original.id)
+        projetado = replace(ledger, estornos_entrada=ledger.estornos_entrada + (estorno,),
+                            entradas=ledger.entradas + (nova,))
+        domain.validate_ledger(projetado)
+        contas, pior = avaliar_contas(ledger, projetado, hoje, dia, (original.conta_id, conta.id),
+                                      datas_afetadas=(original.data,) if retro else ())
+        exige = pior is not None or any(c.hoje_depois < 0 for c in contas)
+        chave = chave_do_saldo(*(c.hoje_depois for c in contas), pior)
+        return projetado, dia_estorno, contas, exige, chave
+
+    def _montar_previa_correcao(self, pedido, hoje, estado_revisao, estado_cabeca, dia_estorno, contas, exige, chave):
+        token = _token(pedido, hoje, chave, estado_revisao, estado_cabeca) if exige else None
+        return PreviaCorrecaoEntrada(
+            pedido["modalidade"], pedido["entrada_id"], date.fromisoformat(pedido["data"]), dia_estorno,
+            pedido["conta_id"], pedido["meio_id"], pedido["valor_centavos"], pedido["descricao"],
+            pedido["observacao"], pedido["motivo"], hoje, estado_revisao, estado_cabeca, contas, exige, token)
+
+    def previa_correcao_entrada(self, *, modalidade: str, entrada_id: str, data: date, conta_id: str, meio_id: str,
+                                valor_centavos: int, descricao: str, observacao: str = "",
+                                motivo: str) -> PreviaCorrecaoEntrada:
+        pedido = self._pedido_correcao_entrada(modalidade, entrada_id, data, conta_id, meio_id, valor_centavos,
+                                               descricao, observacao, motivo)
+        hoje = _hoje_de(self._hoje)
+        estado = self.repo.carregar()
+        _, dia_estorno, contas, exige, chave = self._analisar_correcao_entrada(
+            estado.ledger, pedido, hoje, id_provisorio(estado.ledger, _ID_PREVIA),
+            id_provisorio(estado.ledger, _ID_PREVIA_NOVA))
+        return self._montar_previa_correcao(pedido, hoje, estado.revisao, estado.cabeca, dia_estorno, contas, exige, chave)
+
+    def corrigir_entrada(self, *, operation_id: str, previa: PreviaCorrecaoEntrada,
+                         confirmacao: str | None = None) -> Resultado:
+        domain.validate_id(operation_id)
+        if not isinstance(previa, PreviaCorrecaoEntrada):
+            raise domain.ValidationError("previa: invalida")
+        pedido = self._pedido_correcao_entrada(
+            previa.modalidade, previa.entrada_id, previa.data, previa.conta_id, previa.meio_id, previa.valor_centavos,
+            previa.descricao, previa.observacao, previa.motivo)
+        if type(previa.referencia) is not date or type(previa.revisao) is not int or previa.revisao < 0 \
+                or not isinstance(previa.cabeca, str) or not _HEX64.fullmatch(previa.cabeca):
+            raise domain.ValidationError("previa: identidade (referencia, revisao, cabeca) invalida")
+        if confirmacao is not None and not isinstance(confirmacao, str):
+            raise domain.ValidationError("confirmacao: token da previa ou None")
+        estorno_id = str(uuid5(UUID(operation_id), "estorno_entrada"))
+        nova_id = str(uuid5(UUID(operation_id), "entrada"))
+
+        def transformar(ledger):
+            hoje = _hoje_de(self._hoje)
+            if hoje != previa.referencia:
+                raise RevisaoDesatualizada("o dia mudou desde a previa")
+            projetado, dia_estorno, contas, exige, chave = self._analisar_correcao_entrada(
+                ledger, pedido, hoje, estorno_id, nova_id)
+            esperada = self._montar_previa_correcao(pedido, hoje, previa.revisao, previa.cabeca, dia_estorno, contas,
+                                                    exige, chave)
+            if previa != esperada:
+                raise domain.ValidationError("previa: divergente da operacao")
+            if exige and (not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, esperada.token)):
+                raise ConfirmacaoDeSaldoNegativoInvalida("correcao exige confirmacao de saldo negativo")
+            return projetado, {"estorno_id": estorno_id, "entrada_id": nova_id,
+                               "entrada_corrigida_id": pedido["entrada_id"]}
+
+        tipo = _TIPO_MODALIDADE[pedido["modalidade"]]
+        return self.repo.executar(operation_id=operation_id, tipo=tipo, request_hash=hash_pedido(tipo, pedido),
+                                  transformar=transformar, esperado_revisao=previa.revisao,
+                                  esperado_cabeca=previa.cabeca)
 
     def registrar_entrada(self, *, operation_id: str, conta_id: str, meio_id: str, data: date, valor_centavos: int,
                           descricao: str, observacao: str = "") -> Resultado:

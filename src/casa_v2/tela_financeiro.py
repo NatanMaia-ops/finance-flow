@@ -38,7 +38,9 @@ from .componentes import (PESO_SEMIBOLD, PainelFiltros, aba, cartao_interno, est
 from .interface.gestao import ids_obrigacoes_com_cheque
 from .interface.mensagens import ler_seguro
 from .interface.formatacao import formatar_reais
-from .aplicacao.movimentacoes import ServicoMovimentacoes
+from .aplicacao.movimentacoes import (MODALIDADE_CORRECAO, MODALIDADE_RETIFICACAO, ServicoMovimentacoes)
+from .interface.formatacao import converter_data, converter_reais, formatar_data
+from .interface.movimentacoes import cadastros_de_movimentacao
 from .navegacao import (
     EstruturaNavegacao,
     ItemNavegacao,
@@ -281,6 +283,26 @@ class TelaFinanceiro:
         self._cancelamento_motivo = ft.TextField(label="Motivo do cancelamento", max_length=500)
         self._cancelamento_reconhecido = False
         self._cancelamento_painel = None
+        self._mensagem_entradas = ""                 # resultado da última ação sobre entrada, mostrado junto da lista
+        self._correcao_item = None
+        self._correcao_previa = None
+        self._correcao_operacao = None
+        self._correcao_reconhecido = False
+        self._correcao_painel = None
+        self._correcao_modalidade = ft.Dropdown(
+            label="Modalidade", on_select=self._mudar_modalidade_correcao,
+            options=[ft.dropdown.Option(key=MODALIDADE_CORRECAO, text="Correção: estorno e nova entrada na data informada"),
+                     ft.dropdown.Option(key=MODALIDADE_RETIFICACAO,
+                                        text="Retificação: estorno na data original, nova entrada na data informada")])
+        self._correcao_campos = {
+            "descricao": ft.TextField(label="Descrição", max_length=200),
+            "valor": ft.TextField(label="Valor (R$)"),
+            "data": ft.TextField(label="Data da nova entrada (dd/mm/aaaa)"),
+            "conta": ft.Dropdown(label="Conta financeira", options=[]),
+            "meio": ft.Dropdown(label="Meio de recebimento", options=[]),
+            "observacao": ft.TextField(label="Observação (opcional)", max_length=500),
+            "motivo": ft.TextField(label="Motivo da correção", max_length=500),
+        }
         self.consultas = AdaptadorConsultasFinanceiras(repo, hoje=hoje)
         self._historico_chave = None
         self._itens_historico: tuple = ()
@@ -460,8 +482,8 @@ class TelaFinanceiro:
         self.gestao_pagamento_aberto = pagamento_aberto
         self.ao_gerir_obrigacao, self.ao_gerir_pagamento = ao_gerir_obrigacao, ao_gerir_pagamento
         # FIN-05C: anulação e retificação (inclusive de data) passaram a existir; o aviso lista só o que continua fora.
-        self.aviso_escopo.value = ("Ainda não existem: eventos de cheque, exclusão física de registros, estorno e retificação "
-                                   "de entradas e retificação de pagamento de funcionário para data anterior.")
+        self.aviso_escopo.value = ("Ainda não existem: eventos de cheque, exclusão física de registros e retificação de "
+                                   "pagamento de funcionário para data anterior.")
 
     def definir_transferencias(self, painel: ft.Control, ao_abrir: Callable[[], None] | None = None) -> None:
         """FIN-04: liga o painel de transferências como sub-aba de Movimentações (antes de ``construir_conteudo``)."""
@@ -936,8 +958,14 @@ class TelaFinanceiro:
             itens_e = self.pag_entradas.fatia(self._itens_entradas)
             self.lista_entradas.controls = [self._renderizar_entrada(i) for i in itens_e] or [
                 ft.Text("Nenhuma entrada encontrada para os filtros informados.", color=tema.SECUNDARIO)]
-            if self._cancelamento_painel is not None:
-                self.lista_entradas.controls.insert(0, self._cancelamento_painel)
+            for painel_aberto in (self._correcao_painel, self._cancelamento_painel):
+                if painel_aberto is not None:
+                    self.lista_entradas.controls.insert(0, painel_aberto)
+                    break
+            else:
+                if self._mensagem_entradas:           # junto da lista, onde o usuário está olhando
+                    self.lista_entradas.controls.insert(0, ft.Text(self._mensagem_entradas, color=tema.SUCESSO,
+                                                                   weight=PESO_SEMIBOLD))
         self._paginas_renderizadas = (self.pag_historico.pagina, self.pag_entradas.pagina)
 
     async def _ao_mudar_pagina(self) -> None:
@@ -968,8 +996,13 @@ class TelaFinanceiro:
             esquerda.append(ft.Text(f"Observação: {item.observacao}", size=tokens.TAM_AUXILIAR, color=tema.SECUNDARIO))
         if item.situacao == "ESTORNADA":
             esquerda.append(ft.Text("Entrada estornada", color=tema.SECUNDARIO))
+        if item.corrige_id:
+            esquerda.append(ft.Text("Corrige uma entrada anterior (estornada).", color=tema.SECUNDARIO))
         if item.situacao == "EFETIVA":
-            esquerda.append(ft.OutlinedButton("Cancelar entrada", on_click=lambda _e: self._abrir_cancelamento(item)))
+            esquerda.append(ft.Row([
+                ft.OutlinedButton("Corrigir entrada", on_click=lambda _e: self._abrir_correcao(item)),
+                ft.OutlinedButton("Cancelar entrada", on_click=lambda _e: self._abrir_cancelamento(item))],
+                wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_XS))
         return cartao_interno(ft.ResponsiveRow([
             ft.Column(esquerda, spacing=tokens.ESPACO_XS, col={"xs": 12, "md": 8}),
             ft.Column([ft.Text(item.valor, size=tokens.TAM_TITULO_SECAO, weight=PESO_SEMIBOLD, color=tema.SECUNDARIO if item.valor_centavos < 0 else tema.SUCESSO,
@@ -978,6 +1011,8 @@ class TelaFinanceiro:
         ], spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_S), borda=ft.Border.all(1, tema.BORDA))
 
     def _abrir_cancelamento(self, item):
+        self._correcao_painel = self._correcao_item = self._correcao_previa = None
+        self._mensagem_entradas = ""
         self._cancelamento_item = item
         self._cancelamento_previa = None
         self._cancelamento_reconhecido = False
@@ -994,8 +1029,9 @@ class TelaFinanceiro:
                     ft.Text(f"{item.descricao} · {item.valor} · {item.data} · {item.conta}"),
                     self._cancelamento_motivo]
         previa = self._cancelamento_previa
+        acoes = []
         if previa is None:
-            conteudo.append(ft.OutlinedButton("Ver prévia", on_click=self._gerar_previa_cancelamento))
+            acoes.append(ft.OutlinedButton("Ver prévia", on_click=self._gerar_previa_cancelamento))
         else:
             conta = previa.contas[0]
             conteudo.extend([ft.Text(f"Data do estorno: {previa.data:%d/%m/%Y} · valor: {item.valor}"),
@@ -1004,13 +1040,14 @@ class TelaFinanceiro:
             if previa.exige_confirmacao:
                 conteudo.append(ft.Checkbox(label="Reconheço o risco de saldo negativo", value=self._cancelamento_reconhecido,
                                             on_change=self._reconhecer_cancelamento))
-            conteudo.append(ft.Button("Confirmar cancelamento", on_click=self._confirmar_cancelamento,
-                                     disabled=previa.exige_confirmacao and not self._cancelamento_reconhecido))
             if conta.pior_data:
                 conteudo.append(ft.Text(f"Pior saldo em {conta.pior_data:%d/%m/%Y}: {formatar_reais(conta.pior_antes)} → {formatar_reais(conta.pior_depois)}"))
+            acoes.append(ft.Button("Confirmar cancelamento", on_click=self._confirmar_cancelamento,
+                                   disabled=previa.exige_confirmacao and not self._cancelamento_reconhecido))
         if erro:
             conteudo.append(ft.Text(erro, color=tema.SECUNDARIO))
-        conteudo.append(ft.TextButton("Fechar", on_click=self._fechar_cancelamento))
+        acoes.append(ft.TextButton("Fechar", on_click=self._fechar_cancelamento))
+        conteudo.append(ft.Row(acoes, wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_XS))
         self._cancelamento_painel = cartao_interno(ft.Column(conteudo))
 
     def _gerar_previa_cancelamento(self, _e):
@@ -1040,8 +1077,10 @@ class TelaFinanceiro:
             self._historico_chave = None
             self.atualizar_historico()
             self.atualizar_posicao()
-            self.status.value = "Entrada cancelada com sucesso."
+            self._mensagem_entradas = "Entrada cancelada com sucesso."
+            self.status.value = self._mensagem_entradas
             self.status.visible = True
+            self._renderizar_paginas()
         self.page.update()
 
     def _reconhecer_cancelamento(self, e):
@@ -1052,6 +1091,135 @@ class TelaFinanceiro:
 
     def _fechar_cancelamento(self, _e):
         self._cancelamento_painel = self._cancelamento_item = self._cancelamento_previa = None
+        self._renderizar_paginas()
+        self.page.update()
+
+    # ------------------------------------------------------------------ FIN-06B.1: correção e retificação de entrada
+    def _abrir_correcao(self, item):
+        self._cancelamento_painel = self._cancelamento_item = self._cancelamento_previa = None
+        self._mensagem_entradas = ""
+        self._correcao_item, self._correcao_previa, self._correcao_reconhecido = item, None, False
+        self._correcao_operacao = str(uuid4())
+        cad, erro = ler_seguro(lambda: cadastros_de_movimentacao(self.repo))
+        c = self._correcao_campos
+        contas, meios = (cad.contas, cad.meios_entrada) if cad is not None else ((), ())
+        c["conta"].options = [ft.dropdown.Option(key=o.id, text=o.nome) for o in contas]
+        c["meio"].options = [ft.dropdown.Option(key=o.id, text=o.nome) for o in meios]
+        c["conta"].value = item.conta_id if item.conta_id in {o.id for o in contas} else None
+        c["meio"].value = item.meio_id if item.meio_id in {o.id for o in meios} else None
+        c["descricao"].value, c["observacao"].value, c["motivo"].value = item.descricao, item.observacao, ""
+        c["valor"].value = f"{item.valor_centavos // 100},{item.valor_centavos % 100:02d}"
+        self._correcao_modalidade.value = MODALIDADE_CORRECAO
+        c["data"].value = formatar_data(self._hoje())
+        self._mostrar_correcao(erro.mensagem if erro else "")
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _mudar_modalidade_correcao(self, _e):
+        """A data sugerida acompanha a modalidade: a correção usa hoje; a retificação, a data da entrada original."""
+        item = self._correcao_item
+        if item is None:
+            return
+        self._correcao_previa, self._correcao_reconhecido = None, False
+        if self._correcao_modalidade.value == MODALIDADE_RETIFICACAO:
+            self._correcao_campos["data"].value = item.data
+        else:
+            self._correcao_campos["data"].value = formatar_data(self._hoje())
+        self._mostrar_correcao()
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _mostrar_correcao(self, erro=""):
+        item, previa, c = self._correcao_item, self._correcao_previa, self._correcao_campos
+        travado = previa is not None                    # com prévia aberta, os campos não mudam (a prévia é selada)
+        for campo in (self._correcao_modalidade, *c.values()):
+            campo.disabled = travado
+        conteudo = [ft.Text("Corrigir entrada", weight=PESO_SEMIBOLD),
+                    ft.Text(f"Original: {item.descricao} · {item.valor} · {item.data} · {item.conta} · {item.meio}"),
+                    ft.Text("A entrada original é preservada e estornada por inteiro; uma nova entrada a substitui. "
+                            "Nada é apagado.", size=tokens.TAM_AUXILIAR, color=tema.SECUNDARIO),
+                    self._correcao_modalidade, c["descricao"], c["valor"], c["data"], c["conta"], c["meio"],
+                    c["observacao"], c["motivo"]]
+        acoes = []
+        if previa is None:
+            acoes.append(ft.OutlinedButton("Ver prévia", on_click=self._gerar_previa_correcao))
+        else:
+            conteudo.append(ft.Text(f"Estorno da original em {previa.data_estorno:%d/%m/%Y}; "
+                                    f"nova entrada de {formatar_reais(previa.valor_centavos)} em {previa.data:%d/%m/%Y}."))
+            for conta in previa.contas:
+                conteudo.append(ft.Text(f"{conta.nome}: saldo hoje {formatar_reais(conta.hoje_antes)} → "
+                                        f"{formatar_reais(conta.hoje_depois)}"))
+                if conta.pior_data:
+                    conteudo.append(ft.Text(f"Pior saldo em {conta.nome} em {conta.pior_data:%d/%m/%Y}: "
+                                            f"{formatar_reais(conta.pior_antes)} → {formatar_reais(conta.pior_depois)}"))
+            conteudo.append(ft.Text("A operação cria ou agrava saldo negativo." if previa.exige_confirmacao
+                                    else "Confira os dados antes de confirmar."))
+            if previa.exige_confirmacao:
+                conteudo.append(ft.Checkbox(label="Reconheço o risco de saldo negativo", value=self._correcao_reconhecido,
+                                            on_change=self._reconhecer_correcao))
+            acoes.append(ft.Button("Confirmar correção", on_click=self._confirmar_correcao,
+                                   disabled=previa.exige_confirmacao and not self._correcao_reconhecido))
+            acoes.append(ft.OutlinedButton("Editar dados", on_click=self._editar_correcao))
+        if erro:
+            conteudo.append(ft.Text(erro, color=tema.ALERTA))
+        acoes.append(ft.TextButton("Fechar", on_click=self._fechar_correcao))
+        conteudo.append(ft.Row(acoes, wrap=True, spacing=tokens.ESPACO_S, run_spacing=tokens.ESPACO_XS))
+        self._correcao_painel = cartao_interno(ft.Column(conteudo))
+
+    def _gerar_previa_correcao(self, _e):
+        c = self._correcao_campos
+        self._correcao_reconhecido = False
+
+        def consultar():
+            return self._cancelar_entrada_servico.previa_correcao_entrada(
+                modalidade=self._correcao_modalidade.value or "", entrada_id=self._correcao_item.entrada_id,
+                data=converter_data(c["data"].value or ""), conta_id=c["conta"].value or "", meio_id=c["meio"].value or "",
+                valor_centavos=converter_reais(c["valor"].value or ""), descricao=c["descricao"].value or "",
+                observacao=c["observacao"].value or "", motivo=c["motivo"].value or "")
+
+        previa, erro = ler_seguro(consultar)
+        self._correcao_previa = previa if not erro else None
+        self._mostrar_correcao(erro.mensagem if erro else "")
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _editar_correcao(self, _e):
+        self._correcao_previa, self._correcao_reconhecido = None, False
+        self._mostrar_correcao()
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _reconhecer_correcao(self, e):
+        self._correcao_reconhecido = e.control.value is True
+        self._mostrar_correcao()
+        self._renderizar_paginas()
+        self.page.update()
+
+    def _confirmar_correcao(self, _e):
+        previa = self._correcao_previa
+        if previa is None or (previa.exige_confirmacao and not self._correcao_reconhecido):
+            return
+        _, erro = ler_seguro(lambda: self._cancelar_entrada_servico.corrigir_entrada(
+            operation_id=self._correcao_operacao, previa=previa, confirmacao=previa.token))
+        if erro:
+            if erro.previa_obsoleta:
+                self._correcao_previa = None
+            self._mostrar_correcao(erro.mensagem)
+            self._renderizar_paginas()
+        else:
+            self._correcao_painel = self._correcao_item = self._correcao_previa = None
+            self._historico_chave = None
+            self.atualizar_historico()
+            self.atualizar_posicao()
+            self._mensagem_entradas = ("Retificação registrada com sucesso." if previa.modalidade == MODALIDADE_RETIFICACAO
+                                       else "Correção registrada com sucesso.")
+            self.status.value = self._mensagem_entradas
+            self.status.visible = True
+            self._renderizar_paginas()
+        self.page.update()
+
+    def _fechar_correcao(self, _e):
+        self._correcao_painel = self._correcao_item = self._correcao_previa = None
         self._renderizar_paginas()
         self.page.update()
 
