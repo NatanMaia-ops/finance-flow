@@ -1403,6 +1403,15 @@ PADROES_IGNORADOS = ("__pycache__", "*.py[co]", ".pytest_cache", ".venv", "venv"
                      "*.csv", "*.zip", "*.7z", "*.bak", "*.pem", "*.key", "*.pfx", "credenciais*")
 
 
+O44B = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_origem.py"
+ALVOS_44B = ["tests/test_fin06a_s44b_origem.py"]
+MUTACOES_44B = [
+    ("O1 ignora testemunha", O44B, "            verificar_testemunha(con, origem, estado)", "            None", ALVOS_44B),
+    ("O2 ignora divergencia entre origem e backup", O44B, "        if (dados.installation_id, dados.geracao, dados.revisao, dados.cabeca, insp.digest, insp.hash_por_tabela) != (", "        if False and (dados.installation_id, dados.geracao, dados.revisao, dados.cabeca, insp.digest, insp.hash_por_tabela) != (", ALVOS_44B),
+    ("O3 aceita copia divergente", O44B, "        if _sha256(destino) != f0.sha256_backup:", "        if False:", ALVOS_44B),
+    ("O4 sobrescreve arquivo parcial", O44B, 'destino.open("xb")', 'destino.open("wb")', ALVOS_44B),
+]
+
 P44 = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_projecao.py"
 D44 = RAIZ / "src" / "casa_v2" / "persistencia" / "digest_versionado.py"
 A44 = RAIZ / "src" / "casa_v2" / "persistencia" / "assinatura_v2.py"
@@ -1599,6 +1608,7 @@ def main():
                  "--c1": MUTACOES_C1, "--c2": MUTACOES_C2, "--c2-ajustes": MUTACOES_C2_AJUSTES,
                  "--m1": MUTACOES_M1, "--m2": MUTACOES_M2, "--d2": MUTACOES_D2, "--d3": MUTACOES_D3, "--d4": MUTACOES_D4, "--d5": MUTACOES_D5, "--e21": MUTACOES_E21, "--fin01b": MUTACOES_FIN01B, "--fin02": MUTACOES_FIN02, "--fin02r2": MUTACOES_FIN02R2, "--fin03": MUTACOES_FIN03, "--fin03r2": MUTACOES_FIN03R2, "--fin04": MUTACOES_FIN04, "--fin04b": MUTACOES_FIN04B, "--fin04br2": MUTACOES_FIN04BR2, "--fin05b": MUTACOES_FIN05B, "--fin05br2": MUTACOES_FIN05BR2, "--fin05c": MUTACOES_FIN05C, "--fin06a": MUTACOES_FIN06A}
     conjuntos["--fin06a-s44a"] = MUTACOES_44A
+    conjuntos["--fin06a-s44b"] = MUTACOES_44B
     if args[:1] and args[0] in conjuntos:
         mutacoes, args = conjuntos[args[0]], args[1:]
     if args[:1] == ["--filtro"]:
