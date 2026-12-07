@@ -243,11 +243,11 @@ def test_backup_que_muda_entre_a_avaliacao_e_a_execucao_nao_atualiza(inst):
 def test_lancador_web_que_detem_l1_pode_atualizar_so_se_declarar(inst):
     from tests.test_fin06a_b4_coordenacao import _segurar_l1
     c, _ = inst
-    k, h = _segurar_l1()                                              # o lançador Web segura L1 durante toda a vida
+    liberar = _segurar_l1()                                           # o lançador Web segura L1 durante toda a vida
     try:
         antes = _sha(c.banco)
         assert at.executar_atualizacao(c, confirmado=True).estado == at.RECUSADA and _sha(c.banco) == antes
         assert at.executar_atualizacao(c, confirmado=True, l1_do_processo=True).estado == at.CONCLUIDA
         assert _v(c.banco) == 2
     finally:
-        k.CloseHandle(h)
+        liberar()

@@ -85,7 +85,6 @@ def verificar() -> int:
 
 def executar(args) -> int:
     import asyncio
-    import ctypes
     import socket
     import threading
     import webbrowser
@@ -96,19 +95,17 @@ def executar(args) -> int:
 
     from casa_v2.inicializacao import resolver_caminhos
     from casa_v2.main import Inicializador
+    from casa_v2.persistencia.migracao_coordenacao import (CoordenacaoRecusada, adquirir_l1_do_processo,
+                                                           liberar_l1_do_processo)
     from web_local.ciclo_vida import EncerramentoSessao, OperacoesAtivas, SupervisorConexoes
     from web_local.guarda import GuardaLocal
 
     if sys.platform == "win32":
-        k = ctypes.WinDLL("kernel32", use_last_error=True)
-        k.CreateMutexW.restype = ctypes.c_void_p
-        k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
-        mutex = k.CreateMutexW(None, False, "Local\\CasaLeiteFinanceiroWeb")
-        if not mutex or ctypes.get_last_error() == 183:
+        try:
+            adquirir_l1_do_processo()                 # cria L1 e registra a posse, que a atualização confere
+        except CoordenacaoRecusada:
             print("O Casa do Leite já está aberto neste computador (ou o bloqueio de instância única falhou).")
             return 2
-    else:
-        k = mutex = None
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -240,8 +237,8 @@ def executar(args) -> int:
                 estado["initializer"].fechar_banco()
         finally:
             sock.close()
-            if mutex and k:
-                k.CloseHandle(mutex)
+            if sys.platform == "win32":
+                liberar_l1_do_processo()
     return 3 if estado["expirou"] else 0
 
 

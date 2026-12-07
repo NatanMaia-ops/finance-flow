@@ -1395,7 +1395,7 @@ TOKEN = "CDL_MUTACAO_TOKEN"
 MARCA = ".cdl-mutacao-snapshot.json"      # criada so por executar_isolado, na raiz da copia
 PREFIXO_TMP = "cdl-mutacao-"
 ALVO_IMPORTS = "tests/test_mutacao_isolamento.py::test_casa_v2_vem_da_raiz_atual"
-RAIZES_SNAPSHOT = ("src", "tests", "docs")
+RAIZES_SNAPSHOT = ("src", "tests", "docs", "web_local")
 ARQUIVOS_SNAPSHOT = ("pytest.ini",)
 # Nada disto entra na copia: caches, bancos, testemunhas, backups, planilhas, segredos e ambientes virtuais.
 PADROES_IGNORADOS = ("__pycache__", "*.py[co]", ".pytest_cache", ".venv", "venv", ".git", ".idea", ".env", ".env.*",
@@ -1646,6 +1646,11 @@ MUTACOES_FIN06A_ATUALIZACAO = [
     ("C1 L1 do processo readquirido", MCO_F6, 'if self._l1_do_processo:', 'if False:', T_F6B4 + T_F6A[:1]),
     ("C2 argumento de L1 nao validado", MCO_F6, 'if not isinstance(l1_do_processo, bool):', 'if False:', T_F6B4),
     ("C3 promocao nao repassa L1", MP_F6, 'with CoordenacaoB4(base, papel="manutencao", l1_do_processo=l1_do_processo) as coord:', 'with CoordenacaoB4(base, papel="manutencao") as coord:', T_F6A[:1]),
+    ("C4 posse de L1 declarada nao conferida", MCO_F6, 'if not _l1_do_processo_comprovado():', 'if False:', T_F6B4 + T_F6A[:1]),
+    ("C5 registro herdado de outro processo aceito", MCO_F6, 'if registro is None or registro[0] != os.getpid():', 'if registro is None:', T_F6B4),
+    ("C6 handle registrado nao comparado ao mutex nomeado", MCO_F6, 'return bool(comparar(registro[1], aberto))', 'return True', T_F6B4),
+    ("C7 liberar nao fecha o handle registrado", MCO_F6, 'if registro is not None and registro[0] == os.getpid():', 'if False:', T_F6B4),
+    ("C8 posse nao registrada ao adquirir", MCO_F6, '_L1_PROCESSO = (os.getpid(), handle)', 'pass', T_F6B4 + T_F6A[:1]),
 ]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,

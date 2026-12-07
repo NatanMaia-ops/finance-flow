@@ -27,6 +27,68 @@ class CoordenacaoRecusada(RuntimeError):
     """A exclusividade ou a origem está indeterminada; nada é autorizado."""
 
 
+#: Posse de L1 deste processo: (pid, handle do mutex). Só ``adquirir_l1_do_processo`` a preenche.
+_L1_PROCESSO: tuple[int, int] | None = None
+
+
+def _kernel():
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.argtypes = (ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p)
+    k.CreateMutexW.restype = ctypes.c_void_p
+    k.OpenMutexW.argtypes = (ctypes.c_uint32, ctypes.c_bool, ctypes.c_wchar_p)
+    k.OpenMutexW.restype = ctypes.c_void_p
+    k.CloseHandle.argtypes = (ctypes.c_void_p,)
+    k.CloseHandle.restype = ctypes.c_bool
+    return k
+
+
+def adquirir_l1_do_processo() -> int:
+    """Cria L1 (o mutex de instância única) NESTE processo e registra a posse. Chamado só pelo lançador Web; quem a
+    declara depois (``l1_do_processo=True``) é conferido contra este registro. Recusa se L1 já existe (inclusive neste processo)."""
+    global _L1_PROCESSO
+    if _L1_PROCESSO is not None:
+        raise CoordenacaoRecusada("L1 ocupado")
+    k = _kernel()
+    handle = k.CreateMutexW(None, False, _MUTEX)
+    if not handle:
+        raise CoordenacaoRecusada("falha em L1")
+    if ctypes.get_last_error() == 183:
+        k.CloseHandle(handle)
+        raise CoordenacaoRecusada("L1 ocupado")
+    _L1_PROCESSO = (os.getpid(), handle)
+    return handle
+
+
+def liberar_l1_do_processo() -> None:
+    """Fecha o handle registrado (se houver) e apaga o registro. Idempotente."""
+    global _L1_PROCESSO
+    registro, _L1_PROCESSO = _L1_PROCESSO, None
+    if registro is not None and registro[0] == os.getpid():
+        _kernel().CloseHandle(registro[1])
+
+
+def _l1_do_processo_comprovado() -> bool:
+    """Verdadeiro só se este processo registrou a posse E o handle registrado ainda é o objeto do mutex L1 nomeado.
+    Um mutex de outro dono, um registro herdado de outro processo ou um handle fechado não comprovam nada."""
+    registro = _L1_PROCESSO
+    if registro is None or registro[0] != os.getpid():
+        return False
+    try:
+        k = _kernel()
+        comparar = ctypes.WinDLL("kernelbase", use_last_error=True).CompareObjectHandles
+        comparar.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
+        comparar.restype = ctypes.c_bool
+        aberto = k.OpenMutexW(0x00100000, False, _MUTEX)        # SYNCHRONIZE: abre o objeto nomeado atual
+        if not aberto:
+            return False
+        try:
+            return bool(comparar(registro[1], aberto))
+        finally:
+            k.CloseHandle(aberto)
+    except (OSError, AttributeError):
+        return False                                             # falhar fechado
+
+
 @dataclass(frozen=True)
 class RevalidacaoF0:
     """Diagnóstico pontual: não comprova posse atual nem autoriza migração ou promoção.
@@ -43,7 +105,8 @@ class CoordenacaoB4:
     def __init__(self, base: Path, *, papel: str = "manutencao", l1_do_processo: bool = False):
         """``l1_do_processo``: o chamador já detém L1 NESTE processo (o lançador Web cria o mutex ao subir e o segura até sair).
         Criar o mutex de novo daria "ocupado" contra o próprio processo; então L1 não é readquirido nem liberado aqui. L2
-        continua sendo adquirida normalmente. Só o lançador que criou o mutex pode passar ``True``."""
+        continua sendo adquirida normalmente. ``True`` só vale se este processo registrou a posse por ``adquirir_l1_do_processo``
+        (conferido em ``_l1_do_processo_comprovado``); senão a coordenação é recusada."""
         if papel not in ("manutencao", "aplicativo", "instalador"):
             raise ValueError("papel invalido")
         if not isinstance(l1_do_processo, bool):
@@ -60,6 +123,8 @@ class CoordenacaoB4:
         if self._encerrada or self._mutex is not None:
             raise CoordenacaoRecusada("coordenacao ja utilizada")
         if self._l1_do_processo:
+            if not _l1_do_processo_comprovado():
+                raise CoordenacaoRecusada("L1 do processo nao comprovado")
             self._mutex = True                  # posse de L1 é do lançador deste processo: não é adquirida nem fechada aqui
         else:
             kernel = ctypes.WinDLL("kernel32", use_last_error=True)

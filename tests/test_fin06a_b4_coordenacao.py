@@ -210,14 +210,9 @@ def test_segunda_instancia_em_processo_real_recusa(par):
 # ---- FIN-06A, passo 3: L1 já detido pelo processo (lançador Web) ----
 
 def _segurar_l1():
-    import ctypes
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    k.CreateMutexW.restype = ctypes.c_void_p
-    k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
-    k.CloseHandle.argtypes = [ctypes.c_void_p]
-    h = k.CreateMutexW(None, False, mc._MUTEX)
-    assert h and ctypes.get_last_error() != 183
-    return k, h
+    """Simula o lançador Web: cria L1 e registra a posse pela API real."""
+    mc.adquirir_l1_do_processo()
+    return mc.liberar_l1_do_processo
 
 
 def _l1_livre():
@@ -235,7 +230,7 @@ def _l1_livre():
 def test_l1_do_processo_nao_readquire_nem_libera_o_mutex_do_lancador(par):
     base, origem, manifesto = par
     esperado = verificar_origem(origem, manifesto)
-    k, h = _segurar_l1()
+    liberar = _segurar_l1()
     try:
         with pytest.raises(CoordenacaoRecusada, match="L1 ocupado"):      # sem a declaração, o próprio processo é recusado
             with CoordenacaoB4(base):
@@ -244,27 +239,35 @@ def test_l1_do_processo_nao_readquire_nem_libera_o_mutex_do_lancador(par):
             assert coord.revalidar_f0(origem, manifesto, esperado).origem == esperado
         assert not _l1_livre()                                             # o lançador continua dono de L1
     finally:
-        k.CloseHandle(h)
+        liberar()
     assert _l1_livre()
 
 
-def test_l1_do_processo_continua_exigindo_l2_e_validando_o_argumento(par):
-    base, origem, manifesto = par
-    with CoordenacaoB4(base, l1_do_processo=True):
-        with pytest.raises(CoordenacaoRecusada):                           # L2 ocupada por outra coordenação
-            with CoordenacaoB4(base, l1_do_processo=True):
-                pass
-    for invalido in (1, "sim", None):
-        with pytest.raises(ValueError):
-            CoordenacaoB4(base, l1_do_processo=invalido)
-
-
-def test_l1_do_processo_nao_fecha_mutex_alheio_ao_sair(par):
+def test_l1_do_processo_continua_exigindo_l2_e_validando_o_argumento(par, sem_registro):
     base, _, _ = par
+    mc.adquirir_l1_do_processo()
+    try:
+        with CoordenacaoB4(base, l1_do_processo=True):
+            with pytest.raises(CoordenacaoRecusada):                       # L2 ocupada por outra coordenação
+                with CoordenacaoB4(base, l1_do_processo=True):
+                    pass
+        for invalido in (1, "sim", None):
+            with pytest.raises(ValueError):
+                CoordenacaoB4(base, l1_do_processo=invalido)
+    finally:
+        mc.liberar_l1_do_processo()
+
+
+def test_l1_do_processo_nao_fecha_o_mutex_do_lancador_ao_sair(par, sem_registro):
+    base, _, _ = par
+    mc.adquirir_l1_do_processo()
+    try:
+        with CoordenacaoB4(base, l1_do_processo=True):
+            pass
+        assert not _l1_livre()                                             # a coordenação não fechou o handle do lançador
+    finally:
+        mc.liberar_l1_do_processo()
     assert _l1_livre()
-    with CoordenacaoB4(base, l1_do_processo=True):
-        pass
-    assert _l1_livre()                                                     # nada foi criado nem ficou preso
 
 
 def test_so_o_lancador_web_declara_posse_de_l1():
@@ -286,3 +289,127 @@ def test_so_o_lancador_web_declara_posse_de_l1():
                 if nome not in repasses:      # valor próprio (constante ou expressão), não mero repasse
                     declaradores.add(arq.relative_to(raiz).as_posix())
     assert declaradores == {"web_local/iniciar_web.py"}
+
+
+# ---- verificação real da posse de L1 (dívida da revisão da FIN-06A, passo 3) ----
+
+def _mutex_cru():
+    """L1 criado SEM registrar a posse (outro processo, ou código que mente)."""
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.restype = ctypes.c_void_p
+    k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k.CreateMutexW(None, False, mc._MUTEX)
+    assert h and ctypes.get_last_error() != 183
+    return k, h
+
+
+@pytest.fixture(autouse=False)
+def sem_registro():
+    mc.liberar_l1_do_processo()
+    yield
+    mc.liberar_l1_do_processo()
+
+
+def test_declarar_l1_sem_posse_registrada_e_recusado(par, sem_registro):
+    base, _, _ = par
+    with pytest.raises(CoordenacaoRecusada, match="L1 do processo nao comprovado"):
+        with CoordenacaoB4(base, l1_do_processo=True):
+            pass
+    assert _l1_livre()                                     # a recusa não deixou L1 criado nem preso
+
+
+def test_mutex_de_outro_dono_nao_comprova_a_posse(par, sem_registro):
+    base, _, _ = par
+    k, h = _mutex_cru()                                    # existe, mas este processo não o registrou
+    try:
+        with pytest.raises(CoordenacaoRecusada, match="nao comprovado"):
+            with CoordenacaoB4(base, l1_do_processo=True):
+                pass
+    finally:
+        k.CloseHandle(h)
+
+
+def test_posse_registrada_e_comprovada_e_liberada(par, sem_registro):
+    base, origem, manifesto = par
+    mc.adquirir_l1_do_processo()
+    try:
+        with CoordenacaoB4(base, l1_do_processo=True) as coord:
+            assert coord.revalidar_f0(origem, manifesto, verificar_origem(origem, manifesto)).origem
+    finally:
+        mc.liberar_l1_do_processo()
+    assert _l1_livre()
+    with pytest.raises(CoordenacaoRecusada, match="nao comprovado"):    # depois de liberar, a declaração não vale mais
+        with CoordenacaoB4(base, l1_do_processo=True):
+            pass
+
+
+def test_registro_herdado_de_outro_processo_nao_vale(par, sem_registro, monkeypatch):
+    base, _, _ = par
+    mc.adquirir_l1_do_processo()
+    try:
+        outro = os.getpid() + 1
+        monkeypatch.setattr(mc.os, "getpid", lambda: outro)             # como um filho que herdou o estado do módulo
+        with pytest.raises(CoordenacaoRecusada, match="nao comprovado"):
+            with CoordenacaoB4(base, l1_do_processo=True):
+                pass
+    finally:
+        monkeypatch.undo()
+        mc.liberar_l1_do_processo()
+
+
+def test_registro_com_handle_fechado_nao_vale(par, sem_registro):
+    import ctypes
+    base, _, _ = par
+    mc.adquirir_l1_do_processo()
+    try:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        k.CloseHandle(ctypes.c_void_p(mc._L1_PROCESSO[1]))              # o lançador perdeu o handle: o registro ficou velho
+        with pytest.raises(CoordenacaoRecusada, match="nao comprovado"):
+            with CoordenacaoB4(base, l1_do_processo=True):
+                pass
+    finally:
+        mc._L1_PROCESSO = None
+
+
+def test_registro_que_aponta_para_outro_objeto_que_o_mutex_nomeado_nao_comprova(par, sem_registro):
+    """Registro do pid correto e L1 nomeado existente (de outro dono), mas o handle registrado é de OUTRO objeto do kernel:
+    só a comparação de handles recusa (o handle é válido e o mutex nomeado existe, então nenhuma outra checagem pega)."""
+    import ctypes
+    base, _, _ = par
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.restype = ctypes.c_void_p
+    k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    sem_nome = k.CreateMutexW(None, False, None)                        # objeto qualquer, não é L1
+    assert sem_nome
+    mc._L1_PROCESSO = (os.getpid(), sem_nome)
+    kk, h = _mutex_cru()                                                # L1 existe, mas este processo não o registrou
+    try:
+        with pytest.raises(CoordenacaoRecusada, match="nao comprovado"):
+            with CoordenacaoB4(base, l1_do_processo=True):
+                pass
+    finally:
+        kk.CloseHandle(h)
+        k.CloseHandle(sem_nome)
+        mc._L1_PROCESSO = None
+
+
+def test_adquirir_l1_do_processo_recusa_segunda_posse_e_mutex_ocupado(sem_registro):
+    k, h = _mutex_cru()
+    try:
+        with pytest.raises(CoordenacaoRecusada, match="L1 ocupado"):
+            mc.adquirir_l1_do_processo()
+        assert mc._L1_PROCESSO is None
+    finally:
+        k.CloseHandle(h)
+    mc.adquirir_l1_do_processo()
+    try:
+        with pytest.raises(CoordenacaoRecusada, match="L1 ocupado"):
+            mc.adquirir_l1_do_processo()
+    finally:
+        mc.liberar_l1_do_processo()
+    assert _l1_livre()
+    mc.liberar_l1_do_processo()                                          # idempotente
