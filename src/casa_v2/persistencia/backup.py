@@ -24,15 +24,27 @@ from pathlib import Path
 
 from ..dominio import domain
 from . import testemunha
+from .identificacao import ESQUEMA_1, identificar
 from .canonico import digest_ledger
 from .repositorio import (
-    CadeiaInvalida, RepositorioError, RepositorioSqlite, _acrescentar_auditoria, _conectar, _conferir_cabecalho,
+    CadeiaInvalida, EsquemaInvalido, RepositorioError, RepositorioSqlite, _acrescentar_auditoria, _conectar, _conferir_cabecalho,
     agora_utc, ler_estado, resumo_recuperacao, verificar_cadeia,
 )
 
 
 class BackupInvalido(RepositorioError):
     pass
+
+
+#: Texto fixo (não ecoa nome nem caminho) mostrado ao operador e levado em exceções. FIN-06A, passo 4 (D14/D15).
+MENSAGEM_BACKUP_VERSAO_ANTERIOR = (
+    "Esta cópia foi feita pela versão anterior do sistema (formato antigo) e não pode ser restaurada nesta versão. "
+    "Não apague nem mova a cópia: ela é o ponto de retorno de antes da atualização. Para voltar a ela, procure o suporte "
+    "técnico e siga o procedimento manual de retorno; os lançamentos feitos depois da atualização não estariam nela.")
+
+
+class BackupVersaoAnterior(BackupInvalido):
+    """Par de backup íntegro (tamanho e SHA-256 conferem) do esquema 1: reconhecido, mas incompatível com a restauração."""
 
 
 class RestauracaoNaoAutorizada(RepositorioError):
@@ -166,7 +178,14 @@ def verificar_backup(manifesto) -> Manifesto:
         raise BackupInvalido("arquivo do backup ausente")
     if arquivo.stat().st_size != m.tamanho or _sha256(arquivo) != m.sha256:
         raise BackupInvalido("sha256 ou tamanho nao confere")
-    estado, digest = _inspecionar(arquivo)
+    try:
+        estado, digest = _inspecionar(arquivo)
+    except BackupInvalido as exc:
+        # Só um par íntegro (tamanho e SHA-256 conferem) cuja verificação falhou POR ESQUEMA incompatível e cujo cabeçalho
+        # declara o esquema 1 é "versão anterior"; qualquer outra falha segue como backup inválido comum.
+        if isinstance(exc.__cause__, EsquemaInvalido) and identificar(arquivo).classe == ESQUEMA_1:
+            raise BackupVersaoAnterior(MENSAGEM_BACKUP_VERSAO_ANTERIOR) from exc
+        raise
     if (estado.installation_id, estado.geracao, estado.revisao, estado.cabeca, digest) != (
             m.installation_id, m.geracao, m.revisao, m.cabeca, m.digest_ledger):
         raise BackupInvalido("conteudo diverge do manifesto")

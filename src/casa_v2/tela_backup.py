@@ -28,6 +28,7 @@ from .interface.backup import (
     listar_backups,
 )
 from .componentes import PESO_MEDIO, estilo_primario, painel, titulo_pagina
+from .persistencia.backup import MENSAGEM_BACKUP_VERSAO_ANTERIOR
 from .persistencia.repositorio import agora_utc
 
 
@@ -92,6 +93,9 @@ class PainelBackup:
             if resumo.invalidas:
                 partes.append(f"{len(resumo.invalidas)} arquivo(s) de cópia INVÁLIDO(S) na pasta (não use): "
                               + ", ".join(resumo.invalidas[:3]) + ("…" if len(resumo.invalidas) > 3 else ""))
+            if resumo.versao_anterior:
+                partes.append(f"{len(resumo.versao_anterior)} cópia(s) da versão anterior do sistema na pasta. "
+                              + MENSAGEM_BACKUP_VERSAO_ANTERIOR)
             self.aviso.value, self.aviso.visible = " ".join(partes), bool(partes)
             self._pintar_estado(antigo=False)
         else:                                            # não conseguiu ler: mantém o que se sabia, dizendo que é antigo

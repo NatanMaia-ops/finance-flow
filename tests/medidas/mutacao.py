@@ -1652,6 +1652,25 @@ MUTACOES_FIN06A_ATUALIZACAO = [
     ("C7 liberar nao fecha o handle registrado", MCO_F6, 'if registro is not None and registro[0] == os.getpid():', 'if False:', T_F6B4),
     ("C8 posse nao registrada ao adquirir", MCO_F6, '_L1_PROCESSO = (os.getpid(), handle)', 'pass', T_F6B4 + T_F6A[:1]),
 ]
+MBK_F6 = RAIZ / "src" / "casa_v2" / "persistencia" / "backup.py"
+MIB_F6 = RAIZ / "src" / "casa_v2" / "interface" / "backup.py"
+MTB_F6 = RAIZ / "src" / "casa_v2" / "tela_backup.py"
+T_F6BK = ["tests/test_fin06a_backup_v1.py"]
+MUTACOES_FIN06A_BACKUP_V1 = [
+    ("B1 backup v1 nao identificado", MBK_F6, 'if isinstance(exc.__cause__, EsquemaInvalido) and identificar(arquivo).classe == ESQUEMA_1:', 'if False:', T_F6BK),
+    ("B2 cabecalho nao conferido", MBK_F6, ' and identificar(arquivo).classe == ESQUEMA_1:', ':', T_F6BK),
+    ("B3 causa da falha nao conferida", MBK_F6, 'if isinstance(exc.__cause__, EsquemaInvalido) and identificar', 'if identificar', T_F6BK),
+    ("B4 listagem trata versao anterior como invalida", MIB_F6, 'anteriores.append(m.name)', 'invalidas.append(m.name)', T_F6BK),
+    ("B5 painel nao mostra a orientacao", MTB_F6, 'if resumo.versao_anterior:', 'if False:', T_F6BK),
+    ("B6 orientacao deixa de proibir apagar", MBK_F6, 'Não apague nem mova a cópia', 'Pode apagar a cópia', T_F6BK),
+]
+MVV_F6 = RAIZ / "src" / "casa_v2" / "persistencia" / "legado_v1" / "verificacao.py"
+T_F6OW = ["tests/test_fin06a_origem_wal.py", "tests/test_fin06a_s44b_origem.py", "tests/test_fin06a_s41_compat_v1.py"]
+MUTACOES_FIN06A_ORIGEM_WAL = [
+    ("W1 inspecao da origem nao imutavel", MVV_F6, '?mode=ro&immutable=1"', '?mode=ro"', T_F6OW),
+    ("W3 auxiliares aceitos na inspecao", MVV_F6, 'raise InspecaoV1Reprovada("auxiliares presentes ao lado do arquivo")', 'pass', T_F6OW),
+    ("W4 versao de esquema nao conferida", MVV_F6, 'raise InspecaoV1Reprovada("versao de esquema diferente de 1")', 'pass', T_F6OW),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1897,6 +1916,8 @@ def main():
     conjuntos["--fin06a-migrador"] = MUTACOES_FIN06A_MIGRADOR
     conjuntos["--fin06a-promocao"] = MUTACOES_FIN06A_PROMOCAO
     conjuntos["--fin06a-atualizacao"] = MUTACOES_FIN06A_ATUALIZACAO
+    conjuntos["--fin06a-backup-v1"] = MUTACOES_FIN06A_BACKUP_V1
+    conjuntos["--fin06a-origem-wal"] = MUTACOES_FIN06A_ORIGEM_WAL
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:

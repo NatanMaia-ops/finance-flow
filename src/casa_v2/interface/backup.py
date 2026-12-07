@@ -46,6 +46,7 @@ class ResumoBackups:
     validas: int
     invalidas: tuple[str, ...]           # nomes de arquivos que NÃO passaram na verificação (ou sem manifesto)
     erro: str | None = None              # a pasta não pôde ser lida
+    versao_anterior: tuple[str, ...] = ()  # manifestos de cópias ÍNTEGRAS da versão anterior (esquema 1): não valem, nem são inválidas
 
 
 @dataclass(frozen=True)
@@ -84,15 +85,18 @@ def listar_backups(pasta) -> ResumoBackups:
     pares = {p.with_suffix(".json").name for p in arquivos if p.suffix == ".sqlite"}
     validas: list[ItemBackup] = []
     invalidas: list[str] = []
+    anteriores: list[str] = []
     for m in manifestos:
         try:
             validas.append(_item(m, bk.verificar_backup(m)))
+        except bk.BackupVersaoAnterior:
+            anteriores.append(m.name)
         except Exception:                      # qualquer falha na verificação = cópia inválida (falha fechada)
             invalidas.append(m.name)
     existentes = {m.name for m in manifestos}
     invalidas += sorted(n[:-5] + ".sqlite" for n in pares - existentes)          # arquivo sem manifesto: não verificável
     ultima = max(validas, key=lambda i: (i.criado_em, i.geracao, i.revisao), default=None)
-    return ResumoBackups(str(pasta), ultima, len(validas), tuple(invalidas))
+    return ResumoBackups(str(pasta), ultima, len(validas), tuple(invalidas), versao_anterior=tuple(anteriores))
 
 
 def _identidade_do_estado_vivo(repo: RepositorioSqlite) -> tuple[str, int, int, str] | None:
