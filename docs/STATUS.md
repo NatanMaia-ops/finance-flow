@@ -94,6 +94,12 @@
 - Histórico por funcionário sem a natureza de anulação ou retificação; tela de funcionários só recarrega ao ser aberta; custo da consulta de vínculos sem medição com volume.
 - Cheques fora do escopo operacional; oráculo V1 não executado nas etapas recentes.
 
+### Revisão independente da FIN-06A, passo 3 (07/12/2026, commit `e6ce3e9`)
+
+- Parecer de um agente separado, somente leitura: **aprovado com ressalvas, sem bloqueador**. Testes direcionados (atualização, tela, coordenação B4): 73 passam. Núcleo protegido intacto. Mutação e regressão completa não reexecutadas na revisão.
+- Ressalva 1 tratada: `CoordenacaoB4` não confere a posse real de L1 (confia na declaração). Teste de guarda `test_so_o_lancador_web_declara_posse_de_l1` (falha se outro módulo declarar `l1_do_processo` com valor próprio; provado ao forçar `True` em `atualizacao.py`). **Dívida:** verificação real da posse do mutex L1.
+- Pendentes (não corrigíveis por código agora): homologação em janela real, Desktop e Web, com dados sintéticos (fechamento da janela durante a atualização é hipótese); regressão completa antes do merge. Limites aceitos: a pasta `atualizacao/<ns>/` não é apagada pelo sistema; o `except Exception` final devolve INCERTA.
+
 ## Baseline de testes
 
 Última regressão completa **[V]**, 06/12/2026, pelo validador (`scripts/validar.py --modo completo`), HEAD `68a60d6`: **3188 aprovados e 5 pulados**, saída 0, 386 s, núcleo protegido e estado final PASS. Pulados: 4 do oráculo V1 (`CDL_ENGINE_ROOT` ausente) e 1 de `test_fin06a_s44c_b31.py:86` ("fixture vazia sem operação anterior"; hipótese: já existia na FIN-06A, não verificado se é novo). Baseline anterior: 2340 aprovados e 4 pulados em `cd67d0f`; a diferença de 848 aprovados é dos testes das etapas FIN-05B a RC-04 (não reconciliada teste a teste). Durante a execução editei só `docs/REQUISITOS.md`, que nenhum teste lê.

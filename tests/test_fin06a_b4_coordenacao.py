@@ -265,3 +265,24 @@ def test_l1_do_processo_nao_fecha_mutex_alheio_ao_sair(par):
     with CoordenacaoB4(base, l1_do_processo=True):
         pass
     assert _l1_livre()                                                     # nada foi criado nem ficou preso
+
+
+def test_so_o_lancador_web_declara_posse_de_l1():
+    """Guarda da ressalva da revisão: a coordenação não confere a posse de L1; só o lançador Web (que cria o mutex) a declara."""
+    import ast
+    raiz = Path(__file__).resolve().parents[1]
+    repasses = {"l1_do_processo", "_l1_do_processo"}
+    origens = [*(raiz / "src").rglob("*.py"), *(raiz / "web_local").rglob("*.py")]
+    declaradores = set()
+    for arq in origens:
+        for no in ast.walk(ast.parse(arq.read_text(encoding="utf-8"))):
+            if not isinstance(no, ast.Call):
+                continue
+            for kw in no.keywords:
+                if kw.arg != "l1_do_processo":
+                    continue
+                v = kw.value
+                nome = v.id if isinstance(v, ast.Name) else v.attr if isinstance(v, ast.Attribute) else None
+                if nome not in repasses:      # valor próprio (constante ou expressão), não mero repasse
+                    declaradores.add(arq.relative_to(raiz).as_posix())
+    assert declaradores == {"web_local/iniciar_web.py"}
