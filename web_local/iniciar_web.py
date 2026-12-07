@@ -49,7 +49,8 @@ def avisar(texto: str) -> None:
     """Janela de aviso do Windows (sem console). Em outros sistemas, escreve no terminal."""
     if sys.platform == "win32":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, texto, "Casa do Leite", 0x40)
+        # 0x40 ícone de informação; 0x10000 MB_SETFOREGROUND e 0x40000 MB_TOPMOST: sem eles o Windows abre a caixa atrás do navegador.
+        ctypes.windll.user32.MessageBoxW(None, texto, "Casa do Leite", 0x40 | 0x10000 | 0x40000)
     else:
         print(texto)
 

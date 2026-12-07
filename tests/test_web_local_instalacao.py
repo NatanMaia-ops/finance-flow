@@ -111,3 +111,20 @@ def test_nenhum_arquivo_de_distribuicao_usa_bypass_ou_unblock():
 def test_mensagem_por_codigo_de_saida(codigo, trecho):
     m = iniciar_web.mensagem_para_codigo(codigo)
     assert (m is None) if trecho is None else (trecho in m)
+
+
+def test_aviso_grafico_pede_primeiro_plano_para_nao_abrir_atras_do_navegador(monkeypatch):
+    """Segundo clique no atalho: a caixa "já está aberto" tem de vir para a frente (sonda no Windows Sandbox, 07/12/2026)."""
+    import ctypes
+    import sys
+    import types
+    chamadas = []
+    falso = types.SimpleNamespace(user32=types.SimpleNamespace(MessageBoxW=lambda *a: chamadas.append(a) or 1))
+    monkeypatch.setattr(ctypes, "windll", falso, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    iniciar_web.avisar("texto sintetico")
+    assert len(chamadas) == 1 and chamadas[0][1] == "texto sintetico"
+    flags = chamadas[0][3]
+    assert flags & 0x40                      # ícone de informação, como antes
+    assert flags & 0x10000                   # MB_SETFOREGROUND
+    assert flags & 0x40000                   # MB_TOPMOST
