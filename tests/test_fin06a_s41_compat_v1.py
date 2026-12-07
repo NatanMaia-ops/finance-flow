@@ -355,12 +355,18 @@ def test_texto_equivalente_do_ddl_nao_e_deriva():
     assert vf.normalizar_sql("SELECT 'Abc'") != vf.normalizar_sql("SELECT 'abc'")
 
 
-def test_inspecao_reprova_modo_wal_auxiliares_e_corrupcao(fixtures, tmp_path):
+def test_inspecao_aceita_modo_wal_sem_auxiliares_e_reprova_auxiliares_e_corrupcao(fixtures, tmp_path):
+    """O banco da 1.0.x fica com o modo WAL no cabeçalho depois do fechamento normal: sem auxiliares ele é aceito, lido de
+    forma imutável (nada é escrito) e dá o mesmo resultado que a cópia em modo rollback (decisão D16)."""
     _, manifesto = fixtures["vazio"]
     wal = _copia_do_arquivo(manifesto, tmp_path / "wal")
+    rollback = vf.inspecionar_v1(wal)
     _alterar(wal, "PRAGMA journal_mode = WAL")
-    with pytest.raises(vf.InspecaoV1Reprovada, match="modo wal"):
-        vf.inspecionar_v1(wal)
+    assert idf.identificar(wal).modo_wal
+    antes = wal.read_bytes()
+    lida = vf.inspecionar_v1(wal)
+    assert (lida.digest, lida.hash_por_tabela) == (rollback.digest, rollback.hash_por_tabela)
+    assert wal.read_bytes() == antes and not [p for p in wal.parent.glob(wal.name + "-*")]
     aux = _copia_do_arquivo(manifesto, tmp_path / "aux")
     journal = aux.with_name(aux.name + "-journal")
     journal.write_bytes(b"")

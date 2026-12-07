@@ -200,3 +200,7 @@ Limites que continuam:
   listas cumulativas de ids (cresce com as restaurações e com os ids descartados). Não foi medido com volume real.
 
 Prova por mutação: `python -B tests\medidas\mutacao.py --b03` (50 mutantes sobre o histórico, a validação dos eventos, o bloqueio, a conferência de tabelas, a liberação e o snapshot da restauração).
+
+## 6. Leitura imutável da origem do esquema 1 (D16, 07/12/2026)
+
+A origem do esquema 1 é lida com `mode=ro&immutable=1`, sem criar `-wal` nem `-shm` (a 1.0.2 deixa o cabeçalho em WAL mesmo fechada). `immutable=1` não enxerga alteração feita durante a leitura: se a 1.0.2 abrir a origem entre a checagem de auxiliares e a leitura, a inspeção pode ver o arquivo principal sem o WAL novo. Mitigação: a origem é verificada duas vezes (`migracao_origem.py`) e a segunda recusa auxiliares presentes, e a atualização exige o aplicativo encerrado. Esta garantia não cobre um processo externo que escreva na origem durante a atualização.

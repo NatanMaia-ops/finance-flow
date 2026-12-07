@@ -81,7 +81,9 @@ def test_recusa_divergencia_isolada_meta(origem_e_manifesto, monkeypatch, campo)
     assert tuple(p.read_bytes() for p in arquivos) == antes
 
 
-def test_recusa_cabecalho_wal_sem_auxiliares(origem_e_manifesto):
+def test_aceita_cabecalho_wal_sem_auxiliares_sem_alterar_nada(origem_e_manifesto):
+    """O banco da 1.0.x fica com o modo WAL no cabeçalho depois do fechamento normal (decisão D16): sem auxiliares é aceito,
+    a origem é lida de forma imutável e nenhum auxiliar é criado nem byte alterado."""
     origem, manifesto = origem_e_manifesto
     dados = bytearray(origem.read_bytes())
     dados[18:20] = b"\x02\x02"
@@ -89,10 +91,8 @@ def test_recusa_cabecalho_wal_sem_auxiliares(origem_e_manifesto):
     auxiliares = [Path(str(origem) + sufixo) for sufixo in ("-wal", "-shm", "-journal")]
     assert not any(p.exists() for p in auxiliares)
     antes = origem.read_bytes()
-    with pytest.raises(OrigemInvalida) as erro:
-        verificar_origem(origem, manifesto)
-    assert isinstance(erro.value.__cause__, vf.InspecaoV1Reprovada)
-    assert erro.value.__cause__.motivo == "arquivo em modo wal"
+    verificada = verificar_origem(origem, manifesto)
+    assert verificada.sha256_origem == hashlib.sha256(antes).hexdigest()
     assert origem.read_bytes() == antes
     assert not any(p.exists() for p in auxiliares)
 

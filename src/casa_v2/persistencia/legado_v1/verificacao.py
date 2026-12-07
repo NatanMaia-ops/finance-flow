@@ -251,8 +251,12 @@ def _cabecalho_do_arquivo(caminho: Path):
 
 
 def inspecionar_v1(caminho) -> InspecaoV1:
-    """Inspeção completa e somente leitura de um arquivo do esquema 1 em modo de rollback. Levanta
-    ``InspecaoV1Reprovada``."""
+    """Inspeção completa e somente leitura de um arquivo do esquema 1. Levanta ``InspecaoV1Reprovada``.
+
+    O cabeçalho pode declarar o modo WAL: a 1.0.x grava ``journal_mode = WAL`` de forma persistente, então o banco do
+    cliente fica assim mesmo depois do fechamento normal. Sem ``-wal``/``-shm`` ao lado (verificado acima) todo o conteúdo
+    confirmado está no arquivo principal; a abertura é ``immutable=1``, que não consulta nem cria ``-wal``/``-shm`` e não
+    escreve nada. O arquivo nunca é alterado."""
     caminho = Path(caminho)
     if not caminho.is_file():
         raise InspecaoV1Reprovada("arquivo ausente")
@@ -263,10 +267,9 @@ def inspecionar_v1(caminho) -> InspecaoV1:
         raise InspecaoV1Reprovada("application_id inesperado")
     if cab.user_version != VERSAO:
         raise InspecaoV1Reprovada("versao de esquema diferente de 1")
-    if cab.modo_wal:
-        raise InspecaoV1Reprovada("arquivo em modo wal")
     try:
-        con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None, timeout=0.2)
+        con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro&immutable=1", uri=True, isolation_level=None,
+                              timeout=0.2)
     except sqlite3.Error as exc:
         raise InspecaoV1Reprovada("nao abre como sqlite") from exc
     try:
