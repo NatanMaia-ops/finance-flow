@@ -1,6 +1,12 @@
-# Aviso de licenças de terceiros: Casa do Leite Financeiro (versão Web local)
+# Aviso de licenças: Casa do Leite Financeiro (versão Web local)
 
-O Casa do Leite Financeiro usa componentes de código aberto de terceiros. Eles **continuam sob as licenças de seus autores**; esta pasta (`licencas\`) traz os textos e indica onde obter o código-fonte de cada um. Nenhum deles exige pagamento de licença para esta distribuição. Nada aqui é parecer jurídico.
+## Licença do Casa do Leite (código próprio)
+
+O Casa do Leite Financeiro, versão 1.1.0, é software **proprietário**. Copyright © 2026 Natan Alencar Maia. Todos os direitos reservados. O código próprio (pastas `src\casa_v2` e `web_local`, salvo o que esta pasta indicar como de terceiros) só pode ser instalado, usado e copiado nos termos do contrato celebrado com o cliente. Nada neste aviso concede licença, nem autoriza redistribuição, sublicenciamento ou engenharia reversa além do que o contrato dispuser. Este aviso não substitui o contrato.
+
+## Componentes de terceiros
+
+O Casa do Leite Financeiro usa componentes de código aberto de terceiros. Eles **continuam sob as licenças de seus autores**, não foram relicenciados e **não ficam sujeitos à licença proprietária acima**; o licenciamento do Casa do Leite não restringe os direitos que essas licenças dão ao cliente sobre os próprios componentes. Esta pasta (`licencas\`) traz os textos e indica onde obter o código-fonte de cada um. As licenças listadas permitem uso comercial e não exigem pagamento aos autores para esta distribuição. Nada aqui é parecer jurídico.
 
 ## O que está incluído e sob que licença
 | Componente | Licença | Onde estão o texto e a origem |

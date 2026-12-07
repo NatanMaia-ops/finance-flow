@@ -1,6 +1,6 @@
 # Complemento de licenciamento — dependências Dart do cliente Flet 1.1.2
 
-Este documento acompanha, em arquivo separado, o pacote Casa do Leite 1.0.0. Não integra nem altera `Casa-do-Leite-1.0.0.zip`.
+Este documento acompanha o pacote Casa do Leite (a partir da 1.1.0, dentro da pasta `licencas`); foi escrito na entrega da 1.0.0 e a análise vale para o `flet-web` 1.1.2, que o pacote continua fixando.
 
 ## Associação com o cliente Web distribuído
 

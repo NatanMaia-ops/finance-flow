@@ -45,7 +45,24 @@ RC-01 a RC-05 (extrato da conta, saldo inicial, movimentações, corrigir saldo 
 | Redistribuição de Python, OpenSSL, SQLite | o pacote leva só `src/casa_v2`, `web_local` e licenças; o Python é o oficial do cliente | não se aplica |
 | Aviso ao cliente com o fornecedor e a versão | `AVISO-LICENCAS-CLIENTE.md` com a versão 1.1.0 | atende |
 
-**Conclusão:** nas obrigações documentadas e verificáveis tecnicamente, o pacote candidato atende. **Pendências do responsável:** (1) confirmar o motivo reconstruído e, se quiser, registrá-lo como decisão própria; (2) o texto final ao cliente e a oferta de fontes MPL (o inventário é técnico, não parecer jurídico); (3) a licença do próprio Casa do Leite não está definida (o `README.md` diz só "distribuição privada; a disponibilização do código-fonte não implica autorização de redistribuição"); (4) revisar a completude dos NOTICES se a distribuição passar a ser comercial.
+**Conclusão:** nas obrigações documentadas e verificáveis tecnicamente, o pacote candidato atende. Conferência adicional de 07/12/2026: os 29 arquivos de licença e NOTICE que os wheels instalados trazem estão todos em `licencas/pacotes` (presença, não conteúdo).
+
+**Decisões do responsável em 07/12/2026 (D17, D18):** Web local confirmado como distribuição oficial; código próprio **proprietário**, sujeito ao contrato com o cliente; licenças de terceiros preservadas; distribuição **comercial** desde já. O texto final do aviso (licença própria e componentes de terceiros) está em `web_local/licencas/AVISO-LICENCAS-CLIENTE.md`, **proposto, a aprovar**.
+
+### Obrigações e pendências para a distribuição comercial
+
+| # | Item | Situação | Quem |
+|---|---|---|---|
+| 1 | Contrato com o cliente (licença de uso, garantia e limitação de responsabilidade, suporte, titularidade dos dados do cliente, tratamento de dados pessoais de funcionários, aceite do retorno manual e dos limites de `docs/GARANTIAS.md`) | **não existe no repositório**; o aviso remete a ele | responsável |
+| 2 | Titular do copyright e contato: o aviso usa "Natan Alencar Maia" e um e-mail pessoal | **confirmar** pessoa física ou jurídica, o ano e um contato institucional | responsável |
+| 3 | Licença do código próprio no pacote | texto proposto no aviso; **falta aprovação** | responsável |
+| 4 | Revisão do NOTICES do cliente Web (Flutter, fontes, pacotes Dart) para uso comercial | **não reauditado** quanto ao conteúdo; só a presença e a lista | responsável ou assessoria jurídica |
+| 5 | MPL-2.0: fontes por endereço público (certifi, Pyodide, micropip, pacotes Dart) | atende hoje; **frágil** se os endereços mudarem; recomenda-se arquivar uma cópia das fontes (sdist do certifi e tag do Pyodide) junto da entrega | responsável autoriza e o agente prepara |
+| 6 | Apache-2.0 (NOTICE), MIT, BSD, PSF: manter avisos de direitos autorais | **atende** (29 arquivos conferidos) | feito |
+| 7 | Python, OpenSSL, SQLite: não redistribuídos | não se aplica; **se um dia o Python for empacotado junto**, nasce a obrigação da licença PSF e dos componentes nativos | n/a |
+| 8 | `COMPLEMENTO-LICENCAS-DART-FLET-1.1.2.md` citava o pacote 1.0.0 | **corrigido** (esta etapa) | feito |
+| 9 | Nomes e marcas de terceiros (Flet, Flutter, Python) em material comercial | só como referência de origem, sem uso como marca; revisar se houver material de venda | responsável |
+| 10 | Assinatura de executável e licença do Inno Setup | **não se aplica** (sem instalador; D17) | n/a |
 
 ## 6. Checklist de montagem (exige autorização; nada abaixo foi executado)
 
