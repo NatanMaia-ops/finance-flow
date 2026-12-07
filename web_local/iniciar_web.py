@@ -176,7 +176,7 @@ def executar(args) -> int:
             if anterior is not None:
                 anterior.fechar_banco()
             ciclo.registrar_evento("flet_session_replaced_after_disconnect")
-        ini = WebInicializador(page, caminhos)
+        ini = WebInicializador(page, caminhos, l1_do_processo=sys.platform == "win32")   # este lançador criou o mutex L1
         estado["claimed"] = True
         estado["initializer"] = ini
         ini.iniciar()

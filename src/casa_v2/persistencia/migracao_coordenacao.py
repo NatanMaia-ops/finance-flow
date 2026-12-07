@@ -40,9 +40,15 @@ class RevalidacaoF0:
 class CoordenacaoB4:
     """Posse efetiva de L1 e L2. Instância de uso único, sem transferência de posse."""
 
-    def __init__(self, base: Path, *, papel: str = "manutencao"):
+    def __init__(self, base: Path, *, papel: str = "manutencao", l1_do_processo: bool = False):
+        """``l1_do_processo``: o chamador já detém L1 NESTE processo (o lançador Web cria o mutex ao subir e o segura até sair).
+        Criar o mutex de novo daria "ocupado" contra o próprio processo; então L1 não é readquirido nem liberado aqui. L2
+        continua sendo adquirida normalmente. Só o lançador que criou o mutex pode passar ``True``."""
         if papel not in ("manutencao", "aplicativo", "instalador"):
             raise ValueError("papel invalido")
+        if not isinstance(l1_do_processo, bool):
+            raise ValueError("l1_do_processo invalido")
+        self._l1_do_processo = l1_do_processo
         self.base = Path(base).resolve()
         self.papel = papel
         self._mutex = None
@@ -53,16 +59,19 @@ class CoordenacaoB4:
     def __enter__(self) -> CoordenacaoB4:
         if self._encerrada or self._mutex is not None:
             raise CoordenacaoRecusada("coordenacao ja utilizada")
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateMutexW.argtypes = (ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p)
-        kernel.CreateMutexW.restype = ctypes.c_void_p
-        handle = kernel.CreateMutexW(None, False, _MUTEX)
-        if not handle:
-            raise CoordenacaoRecusada("falha em L1")
-        if ctypes.get_last_error() == 183:
-            kernel.CloseHandle(ctypes.c_void_p(handle))
-            raise CoordenacaoRecusada("L1 ocupado")
-        self._mutex = handle
+        if self._l1_do_processo:
+            self._mutex = True                  # posse de L1 é do lançador deste processo: não é adquirida nem fechada aqui
+        else:
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateMutexW.argtypes = (ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p)
+            kernel.CreateMutexW.restype = ctypes.c_void_p
+            handle = kernel.CreateMutexW(None, False, _MUTEX)
+            if not handle:
+                raise CoordenacaoRecusada("falha em L1")
+            if ctypes.get_last_error() == 183:
+                kernel.CloseHandle(ctypes.c_void_p(handle))
+                raise CoordenacaoRecusada("L1 ocupado")
+            self._mutex = handle
         adquirido = False
         try:
             controle = self.base / "controle"
@@ -103,7 +112,7 @@ class CoordenacaoB4:
                     self._locked = False
                     arquivo.close()
         finally:
-            if mutex is not None:
+            if mutex is not None and not self._l1_do_processo:
                 ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(ctypes.c_void_p(mutex))
 
     def revalidar_f0(self, origem: Path, manifesto: Path, esperado: OrigemVerificada) -> RevalidacaoF0:

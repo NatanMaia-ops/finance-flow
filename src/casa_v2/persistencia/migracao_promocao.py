@@ -103,7 +103,8 @@ def _reverter(destino: Path, pasta: Path, marca: str, anterior: Path, sha_anteri
     raise PromocaoRevertida("a promocao falhou depois da troca e foi revertida; o banco antigo foi restaurado") from falha
 
 
-def promover_candidata(candidata: CandidataV2, *, base, manifesto, gancho=lambda _fase: None) -> Promocao:
+def promover_candidata(candidata: CandidataV2, *, base, manifesto, gancho=lambda _fase: None,
+                       l1_do_processo: bool = False) -> Promocao:
     """Troca ``<base>/dados/financeiro.sqlite3`` (esquema 1) pela candidata V2 conferida. O aplicativo precisa estar encerrado."""
     if not isinstance(candidata, CandidataV2) or candidata.estado != ESTADO_CANDIDATA:
         raise PromocaoRecusada("candidata V2 verificada obrigatoria")
@@ -118,7 +119,7 @@ def promover_candidata(candidata: CandidataV2, *, base, manifesto, gancho=lambda
     if destino.is_symlink():
         raise PromocaoRecusada("o banco de destino nao pode ser um link simbolico")
     try:
-        with CoordenacaoB4(base, papel="manutencao") as coord:
+        with CoordenacaoB4(base, papel="manutencao", l1_do_processo=l1_do_processo) as coord:
             coord.revalidar_f0(destino, manifesto, f0)                   # origem e backup iguais ao F0 verificado
             gancho("f0_revalidado")
             return _promover(candidata, cand, destino, f0, gancho)

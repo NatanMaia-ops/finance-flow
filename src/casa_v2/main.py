@@ -14,6 +14,7 @@ from typing import Callable
 
 import flet as ft
 
+from . import atualizacao as at
 from .encerramento import proteger_encerramento_asyncio
 from .inicializacao import (
     AUSENTE,
@@ -47,12 +48,19 @@ def separar_detalhe(mensagem: str) -> tuple[str, str]:
 class Inicializador:
     """Decide o que a janela mostra ao abrir: o aplicativo, o pedido de criação do banco ou o erro."""
 
-    def __init__(self, page, caminhos: CaminhosDados, *, hoje: Callable[[], date] = date.today):
+    def __init__(self, page, caminhos: CaminhosDados, *, hoje: Callable[[], date] = date.today,
+                 l1_do_processo: bool = False):
         self.page, self.caminhos, self._hoje = page, caminhos, hoje
+        self._l1_do_processo = l1_do_processo       # o lançador Web já detém L1 neste processo (ver CoordenacaoB4)
         self.repo = None
         self.app: AplicacaoCasaDoLeite | None = None
         self._criando = False
         self._encerrando = False
+        self._atualizando = False
+        self._situacao_atualizacao: at.SituacaoAtualizacao | None = None
+        self.chk_atualizar: ft.Checkbox | None = None
+        self.btn_atualizar: ft.Button | None = None
+        self.txt_andamento: ft.Text | None = None
         self.btn_criar: ft.Button | None = None
         self.detalhes_erro: ft.Column | None = None
         self.btn_detalhes: ft.TextButton | None = None
@@ -113,6 +121,49 @@ class Inicializador:
                        ft.Row([self.btn_detalhes]), self.detalhes_erro],
                       [ft.OutlinedButton("Fechar", on_click=self.sair)])
 
+    def _mostrar_atualizacao(self, sit: at.SituacaoAtualizacao) -> None:
+        """FIN-06A, passo 3: banco do esquema 1. Nada é alterado até o operador confirmar; sem backup verificado ou com auxiliares
+        ao lado do banco, a tela só orienta."""
+        self._situacao_atualizacao = sit
+        pronta = sit.estado == at.PRONTA
+        corpo = [
+            ft.Text("Os dados deste computador estão no formato da versão anterior do sistema. Para usar esta versão eles precisam "
+                    "ser atualizados. A atualização nunca é feita sozinha: só depois da sua confirmação.", color=tema.TEXTO),
+            ft.Text(f"Local: {self.caminhos.banco}", color=tema.SECUNDARIO)]
+        self.chk_atualizar = self.btn_atualizar = self.txt_andamento = None
+        acoes = []
+        if pronta:
+            quando = f" em {sit.quando}" if sit.quando else ""
+            corpo += [
+                ft.Text(f"Backup verificado do estado atual encontrado{quando} (revisão {sit.revisao}). Ele continuará intacto.",
+                        color=tema.SUCESSO),
+                ft.Text("O banco atual também será preservado, sem alteração, na pasta anteriores. Se algo falhar, o banco anterior "
+                        "é restaurado e conferido.", color=tema.SECUNDARIO)]
+            self.chk_atualizar = ft.Checkbox(
+                label="Este é o único Casa do Leite aberto (a versão anterior está fechada) e quero atualizar agora.", value=False,
+                on_change=self.confirmacao_mudou)
+            self.btn_atualizar = ft.Button("Atualizar agora", on_click=self.atualizar, disabled=True, style=estilo_primario())
+            self.txt_andamento = ft.Text("", color=tema.SECUNDARIO, visible=False)
+            corpo += [self.chk_atualizar, self.txt_andamento]
+            acoes.append(self.btn_atualizar)
+        else:
+            corpo.append(ft.Text(sit.mensagem, color=tema.ALERTA))
+            acoes.append(ft.OutlinedButton("Verificar de novo", on_click=self.reverificar))
+        acoes.append(ft.OutlinedButton("Sair sem atualizar", on_click=self.sair))
+        self._mostrar("Atualização necessária", corpo, acoes)
+
+    def _mostrar_resultado_atualizacao(self, r: at.ResultadoAtualizacao) -> None:
+        corpo = [ft.Text(r.mensagem, color=tema.SUCESSO if r.estado == at.CONCLUIDA else tema.ALERTA)]
+        if r.estado == at.CONCLUIDA:
+            corpo.append(ft.Text(f"Banco anterior preservado em: {r.anterior}", color=tema.SECUNDARIO))
+            acoes = [ft.Button("Abrir o sistema", on_click=self.abrir_depois_da_atualizacao, style=estilo_primario())]
+            titulo = "Atualização concluída"
+        else:
+            corpo += [ft.Text(p, color=tema.SECUNDARIO) for p in r.preservados]
+            acoes = [ft.OutlinedButton("Fechar", on_click=self.sair)]
+            titulo = "A atualização não foi concluída"
+        self._mostrar(titulo, corpo, acoes)
+
     # ---------------------------------------------------------------- fluxo
     def iniciar(self) -> None:
         situacao = avaliar_banco(self.caminhos)
@@ -121,7 +172,43 @@ class Inicializador:
         elif situacao.estado == ERRO:
             self._mostrar_erro(situacao.mensagem)
         else:
-            self._abrir()
+            sit = at.avaliar_atualizacao(self.caminhos)
+            if sit.estado in (at.PRONTA, at.SEM_BACKUP, at.BLOQUEADA):
+                self._mostrar_atualizacao(sit)
+            else:
+                self._abrir()
+
+    async def confirmacao_mudou(self, e) -> None:
+        if self.btn_atualizar is not None and self.chk_atualizar is not None:
+            self.btn_atualizar.disabled = self.chk_atualizar.value is not True or self._atualizando
+            self.page.update()
+
+    async def reverificar(self, e) -> None:
+        if not self._atualizando:
+            self.iniciar()
+            self.page.update()
+
+    async def atualizar(self, e) -> None:
+        """Um clique só, e só com a caixa de confirmação marcada. O trabalho roda fora da thread da tela."""
+        if self._atualizando or self.chk_atualizar is None or self.chk_atualizar.value is not True:
+            return
+        self._atualizando = True
+        self.btn_atualizar.disabled = True
+        self.chk_atualizar.disabled = True
+        self.txt_andamento.value = "Atualizando... não feche esta janela."
+        self.txt_andamento.visible = True
+        self.page.update()
+        try:
+            resultado = await asyncio.to_thread(at.executar_atualizacao, self.caminhos, confirmado=True,
+                                                l1_do_processo=self._l1_do_processo)
+        finally:
+            self._atualizando = False
+        self._mostrar_resultado_atualizacao(resultado)
+        self.page.update()
+
+    async def abrir_depois_da_atualizacao(self, e) -> None:
+        self._abrir()
+        self.page.update()
 
     def _abrir(self) -> None:
         try:

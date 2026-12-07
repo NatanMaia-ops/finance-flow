@@ -205,3 +205,63 @@ def test_segunda_instancia_em_processo_real_recusa(par):
     assert filho.returncode == 2, filho.stderr.decode(errors="replace")
     with CoordenacaoB4(base) as coordenador:
         assert coordenador.revalidar_f0(origem, manifesto, verificar_origem(origem, manifesto))
+
+
+# ---- FIN-06A, passo 3: L1 já detido pelo processo (lançador Web) ----
+
+def _segurar_l1():
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.restype = ctypes.c_void_p
+    k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k.CreateMutexW(None, False, mc._MUTEX)
+    assert h and ctypes.get_last_error() != 183
+    return k, h
+
+
+def _l1_livre():
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.restype = ctypes.c_void_p
+    k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k.CreateMutexW(None, False, mc._MUTEX)
+    livre = ctypes.get_last_error() != 183
+    k.CloseHandle(h)
+    return livre
+
+
+def test_l1_do_processo_nao_readquire_nem_libera_o_mutex_do_lancador(par):
+    base, origem, manifesto = par
+    esperado = verificar_origem(origem, manifesto)
+    k, h = _segurar_l1()
+    try:
+        with pytest.raises(CoordenacaoRecusada, match="L1 ocupado"):      # sem a declaração, o próprio processo é recusado
+            with CoordenacaoB4(base):
+                pass
+        with CoordenacaoB4(base, l1_do_processo=True) as coord:
+            assert coord.revalidar_f0(origem, manifesto, esperado).origem == esperado
+        assert not _l1_livre()                                             # o lançador continua dono de L1
+    finally:
+        k.CloseHandle(h)
+    assert _l1_livre()
+
+
+def test_l1_do_processo_continua_exigindo_l2_e_validando_o_argumento(par):
+    base, origem, manifesto = par
+    with CoordenacaoB4(base, l1_do_processo=True):
+        with pytest.raises(CoordenacaoRecusada):                           # L2 ocupada por outra coordenação
+            with CoordenacaoB4(base, l1_do_processo=True):
+                pass
+    for invalido in (1, "sim", None):
+        with pytest.raises(ValueError):
+            CoordenacaoB4(base, l1_do_processo=invalido)
+
+
+def test_l1_do_processo_nao_fecha_mutex_alheio_ao_sair(par):
+    base, _, _ = par
+    assert _l1_livre()
+    with CoordenacaoB4(base, l1_do_processo=True):
+        pass
+    assert _l1_livre()                                                     # nada foi criado nem ficou preso

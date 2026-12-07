@@ -1619,6 +1619,34 @@ MUTACOES_FIN06A_PROMOCAO = [
     ("P26 incerta sem lista completa", MP_F6, 'preservados = tuple(str(p) for p in candidatos if p is not None and p.exists())', 'preservados = ()', T_F6P),
     ("P27 parcial de copia sobrescrito", MP_F6, 'raise RepositorioError("parcial de copia ja existe: nunca sobrescrever")', 'pass', T_F6P),
 ]
+MA_F6 = RAIZ / "src" / "casa_v2" / "atualizacao.py"
+MM_F6 = RAIZ / "src" / "casa_v2" / "main.py"
+MCO_F6 = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_coordenacao.py"
+T_F6A = ["tests/test_fin06a_atualizacao.py", "tests/test_fin06a_atualizacao_tela.py"]
+T_F6B4 = ["tests/test_fin06a_b4_coordenacao.py"]
+MUTACOES_FIN06A_ATUALIZACAO = [
+    ("A1 confirmacao explicita nao exigida", MA_F6, 'if confirmado is not True:', 'if False:', T_F6A),
+    ("A2 banco que nao precisa de atualizacao aceito", MA_F6, 'if situacao.estado == NAO_NECESSARIA:', 'if False:', T_F6A),
+    ("A3 auxiliares de banco v1 liberados", MA_F6, 'SituacaoAtualizacao(BLOQUEADA, MENSAGEM_AUXILIARES) if _versao_do_cabecalho(banco) == 1', 'SituacaoAtualizacao(BLOQUEADA, MENSAGEM_AUXILIARES) if False', T_F6A),
+    ("A4 backup mais antigo escolhido", MA_F6, 'criado_em, manifesto, revisao = max(achados, key=lambda a: a[0])', 'criado_em, manifesto, revisao = min(achados, key=lambda a: a[0])', T_F6A),
+    ("A5 erro inesperado tratado como recusa simples", MA_F6, 'INCERTA, "Ocorreu um erro inesperado', 'RECUSADA, "Ocorreu um erro inesperado', T_F6A),
+    ("A6 preservados da promocao incerta perdidos", MA_F6, 'preservados=tuple(exc.preservados))', 'preservados=())', T_F6A),
+    ("A7 banco anterior nao informado na conclusao", MA_F6, 'anterior=str(promocao.anterior))', 'anterior="")', T_F6A),
+    ("A8 posse de L1 nao repassada a promocao", MA_F6, 'situacao.manifesto, l1_do_processo=l1_do_processo)', 'situacao.manifesto)', T_F6A),
+    ("A9 esquema 2 tratado como v1", MA_F6, 'if ident.classe != ESQUEMA_1:', 'if False:', T_F6A),
+    ("A10 revertida tratada como concluida", MA_F6, 'return ResultadoAtualizacao(REVERTIDA,', 'return ResultadoAtualizacao(CONCLUIDA,', T_F6A),
+    ("U1 botao habilitado sem a caixa", MM_F6, 'self.btn_atualizar = ft.Button("Atualizar agora", on_click=self.atualizar, disabled=True, style=estilo_primario())', 'self.btn_atualizar = ft.Button("Atualizar agora", on_click=self.atualizar, disabled=False, style=estilo_primario())', T_F6A),
+    ("U2 clique sem a caixa executa", MM_F6, 'if self._atualizando or self.chk_atualizar is None or self.chk_atualizar.value is not True:', 'if self._atualizando or self.chk_atualizar is None:', T_F6A),
+    ("U3 segundo clique executa de novo", MM_F6, 'if self._atualizando or self.chk_atualizar is None or self.chk_atualizar.value is not True:', 'if self.chk_atualizar is None or self.chk_atualizar.value is not True:', T_F6A),
+    ("U4 sistema abre sozinho depois de atualizar", MM_F6, 'self._mostrar_resultado_atualizacao(resultado)', 'self._abrir()', T_F6A),
+    ("U5 tela de atualizacao nao aparece", MM_F6, 'if sit.estado in (at.PRONTA, at.SEM_BACKUP, at.BLOQUEADA):', 'if False:', T_F6A),
+    ("U6 posse de L1 nao repassada", MM_F6, 'l1_do_processo=self._l1_do_processo)', 'l1_do_processo=False)', T_F6A),
+    ("U7 atualizar oferecido sem backup", MM_F6, 'pronta = sit.estado == at.PRONTA', 'pronta = True', T_F6A),
+    ("U8 caixa nao controla o botao", MM_F6, 'self.btn_atualizar.disabled = self.chk_atualizar.value is not True or self._atualizando', 'self.btn_atualizar.disabled = False', T_F6A),
+    ("C1 L1 do processo readquirido", MCO_F6, 'if self._l1_do_processo:', 'if False:', T_F6B4 + T_F6A[:1]),
+    ("C2 argumento de L1 nao validado", MCO_F6, 'if not isinstance(l1_do_processo, bool):', 'if False:', T_F6B4),
+    ("C3 promocao nao repassa L1", MP_F6, 'with CoordenacaoB4(base, papel="manutencao", l1_do_processo=l1_do_processo) as coord:', 'with CoordenacaoB4(base, papel="manutencao") as coord:', T_F6A[:1]),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1863,6 +1891,7 @@ def main():
     conjuntos["--rc04-tela"] = MUTACOES_RC04_TELA
     conjuntos["--fin06a-migrador"] = MUTACOES_FIN06A_MIGRADOR
     conjuntos["--fin06a-promocao"] = MUTACOES_FIN06A_PROMOCAO
+    conjuntos["--fin06a-atualizacao"] = MUTACOES_FIN06A_ATUALIZACAO
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:

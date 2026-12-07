@@ -1,6 +1,6 @@
 # FIN-06A: atualização segura do banco (esquema 1 para 2)
 
-Estado (06/12/2026): desenho aprovado (D15); passo 1 commitado e revisado; passo 2 implementado, aguardando revisão independente. Regras gerais: `CLAUDE.md`. Limites do SQLite: `docs/GARANTIAS.md`.
+Estado (07/12/2026): desenho aprovado (D15); passos 1 e 2 commitados e revisados; passo 3 implementado, aguardando revisão independente. Regras gerais: `CLAUDE.md`. Limites do SQLite: `docs/GARANTIAS.md`.
 
 ## Decisões do responsável (D15)
 
@@ -18,7 +18,7 @@ Detecção de versão (`identificacao.py`), leitores e verificação do esquema 
 
 1. **Migrador de produção** sobre o arquivo candidato (cópia do backup verificado), em uma transação, com a mesma conferência do protótipo e verificação independente depois do COMMIT. Produz `candidata.sqlite` verificada e **não promovida**. Não toca na origem nem no backup.
 2. **Promoção atômica**: sob L1 e L2, revalida F0, troca o banco, preserva o original em `anteriores/`, grava a testemunha, abre e confere. Recupera falha no meio da troca.
-3. **Integração na abertura**: banco do esquema 1 não abre mais com erro cru; a tela "Atualização necessária" explica, exige backup verificado e confirmação. Qualquer dúvida fecha sem alterar nada.
+3. **Integração na abertura** (implementado; `src/casa_v2/atualizacao.py` e `Inicializador` em `main.py`): banco do esquema 1 não abre mais com erro cru. `avaliar_atualizacao` só lê: sem backup F1 verificado e IGUAL ao estado atual (estado, digest, hash por tabela e testemunha conferidos por `verificar_origem`, até 30 manifestos `backup-*.json`, escolhe o de `criado_em` mais recente) a tela só orienta (criar backup na versão anterior) e oferece "Verificar de novo"; com `-wal`, `-shm` ou `-journal` ao lado de um banco do esquema 1 bloqueia com orientação. Com backup pareado, a tela "Atualização necessária" mostra o backup e exige marcar a caixa de confirmação antes de habilitar "Atualizar agora" (um clique, trabalho fora da thread da tela). `executar_atualizacao` exige `confirmado=True`, reavalia tudo e localiza o backup por conta própria, copia o par (`atualizacao/<ns>/`), migra e promove sob B4; devolve concluída, recusada, revertida ou incerta com mensagem fixa. Depois da conclusão o sistema só abre no botão "Abrir o sistema". O lançador Web já detém L1 no processo: `CoordenacaoB4(..., l1_do_processo=True)` não readquire nem libera L1 (só `web_local/iniciar_web.py` passa `True`); L2 continua adquirida. A pasta `atualizacao/<ns>/` (cópia de trabalho da candidata) não é apagada pelo sistema.
 4. **Backups do esquema 1**: listar e restaurar, migrando depois ou recusando com explicação.
 5. **Downgrade assistido (D15.2, D15.3)**: projeção quando o banco não tem dado exclusivo do esquema 2; senão, bloqueio e orientação de restauração excepcional.
 6. **FIN-06C**: ensaio completo sintético (migração, backups, atualização, bloqueio de downgrade) e revisão do conjunto.
