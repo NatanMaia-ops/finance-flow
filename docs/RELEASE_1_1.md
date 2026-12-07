@@ -55,7 +55,7 @@ RC-01 a RC-05 (extrato da conta, saldo inicial, movimentações, corrigir saldo 
 |---|---|---|---|
 | 1 | Contrato com o cliente (licença de uso, garantia e limitação de responsabilidade, suporte, titularidade dos dados do cliente, tratamento de dados pessoais de funcionários, aceite do retorno manual e dos limites de `docs/GARANTIAS.md`) | **não existe no repositório**; o aviso remete a ele | responsável |
 | 2 | Titular do copyright e contato: o aviso usa "Natan Alencar Maia" e um e-mail pessoal | **confirmar** pessoa física ou jurídica, o ano e um contato institucional | responsável |
-| 3 | Licença do código próprio no pacote | texto proposto no aviso; **falta aprovação** | responsável |
+| 3 | Licença do código próprio no pacote | minuta em `LICENSE` (raiz; o `montar_pacote.py` a copia para o pacote) e resumo no aviso; o `instalar.py` recusa pacote sem `LICENSE` íntegro e o copia para a pasta instalada (verificado em ensaio isolado, `docs/STATUS.md`); **falta aprovação do texto e confirmação da titularidade com o cliente**; sem foro e sem teto de responsabilidade (remetidos ao contrato) | responsável |
 | 4 | Revisão do NOTICES do cliente Web (Flutter, fontes, pacotes Dart) para uso comercial | **não reauditado** quanto ao conteúdo; só a presença e a lista | responsável ou assessoria jurídica |
 | 5 | MPL-2.0: fontes por endereço público (certifi, Pyodide, micropip, pacotes Dart) | atende hoje; **frágil** se os endereços mudarem; recomenda-se arquivar uma cópia das fontes (sdist do certifi e tag do Pyodide) junto da entrega | responsável autoriza e o agente prepara |
 | 6 | Apache-2.0 (NOTICE), MIT, BSD, PSF: manter avisos de direitos autorais | **atende** (29 arquivos conferidos) | feito |

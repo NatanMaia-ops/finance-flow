@@ -4,6 +4,8 @@ Procedimento de suporte, **não automatizado** (D14 e D15, emenda de 07/12/2026)
 
 ## Antes de decidir voltar
 
+O retorno mexe só nos dados. O `LICENSE` da pasta da aplicação não é alterado nem removido por ele nem pelo instalador (que só o sobrescreve numa nova instalação da 1.1).
+
 **Voltar perde os lançamentos feitos depois da atualização.** O banco devolvido é exatamente o de antes da atualização. Tudo o que foi registrado na 1.1 depois dela (entradas, pagamentos, estornos, correções, cadastros) não existe nele. Esses lançamentos continuam no banco do esquema 2, que o procedimento preserva, mas a 1.0.2 não consegue abri-lo e não há importação do esquema 2 para o 1: se for preciso, eles são lançados de novo à mão.
 
 Dados que só existem no esquema 2 (estorno e correção de entrada, remoção cadastral) também ficam só no banco preservado.

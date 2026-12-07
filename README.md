@@ -192,6 +192,6 @@ Por tema:
 
 ## Licenciamento
 
-Projeto de distribuição privada. A disponibilização do código-fonte não implica autorização de redistribuição.
+Software proprietário, licenciado ao cliente para uso interno, de forma perpétua, não exclusiva e intransferível, nos termos de [LICENSE](LICENSE) e do contrato (minuta preliminar; titularidade e condições a confirmar com o cliente). A disponibilização do código-fonte não implica autorização de modificação nem de redistribuição.
 
 Os avisos e licenças das dependências de terceiros estão disponíveis em [web_local/licencas/](web_local/licencas/).
