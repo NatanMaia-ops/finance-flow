@@ -159,3 +159,20 @@ def test_entrada_inexistente_avisa_sem_abrir_painel(tmp_path):
         assert app.financeiro._correcao_painel is None and "não está no histórico" in app.financeiro._mensagem_entradas
     finally:
         repo.fechar()
+
+
+# ------------------------------------------------------------------ estorno de entrada na interface (achado da homologação RC-05)
+def test_extrato_da_interface_mostra_o_estorno_de_entrada_sem_acao(repo):
+    """Depois de corrigir/retificar uma entrada, o extrato tem a linha de estorno; a interface tem de rotulá-la (antes: erro inesperado)."""
+    base = ledger_sintetico()
+    estorno_entrada = d.EstornoEntrada(g.uid("est_ent_a"), ENT_A, date(2026, 3, 1), g.cents(30_000), "Erro")
+    semear(repo, replace(base, estornos_entrada=(estorno_entrada,)))
+    visao = AdaptadorConsultasFinanceiras(repo, hoje=lambda: HOJE).consultar_extrato(C0)
+    linha = next(l for l in visao.linhas if l.origem_id == g.uid("est_ent_a"))
+    assert linha.tipo == "Estorno de entrada" and linha.acao == "" and linha.saida and not linha.entrada
+
+
+def test_todo_tipo_emitido_pelo_extrato_tem_rotulo():
+    from casa_v2.interface.consultas import ROTULOS_EXTRATO
+    tipos = {v for k, v in vars(cf).items() if k.startswith("EXTRATO_") and isinstance(v, str)}
+    assert tipos <= set(ROTULOS_EXTRATO)

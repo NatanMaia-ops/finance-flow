@@ -242,6 +242,7 @@ ROTULOS_EXTRATO = {
     cf.EXTRATO_PAGAMENTO_FORNECEDOR: "Pagamento a fornecedor",
     cf.EXTRATO_PAGAMENTO_FUNCIONARIO: "Pagamento a funcionário",
     cf.EXTRATO_ESTORNO_PAGAMENTO: "Estorno de pagamento",
+    cf.EXTRATO_ESTORNO_ENTRADA: "Estorno de entrada",
     cf.EXTRATO_TRANSFERENCIA_RECEBIDA: "Transferência recebida",
     cf.EXTRATO_TRANSFERENCIA_ENVIADA: "Transferência enviada",
     cf.EXTRATO_ESTORNO_TRANSFERENCIA_RECEBIDA: "Estorno de transferência recebida",

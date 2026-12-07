@@ -211,6 +211,7 @@ EXTRATO_ENTRADA = "ENTRADA"
 EXTRATO_PAGAMENTO_FORNECEDOR = "PAGAMENTO_FORNECEDOR"
 EXTRATO_PAGAMENTO_FUNCIONARIO = "PAGAMENTO_FUNCIONARIO"
 EXTRATO_ESTORNO_PAGAMENTO = "ESTORNO_PAGAMENTO"
+EXTRATO_ESTORNO_ENTRADA = "ESTORNO_ENTRADA"                                    # correção/retificação de entrada: sai da conta
 EXTRATO_TRANSFERENCIA_RECEBIDA = "TRANSFERENCIA_RECEBIDA"
 EXTRATO_TRANSFERENCIA_ENVIADA = "TRANSFERENCIA_ENVIADA"
 EXTRATO_ESTORNO_TRANSFERENCIA_RECEBIDA = "ESTORNO_TRANSFERENCIA_RECEBIDA"    # sai da conta de destino
@@ -317,7 +318,7 @@ def _eventos_do_extrato(ledger: domain.Ledger, conta: domain.ContaFinanceira, re
     for pos, estorno in enumerate(ledger.estornos_entrada):
         original = entradas_conta.get(estorno.entrada_id)
         if original is not None and estorno.data <= ref:
-            novo(estorno.data, 0, pos, estorno.id, "estorno_entrada",
+            novo(estorno.data, 0, pos, estorno.id, EXTRATO_ESTORNO_ENTRADA,
                  _juntar(original.descricao, estorno.motivo), debito=_centavos(estorno.valor))
 
     pagamentos_comuns: dict[str, domain.Pagamento] = {}
