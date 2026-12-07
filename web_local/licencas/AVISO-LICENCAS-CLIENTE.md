@@ -25,6 +25,6 @@ A MPL-2.0 exige informar onde obter o código-fonte dos arquivos cobertos, que a
 Sem PowerShell: `python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" ARQUIVO`, e compare com o SHA-256 indicado nos documentos desta pasta. Os pacotes Python instalados têm hash fixado em `web_local\requirements-web.txt` e são conferidos pelo `pip --require-hashes` na instalação.
 
 ## Contato para pedido do código-fonte
-O fornecedor responsável pelo Casa do Leite é **Natan Alencar Maia**. Contato para pedidos de indicação das fontes e atendimento: [natanmaia2005@gmail.com](mailto:natanmaia2005@gmail.com). Software: Casa do Leite, versão 1.0.2.
+O fornecedor responsável pelo Casa do Leite é **Natan Alencar Maia**. Contato para pedidos de indicação das fontes e atendimento: [natanmaia2005@gmail.com](mailto:natanmaia2005@gmail.com). Software: Casa do Leite, versão 1.1.0.
 
 As fontes correspondentes dos componentes MPL-2.0 estão identificadas nos endereços públicos acima e em `mpl-2.0\FONTES-MPL.md`. Este aviso não é uma declaração de aprovação jurídica nem uma oferta adicional de prazo para fornecimento de fontes.

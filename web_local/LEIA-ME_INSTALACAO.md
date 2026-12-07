@@ -1,4 +1,4 @@
-# Casa do Leite 1.0.2 (versão Web local): instalação assistida no Windows 11
+# Casa do Leite 1.1.0 (versão Web local): instalação assistida no Windows 11
 
 O que é: o mesmo sistema financeiro, aberto no navegador deste computador. O servidor escuta só em 127.0.0.1 (nada fica visível na rede), aceita uma única sessão e não usa internet para funcionar. Este pacote **não traz dados**; o banco só é criado depois que o operador confirma, na primeira abertura.
 
@@ -27,7 +27,7 @@ Abra o atalho. O navegador abre na URL de autorização, que vale **uma vez e po
 ## Encerrar e reconectar
 Para sair, use **Encerrar aplicação** e confirme. Aguarde a conclusão de qualquer backup antes de encerrar; não finalize o processo à força. Fechar o navegador encerra o servidor depois de uma janela curta de até 2 segundos para reconexão. Uma aba já conectada e ociosa não encerra o sistema por inatividade.
 
-O F5 recarrega a página e reconecta à sessão durante essa janela. O Casa do Leite 1.0.2 foi validado com esse fluxo. Se a página não voltar à tela do sistema, abra novamente o atalho. Uma segunda sessão financeira simultânea é recusada.
+O F5 recarrega a página e reconecta à sessão durante essa janela. Esse fluxo foi validado na 1.0.2 e não foi reavaliado na 1.1.0 em instalação de cliente. Se a página não voltar à tela do sistema, abra novamente o atalho. Uma segunda sessão financeira simultânea é recusada.
 
 ## Validação offline manual, direto pelo Python do ambiente virtual
 Desligue a rede (modo avião ou desabilite o adaptador). Na pasta da aplicação instalada (`%LOCALAPPDATA%\Programs\CasaDoLeiteWeb`, ou o destino escolhido):
@@ -38,9 +38,11 @@ Desligue a rede (modo avião ou desabilite o adaptador). Na pasta da aplicação
 O primeiro comando deve terminar em `Verificação: OK`. O segundo imprime uma URL `http://127.0.0.1:<porta>/autorizar?<token>`: cole-a no navegador **dentro de 60 segundos**. Esperado: abre a tela "Criar um banco novo?" apontando para `C:\Temp\validacao-casa`, sem internet. Clique em **Sair sem criar** (ou em **Encerrar aplicação**); o comando termina com código 0 (`echo %ERRORLEVEL%` no Prompt de Comando; `$LASTEXITCODE` no PowerShell). Se o navegador não for usado em 60 segundos, o comando termina sozinho com código 3. Apague `C:\Temp\validacao-casa` ao final. A URL contém a chave de entrada daquela abertura: não a compartilhe.
 
 ## Atualizar, recuperar e remover
-- Atualizar: rode `instalar.py` de um pacote novo (mesmo destino). Faça antes um backup pelo sistema (área Sistema).
+- Atualizar o programa: rode `instalar.py` de um pacote novo (mesmo destino). Faça antes um backup pelo sistema (área Sistema), **na versão que está instalada**.
+- **Atualizar da 1.0.x para a 1.1.0 muda o banco (esquema 1 para o 2).** Ao abrir a 1.1.0 com o banco antigo, o sistema mostra "Atualização necessária" e **não abre os dados** até a atualização ser feita. Ele só oferece "Atualizar agora" se existir um backup verificado e igual ao estado atual do banco; senão, orienta a criar o backup na versão anterior e a verificar de novo. A atualização exige marcar a caixa de confirmação, não é automática e preserva o banco antigo em `dadosnteriores`. Depois dela, a 1.0.2 não abre mais o banco novo. Procedimento completo em `MANUAL_OPERADOR_1_1.md`.
+- **Voltar à 1.0.2 não é automático.** Só por procedimento manual de suporte, com o responsável, e **os lançamentos feitos depois da atualização ficam fora do banco devolvido** (ver o manual).
 - Se o ambiente estragar: `instalar.py --recriar-ambiente`.
 - Remover: apague o atalho e a pasta da aplicação. **Não** apague `%LOCALAPPDATA%\Casa do Leite` sem a decisão do responsável: ali estão os dados.
 
 ## Limites conhecidos
-Backup e recuperação seguem `docs\BACKUP_OPERACIONAL.md` da V2 (a cópia externa é obrigação do operador). Esta versão não foi homologada pelo cliente. Licenças de terceiros: `web_local\licencas\AVISO-LICENCAS-CLIENTE.md`.
+Backup e recuperação seguem `docs\BACKUP_OPERACIONAL.md` da V2 (a cópia externa é obrigação do operador). Esta versão não foi homologada pelo cliente nem instalada em computador de cliente. Licenças de terceiros: `web_local\licencas\AVISO-LICENCAS-CLIENTE.md`.
