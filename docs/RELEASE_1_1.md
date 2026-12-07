@@ -19,7 +19,7 @@ RC-01 a RC-05 (extrato da conta, saldo inicial, movimentações, corrigir saldo 
 | Instalação assistida | `web_local/LEIA-ME_INSTALACAO.md` (copiado para a raiz do pacote) | atualizado para 1.1.0, com a atualização do banco e o aviso de retorno |
 | Manual do operador | `web_local/MANUAL_OPERADOR_1_1.md` | novo; vai no pacote porque `montar_pacote.py` copia `web_local` |
 | Aviso de licenças | `web_local/licencas/` | versão do software atualizada; ver seção 5 |
-| Roteiro de máquina limpa | `docs/ROTEIRO_MAQUINA_LIMPA_1_1.md` | novo; instalação, atalho, RC-01 a RC-05, backup e restauração V2 e atualização; **não executado** em máquina limpa |
+| Roteiro de máquina limpa | `docs/ROTEIRO_MAQUINA_LIMPA_1_1.md` | novo; instalação, atalho, RC-01 a RC-05, backup e restauração V2 e atualização; executado no Windows Sandbox em 07/12/2026 (seção 10); **não** em computador físico |
 | Retorno manual à 1.0.2 | `docs/RETORNO_MANUAL_1_0_2.md` | **suporte, fora do pacote** (não montado pelo `montar_pacote.py`); entregar ao responsável que dará o suporte |
 
 ## 4. Dependências
@@ -89,7 +89,7 @@ Evidência equivalente já existente (código-fonte em laboratório isolado, dad
 
 - Decisão da versão e do texto de licenças (responsável).
 - Merge, tag e montagem do pacote (responsável).
-- Instalação limpa e atualização a partir do **pacote**: feitas em ambiente isolado desta máquina de desenvolvimento (seção 9); **falta** uma máquina sem o ambiente de desenvolvimento, e a instalação por atalho.
+- Instalação limpa e atualização a partir do **pacote**: feitas em ambiente isolado (seção 9) e no Windows Sandbox, máquina sem o ambiente de desenvolvimento, com atalho (seção 10). **Falta** a homologação em computador físico, com as políticas e o antivírus do cliente, e a instalação por cima de uma 1.0.2 real.
 - CI remota **não homologada**; backup externo confirmado no ambiente do cliente; aceite do cliente.
 - Antes de atualizar o cliente: backup verificado e fora do computador; só com autorização expressa do responsável (`CLAUDE.md`: atualização no cliente exige backup verificado e encerramento completo).
 - Resíduos locais na raiz do repositório (`.tmp_*`, `debug.log`, `entrega/`, `evidence/`, `tmp/`): limpeza só pelo responsável; `montar_pacote.py` não os copia.

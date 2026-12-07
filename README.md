@@ -3,6 +3,7 @@
 Sistema de gestão financeira rural desenvolvido para operação local, com foco em simplicidade, integridade financeira e segurança operacional.
 
 **Versão instalada:** 1.0.2 (`main`)
+**Candidata:** 1.1.0, na branch `release/1.1-preparacao`; ainda não mesclada, sem tag e não entregue ao cliente (ver [docs/RELEASE_1_1.md](docs/RELEASE_1_1.md)).
 **Estado:** MVP instalado no ambiente do cliente, em validação operacional. O estado atual, o roadmap e as pendências estão em [docs/STATUS.md](docs/STATUS.md).
 **Distribuição:** privada.
 

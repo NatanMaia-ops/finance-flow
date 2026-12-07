@@ -20,12 +20,12 @@
 | Migração v1 para v2 (FIN-06A), **parcial** | assinatura, leitores v1, esquema v2, cópia e verificação isoladas, verificador B31 integrado às leituras, coordenação B4 isolada | `5a1ab2b` a `86b5dd6` **[V]** | `docs/ESQUEMA.md`; sem documento próprio da FIN-06A |
 | Cancelamento de entrada (FIN-06B.1) | serviço e Flet, com `corrige_id` e domínio evoluído | `e2591f4` **[V]** | `docs/FIN06B_ENTRADAS.md`; pinos em `docs/INVENTARIO.md` |
 | RC-05, Corrigir pelo extrato | linha viva do extrato abre a retificação existente (entrada, pagamento, transferência) | `2ed5882` **[V]** | este documento |
-| RC-04, Corrigir saldo inicial | serviço (`dda9b6f`) e painel "Corrigir saldo inicial" em Cadastros, Contas | serviço commitado; tela no working tree, sem commit **[V]** | este documento |
+| RC-04, Corrigir saldo inicial | serviço (`dda9b6f`) e painel "Corrigir saldo inicial" em Cadastros, Contas | serviço (`dda9b6f`) e tela (`2fd181b`) commitados; revisão independente aprovada com ressalvas, tratadas; homologado na Web, no Desktop e no Windows Sandbox **[V]** | este documento |
 | Correção e retificação de entrada (FIN-06B.2) | serviço, tela, 14 mutantes `--fin06b-correcao` | commitada (ver `git log`), revisão independente aprovada com ressalvas **[V]** | `docs/FIN06B_ENTRADAS.md` |
 
 ## Pendências
 
-**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (commitado). Em andamento: RC-04, serviço commitado e tela pronta no working tree; falta a revisão independente. Próxima: ponto de corte do release (E6).
+**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (commitado). RC-04 (serviço `dda9b6f`, tela `2fd181b`, revisão independente aprovada com ressalvas tratadas). Ponto de corte (E6) decidido em D14. Estado da release 1.1.0: candidata na branch `release/1.1-preparacao`, tecnicamente pronta; merge, tag, pacote final, contrato e aceite do cliente seguem pendentes (`docs/RELEASE_1_1.md`, seção 8).
 
 ### Verificação da FIN-06B.2 (06/12/2026, risco alto; sem processo concorrente, estado Git conferido)
 
@@ -80,7 +80,7 @@
 - Limites: não há criação de backup do esquema 1 pelo sistema novo (o operador usa a versão anterior); o fechamento da janela do navegador durante a atualização no modo Web não foi homologado (hipótese: `OperacoesAtivas` segura o encerramento enquanto o manipulador roda); a cópia de trabalho em `atualizacao/<ns>/` fica no disco; fsync de diretório e queda de energia seguem em `docs/GARANTIAS.md`.
 - Não executado: revisão independente (exigida no risco alto), passos 4 a 6, regressão completa, homologação em janela real (Desktop e Web) com dados sintéticos.
 
-**Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 commitado (`2ed5882`); RC-04 com serviço pronto e sem tela, aguardando revisão independente.
+**Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-05 implementados e commitados (RC-04: `dda9b6f` e `2fd181b`; RC-05: `2ed5882`), fora da `main` até o merge, e homologados na Web, no Desktop e no Windows Sandbox (`docs/RELEASE_1_1.md`, seções 9 e 10).
 
 **Roadmap já decidido, sujeito ao corte do release** (`docs/FIN05_GERENCIAMENTO_RETROATIVO.md` §9):
 - FIN-06A: integrar a migração ao fluxo real de atualização, compatibilidade de backups v1 e downgrade assistido (a 1.0.2 recusa banco v2).
