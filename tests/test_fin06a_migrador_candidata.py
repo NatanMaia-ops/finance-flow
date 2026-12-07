@@ -109,6 +109,7 @@ def test_falha_depois_do_commit_e_estado_incerto_sem_nova_escrita(cenario, fase)
     copia, *_ = cenario
     with pytest.raises(EstadoIncerto):
         migrar_candidata(copia, gancho=_falhar(fase))
+    assert not copia.caminho.with_name(NOME_CANDIDATA).exists()                      # o nome definitivo só existe se conferida
     with pytest.raises(MigracaoRecusada):                                            # não reexecuta sobre o mesmo arquivo
         migrar_candidata(copia)
 
@@ -180,3 +181,102 @@ def test_verificador_b31_reprova_antes_do_commit_e_reverte(cenario, monkeypatch)
         migrar_candidata(copia)
     assert _sha(copia.caminho) == sha0 and _v(copia.caminho) == 1
     assert not copia.caminho.with_name(NOME_CANDIDATA).exists()
+
+
+def test_falha_da_verificacao_final_ou_do_rename_nao_deixa_candidata_com_nome_definitivo(cenario, monkeypatch):
+    from casa_v2.persistencia import migracao_candidata as mc
+    copia, *_ = cenario
+    alvo = copia.caminho.with_name(NOME_CANDIDATA)
+
+    def reprovar(*a, **k):
+        raise MigracaoRecusada("verificacao final reprovada")
+    with monkeypatch.context() as m:
+        m.setattr(mc, "_verificar_leitura", reprovar)
+        with pytest.raises(EstadoIncerto):
+            migrar_candidata(copia)
+    assert not alvo.exists() and copia.caminho.exists() and _v(copia.caminho) == 2   # migrada, mas jamais com o nome final
+    with monkeypatch.context() as m:
+        m.setattr(mc.os, "rename", lambda *a: (_ for _ in ()).throw(OSError("rename falhou")))
+        with pytest.raises(MigracaoRecusada):                                        # já não é igual ao backup: não reutilizável
+            migrar_candidata(copia)
+    assert not alvo.exists()
+
+
+def test_falha_do_rename_deixa_so_o_parcial(cenario, monkeypatch):
+    from casa_v2.persistencia import migracao_candidata as mc
+    copia, *_ = cenario
+    monkeypatch.setattr(mc.os, "rename", lambda *a: (_ for _ in ()).throw(OSError("rename falhou")))
+    with pytest.raises(EstadoIncerto):
+        migrar_candidata(copia)
+    assert copia.caminho.exists() and not copia.caminho.with_name(NOME_CANDIDATA).exists()
+
+
+def test_conexao_so_e_aceita_se_for_exclusivamente_da_candidata(tmp_path):
+    from casa_v2.persistencia.migracao_candidata import _verificar_conexao
+    arq = tmp_path / "c.sqlite"
+    outro = tmp_path / "outro.sqlite"
+
+    def abrir(**kw):
+        con = sqlite3.connect(arq, isolation_level=None, **kw)
+        con.execute("PRAGMA foreign_keys = ON")
+        return con
+    con = abrir()
+    _verificar_conexao(con, arq)                                                     # o caso válido passa
+    con.execute("PRAGMA foreign_keys = OFF")
+    with pytest.raises(MigracaoRecusada, match="foreign keys"):
+        _verificar_conexao(con, arq)
+    con.execute("PRAGMA foreign_keys = ON")
+    with pytest.raises(MigracaoRecusada, match="somente da candidata"):
+        _verificar_conexao(con, outro)
+    con.execute(f"ATTACH DATABASE '{outro.as_posix()}' AS extra")
+    with pytest.raises(MigracaoRecusada, match="somente da candidata"):
+        _verificar_conexao(con, arq)
+    con.execute("DETACH DATABASE extra")
+    con.execute("BEGIN")
+    with pytest.raises(MigracaoRecusada, match="sem transacao"):
+        _verificar_conexao(con, arq)
+    con.execute("ROLLBACK")
+    con.execute("PRAGMA journal_mode = WAL")
+    with pytest.raises(MigracaoRecusada, match="journal_mode"):
+        _verificar_conexao(con, arq)
+    con.close()
+    with pytest.raises(MigracaoRecusada):
+        _verificar_conexao("nao e conexao", arq)
+
+
+def test_adulteracao_do_historico_ou_da_estrutura_durante_a_migracao_reverte(cenario, monkeypatch):
+    copia, _, _, d = cenario
+    sha0 = _sha(copia.caminho)
+    migracao_2 = esquema.MIGRACOES[2]
+    if d.revisao:                                          # com histórico há conta para alterar escondido na migração
+        monkeypatch.setitem(esquema.MIGRACOES, 2, migracao_2 + ("UPDATE conta SET nome = nome || 'x'",))
+        with pytest.raises(MigracaoRecusada, match="historico alterado"):
+            migrar_candidata(copia)
+        assert _sha(copia.caminho) == sha0 and _v(copia.caminho) == 1
+    monkeypatch.setitem(esquema.MIGRACOES, 2, migracao_2 + ("CREATE TABLE extra_nao_prevista (x)",))
+    with pytest.raises(MigracaoRecusada, match="estrutura V2 divergente"):
+        migrar_candidata(copia)
+    assert _sha(copia.caminho) == sha0 and _v(copia.caminho) == 1
+
+
+def test_producao_e_o_prototipo_em_memoria_geram_exatamente_o_mesmo_banco(cenario):
+    """Contra a divergência silenciosa entre a cópia de produção e o protótipo de ``tests/apoio``."""
+    from tests.apoio import migracao_sintetica
+    copia, *_ = cenario
+    relogio = lambda: "2026-01-01T00:00:00+00:00"
+    mem = sqlite3.connect(":memory:", isolation_level=None)
+    ro = sqlite3.connect(f"{copia.caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        ro.backup(mem)
+    finally:
+        ro.close()
+    mem.execute("PRAGMA foreign_keys = ON")
+    migracao_sintetica.transformar(mem, copia.origem, relogio=relogio)
+    c = migrar_candidata(copia, relogio=relogio)
+    arq = sqlite3.connect(f"{c.caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        assert list(arq.iterdump()) == list(mem.iterdump())
+        assert arq.execute("PRAGMA user_version").fetchone() == mem.execute("PRAGMA user_version").fetchone() == (2,)
+    finally:
+        arq.close()
+        mem.close()

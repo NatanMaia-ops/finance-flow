@@ -1578,9 +1578,16 @@ MUTACOES_FIN06A_MIGRADOR = [
     ("G10 elo de auditoria sem a cabeca anterior", MC_F6, 'anterior=f0.cabeca)', 'anterior="0" * 64)', T_F6),
     ("G11 revisao da meta nao avanca", MC_F6, '(f0.revisao + 1, nova_cabeca, f0.revisao, f0.geracao, f0.cabeca)', '(f0.revisao, nova_cabeca, f0.revisao, f0.geracao, f0.cabeca)', T_F6),
     ("G12 verificador B3.1 da transacao removido", MC_F6, 'verificacao_migracao.conferir_evento_migracao(con, f0=f0)       # B3.1 dentro da transação de escrita', 'pass', T_F6),
-    ("G13 verificacao final trocada por marco inventado", MC_F6, 'marco = _verificar_leitura(destino, f0)', 'marco = testemunha.Marco(f0.installation_id, f0.geracao, f0.revisao + 1, "0" * 64)', T_F6),
+    ("G13 verificacao final trocada por marco inventado", MC_F6, 'marco = _verificar_leitura(parcial, f0)', 'marco = testemunha.Marco(f0.installation_id, f0.geracao, f0.revisao + 1, "0" * 64)', T_F6),
     ("G14 candidata declarada promovida", MC_F6, 'estado: str = "candidata_v2_verificada_nao_promovida"', 'estado: str = "candidata_v2_promovida"', T_F6),
-    ("G15 hash da candidata nao e o do arquivo", MC_F6, 'return CandidataV2(destino, f0, marco, _sha256(destino))', 'return CandidataV2(destino, f0, marco, f0.sha256_backup)', T_F6),
+    ("G15 hash da candidata nao e o do arquivo", MC_F6, 'sha = _sha256(parcial)', 'sha = f0.sha256_backup', T_F6),
+    ("G16 conexao com outro banco anexado aceita", MC_F6, 'if len(bancos) != 1 or bancos[0][1] != "main" or Path(bancos[0][2]).resolve() != caminho.resolve():', 'if False:', T_F6),
+    ("G17 journal_mode nao conferido", MC_F6, 'if con.execute("PRAGMA journal_mode").fetchone()[0].lower() != "delete":', 'if False:', T_F6),
+    ("G18 foreign_keys nao conferido", MC_F6, 'if con.execute("PRAGMA foreign_keys").fetchone()[0] != 1:', 'if False:', T_F6),
+    ("G19 conexao em transacao aceita", MC_F6, 'if not isinstance(con, sqlite3.Connection) or con.in_transaction:', 'if False:', T_F6),
+    ("G20 rename nao feito", MC_F6, 'os.rename(parcial, destino)', 'pass', T_F6),
+    ("G21 historico alterado aceito", MC_F6, 'if digest_por_versao(projetado, 1) != f0.digest_v1 or hash_de_linhas_v1(con) != dict(f0.hash_por_tabela):', 'if False:', T_F6),
+    ("G22 candidata declarada promovivel", MC_F6, '        return False', '        return True', T_F6),
 ]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,

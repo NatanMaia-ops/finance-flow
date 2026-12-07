@@ -251,9 +251,12 @@ def migrar_candidata(copia: CopiaV1Parcial, *, relogio=agora_utc, gancho=lambda 
             raise MigracaoRecusada("a candidata deixou arquivos auxiliares")
         with parcial.open("r+b") as arq:
             os.fsync(arq.fileno())
-        os.rename(parcial, destino)                                   # recusa se o destino existir
-        marco = _verificar_leitura(destino, f0)
+        # Tudo é conferido ANTES do rename: o nome definitivo só existe para uma candidata já verificada. O que sobra depois
+        # do rename é o próprio rename (no Windows ele recusa destino existente), e nada que possa falhar.
+        marco = _verificar_leitura(parcial, f0)
+        sha = _sha256(parcial)
         gancho("apos_verificacao")
-        return CandidataV2(destino, f0, marco, _sha256(destino))
+        os.rename(parcial, destino)
+        return CandidataV2(destino, f0, marco, sha)
     except BaseException as exc:
         raise EstadoIncerto("candidata confirmada mas nao conferida: refazer de uma copia nova") from exc
