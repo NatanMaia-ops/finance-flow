@@ -227,6 +227,16 @@ class HistoricoEntradasVisao:
 
 
 # ------------------------------------------------------------------ extrato individual da conta (FIN-01B)
+# RC-05: que fluxo de correção cada tipo de linha do extrato abre (cheque, estornos e informativas não abrem nenhum).
+ACAO_ENTRADA, ACAO_PAGAMENTO, ACAO_TRANSFERENCIA = "entrada", "pagamento", "transferencia"
+ACAO_DO_EXTRATO = {
+    cf.EXTRATO_ENTRADA: ACAO_ENTRADA,
+    cf.EXTRATO_PAGAMENTO_FORNECEDOR: ACAO_PAGAMENTO,
+    cf.EXTRATO_PAGAMENTO_FUNCIONARIO: ACAO_PAGAMENTO,
+    cf.EXTRATO_TRANSFERENCIA_RECEBIDA: ACAO_TRANSFERENCIA,
+    cf.EXTRATO_TRANSFERENCIA_ENVIADA: ACAO_TRANSFERENCIA,
+}
+
 ROTULOS_EXTRATO = {
     cf.EXTRATO_ENTRADA: "Entrada",
     cf.EXTRATO_PAGAMENTO_FORNECEDOR: "Pagamento a fornecedor",
@@ -254,6 +264,8 @@ class LinhaExtratoVisao:
     saldo: str
     informativa: bool
     nota: str                     # só nas informativas: o valor do cheque e a frase de que o saldo não muda
+    origem_id: str = ""           # RC-05: id do lançamento de origem (entrada, pagamento ou transferência)
+    acao: str = ""                # RC-05: "entrada", "pagamento" ou "transferencia" quando a linha admite correção; senão vazio
 
 
 @dataclass(frozen=True)
@@ -621,7 +633,8 @@ class AdaptadorConsultasFinanceiras:
                 formatar_reais(l.saida_centavos) if l.saida_centavos else "",
                 formatar_reais(l.saldo_centavos), l.informativa,
                 f"Valor do cheque {formatar_reais(l.valor_informativo_centavos)}; não altera o saldo."
-                if l.informativa else "")
+                if l.informativa else "",
+                l.origem_id, ACAO_DO_EXTRATO.get(l.tipo, "") if l.corrigivel and not l.informativa else "")
             for l in e.linhas)
         return ExtratoVisao(
             e.conta_id, e.nome, e.tipo_conta.capitalize(), "Ativa" if e.ativo else "Inativa", formatar_data(e.data_abertura),

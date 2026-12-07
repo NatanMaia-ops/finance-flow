@@ -233,6 +233,7 @@ class LinhaExtrato:
     informativa: bool                         # sem efeito no saldo (emissão, cancelamento ou devolução sem compensação)
     valor_informativo_centavos: int | None    # valor nominal do cheque nas linhas informativas
     origem_id: str
+    corrigivel: bool = False                  # RC-05: lançamento vivo (entrada, pagamento comum ou transferência sem estorno)
 
 
 @dataclass(frozen=True)
@@ -269,6 +270,7 @@ class _Evento:
     credito: int
     debito: int
     valor_informativo: int | None
+    corrigivel: bool = False
 
     @property
     def chave(self):
@@ -292,10 +294,13 @@ def _eventos_do_extrato(ledger: domain.Ledger, conta: domain.ContaFinanceira, re
     funcionarios = {f.id: f.nome for f in ledger.funcionarios}
     obrigacoes = {o.id: o for o in ledger.obrigacoes}
     eventos: list[_Evento] = []
+    # RC-05: só o lançamento ainda vivo admite correção pelo extrato (o estornado já foi neutralizado; cheque e estornos não).
+    entradas_estornadas = {x.entrada_id for x in ledger.estornos_entrada}
+    pagamentos_estornados = {x.pagamento_id for x in ledger.estornos}
 
-    def novo(data, ordem, pos, origem, tipo, desc, *, credito=0, debito=0, valor_inf=None):
+    def novo(data, ordem, pos, origem, tipo, desc, *, credito=0, debito=0, valor_inf=None, corrigivel=False):
         grupo = 2 if valor_inf is not None else (0 if credito else 1)
-        eventos.append(_Evento(data, grupo, ordem, pos, origem, tipo, desc, credito, debito, valor_inf))
+        eventos.append(_Evento(data, grupo, ordem, pos, origem, tipo, desc, credito, debito, valor_inf, corrigivel))
 
     def beneficiario(p):
         ob = obrigacoes[p.obrigacao_id]
@@ -306,7 +311,7 @@ def _eventos_do_extrato(ledger: domain.Ledger, conta: domain.ContaFinanceira, re
     for pos, e in enumerate(ledger.entradas):
         if e.conta_id == conta.id and e.data <= ref:
             novo(e.data, 0, pos, e.id, EXTRATO_ENTRADA, _juntar(e.descricao, meios[e.meio_id].nome),
-                 credito=_centavos(e.valor))
+                 credito=_centavos(e.valor), corrigivel=e.id not in entradas_estornadas)
 
     entradas_conta = {e.id: e for e in ledger.entradas if e.conta_id == conta.id}
     for pos, estorno in enumerate(ledger.estornos_entrada):
@@ -343,7 +348,8 @@ def _eventos_do_extrato(ledger: domain.Ledger, conta: domain.ContaFinanceira, re
                     novo(ev.data, 2, posev, ev.id, tipo_inf, desc, valor_inf=_centavos(p.valor))
         else:
             pagamentos_comuns[p.id] = p
-            novo(p.data, 3, pos, p.id, tipo, _juntar(quem, ob_desc, meio.nome), debito=_centavos(p.valor))
+            novo(p.data, 3, pos, p.id, tipo, _juntar(quem, ob_desc, meio.nome), debito=_centavos(p.valor),
+                 corrigivel=p.id not in pagamentos_estornados)
 
     for pos, es in enumerate(ledger.estornos):
         p = pagamentos_comuns.get(es.pagamento_id)
@@ -359,10 +365,10 @@ def _eventos_do_extrato(ledger: domain.Ledger, conta: domain.ContaFinanceira, re
         valor = _centavos(t.valor)
         if recebida:
             novo(t.data, 5, pos, t.id, EXTRATO_TRANSFERENCIA_RECEBIDA,
-                 _juntar("De " + contas[t.conta_origem_id], t.observacao), credito=valor)
+                 _juntar("De " + contas[t.conta_origem_id], t.observacao), credito=valor, corrigivel=t.id not in estornos_trf)
         else:
             novo(t.data, 6, pos, t.id, EXTRATO_TRANSFERENCIA_ENVIADA,
-                 _juntar("Para " + contas[t.conta_destino_id], t.observacao), debito=valor)
+                 _juntar("Para " + contas[t.conta_destino_id], t.observacao), debito=valor, corrigivel=t.id not in estornos_trf)
         achado = estornos_trf.get(t.id)
         if achado is not None and achado[1].data <= ref:
             i, et = achado
@@ -800,7 +806,7 @@ class ServicoConsultasFinanceiras:
             entradas += e.credito
             saidas += e.debito
             linhas.append(LinhaExtrato(e.data, e.tipo, e.descricao, e.credito, e.debito, saldo, e.valor_informativo is not None,
-                                       e.valor_informativo, e.origem_id))
+                                       e.valor_informativo, e.origem_id, e.corrigivel))
         _conferir_saldo_do_extrato(saldo, calc.saldo_real(ledger, conta.id, fim, **kw), "final")
         return ExtratoConta(
             conta.id, conta.nome, conta.tipo, conta.ativo, conta.data_abertura, abertura, ref, inicio, fim, anterior,

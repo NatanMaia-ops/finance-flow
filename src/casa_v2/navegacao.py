@@ -388,7 +388,8 @@ class AplicacaoCasaDoLeite:
 
         self.transferencias = PainelTransferencias(page, repo, hoje=hoje, ao_gravar=self.atualizar_consultas)
 
-        self.area_cadastros = AreaCadastros(page, repo, hoje=hoje, ao_alterar=self.atualizar_apos_cadastro)
+        self.area_cadastros = AreaCadastros(page, repo, hoje=hoje, ao_alterar=self.atualizar_apos_cadastro,
+                                            ao_corrigir_lancamento=self._corrigir_lancamento)
         # M4.1/M4.2-D1: com a pasta de backups da sessão, a área Sistema mostra o painel de backup (uma única instância, criada aqui
         # e nunca recriada ao navegar); sem ela (demonstrações, testes de tela isolada) Sistema só informa que não há pasta.
         self.painel_backup = None
@@ -455,9 +456,35 @@ class AplicacaoCasaDoLeite:
         self.page.update()
 
     async def _gerir_pagamento(self, item, modo: str) -> None:
+        self._abrir_gestao_pagamento(item.pagamento_id, modo, f"{item.beneficiario} · {item.valor}")
+        self.page.update()
+
+    def _abrir_gestao_pagamento(self, pagamento_id: str, modo: str, descricao: str) -> None:
         self._recolher_outros_formularios(self.gestao_pagamento)
-        self.gestao_pagamento.abrir_pagamento(item.pagamento_id, modo, f"{item.beneficiario} · {item.valor}")
+        self.gestao_pagamento.abrir_pagamento(pagamento_id, modo, descricao)
         self.financeiro._renderizar_pagamentos()
+
+    async def _corrigir_lancamento(self, acao: str, origem_id: str, resumo: str) -> None:
+        """RC-05: "Corrigir" numa linha do extrato leva ao fluxo de RETIFICAÇÃO que já existe (prévia, motivo, confirmação do saldo
+        negativo e auditoria são os dele): pagamento no Histórico, transferência na sub-aba Transferências e entrada no Histórico.
+        Não há serviço nem regra nova aqui; estornar ou anular continuam nas linhas de Movimentações."""
+        from .interface.consultas import ACAO_ENTRADA, ACAO_PAGAMENTO, ACAO_TRANSFERENCIA
+        from .interface.gestao import RETIFICAR_FORNECEDOR
+        from .interface.transferencias import RETIFICAR
+        from .tela_financeiro import SECAO_TRANSFERENCIA
+        if acao == ACAO_PAGAMENTO:
+            await self.selecionar_modulo(MODULO_MOVIMENTACOES)
+            self._abrir_gestao_pagamento(origem_id, RETIFICAR_FORNECEDOR, resumo)
+        elif acao == ACAO_TRANSFERENCIA:
+            await self.selecionar_modulo(MODULO_MOVIMENTACOES, abrir_historico=False)
+            self.financeiro.mostrar_secao(SECAO_TRANSFERENCIA, "Movimentações")
+            self._abrir_transferencias()
+            self.transferencias.abrir(origem_id, RETIFICAR, resumo)
+        elif acao == ACAO_ENTRADA:
+            await self.selecionar_modulo(MODULO_MOVIMENTACOES)
+            self.financeiro.abrir_correcao_de_entrada(origem_id)
+        else:
+            return
         self.page.update()
 
     async def _abrir_pagamento(self, item) -> None:

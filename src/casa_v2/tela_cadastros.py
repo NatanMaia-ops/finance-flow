@@ -332,7 +332,7 @@ class SecaoCatalogo(_SecaoBase):
 
 
 class SecaoContas(_SecaoBase):
-    def __init__(self, page, repo, *, hoje: Callable[[], date], ao_alterar):
+    def __init__(self, page, repo, *, hoje: Callable[[], date], ao_alterar, ao_corrigir_lancamento=None):
         super().__init__(page, repo, ao_alterar=ao_alterar)
         self._hoje = hoje
         self.adaptador = AdaptadorContas(repo, hoje=hoje)
@@ -352,7 +352,7 @@ class SecaoContas(_SecaoBase):
         self.btn_previa = ft.Button("Ver prévia da abertura", on_click=self.gerar_previa, style=estilo_primario())
         self.btn_confirmar = ft.Button("Confirmar abertura", on_click=self.confirmar, style=estilo_primario(), disabled=True)
         self.btn_salvar = ft.Button("Salvar novo nome", on_click=self.renomear, style=estilo_primario())
-        self.extrato = PainelExtrato(page, repo, hoje=hoje)
+        self.extrato = PainelExtrato(page, repo, hoje=hoje, ao_corrigir=ao_corrigir_lancamento)
         self.btn_extrato = ft.OutlinedButton("Ver extrato", on_click=self.ver_extrato, visible=False)
 
     def _limpar_previa(self) -> None:
@@ -725,11 +725,11 @@ class SecaoMeios:
 class AreaCadastros:
     """Cinco seções em sub-abas, sem repetir a navegação principal. Funcionários é a tela da C1, sem alteração."""
 
-    def __init__(self, page, repo, *, hoje: Callable[[], date], ao_alterar: Callable[[], None]):
+    def __init__(self, page, repo, *, hoje: Callable[[], date], ao_alterar: Callable[[], None], ao_corrigir_lancamento=None):
         self.page = page
         self.fornecedores = SecaoCatalogo(page, repo, "fornecedor", ao_alterar=ao_alterar)
         self.categorias = SecaoCatalogo(page, repo, "categoria", ao_alterar=ao_alterar)
-        self.contas = SecaoContas(page, repo, hoje=hoje, ao_alterar=ao_alterar)
+        self.contas = SecaoContas(page, repo, hoje=hoje, ao_alterar=ao_alterar, ao_corrigir_lancamento=ao_corrigir_lancamento)
         self.meios = SecaoMeios(page, repo, ao_alterar=ao_alterar)
         self.indice = 0
         self.botoes: list[ft.Button] = []

@@ -2,12 +2,13 @@
 
 Sem SQL, sem cálculo e sem regra de dinheiro: tudo vem de ``AdaptadorConsultasFinanceiras.consultar_extrato`` (uma leitura do Ledger por
 consulta, que o serviço já conferiu contra ``calc.saldo_real``). Trocar de página só fatia a lista já lida; o Ledger só é relido ao
-abrir, ao aplicar ou limpar o período e quando Cadastros é recarregado. Somente leitura: sem edição, exclusão nem exportação.
+abrir, ao aplicar ou limpar o período e quando Cadastros é recarregado. Somente leitura: sem edição, exclusão nem exportação. Exceção (RC-05): cada linha de entrada, pagamento ou transferência ainda
+validos oferece "Corrigir", que só leva ao fluxo de retificação que já existe em Movimentações; este painel não corrige nada.
 """
 from __future__ import annotations
 
 from datetime import date
-from typing import Callable
+from typing import Awaitable, Callable
 
 import flet as ft
 
@@ -30,7 +31,7 @@ def _cor_saldo(texto: str) -> str:
     return tema.ALERTA if texto.startswith("-") else tema.TEXTO
 
 
-def _linha(item: LinhaExtratoVisao) -> ft.Container:
+def _linha(item: LinhaExtratoVisao, ao_corrigir: Callable[[str, str, str], Awaitable] | None = None) -> ft.Container:
     """Uma movimentação. O sentido é dito em texto ("Entrada"/"Saída"), com ícone e cor só como reforço."""
     if item.informativa:
         marca = selo(item.tipo, ft.Icons.INFO_OUTLINE, cor=tema.SECUNDARIO, fundo=tema.HOVER)
@@ -50,6 +51,13 @@ def _linha(item: LinhaExtratoVisao) -> ft.Container:
     if item.saida:
         direita.append(ft.Text(f"Saída {item.saida}", weight=PESO_SEMIBOLD, color=tema.ALERTA, text_align=ft.TextAlign.RIGHT))
     direita.append(ft.Text(f"Saldo acumulado {item.saldo}", size=13, color=_cor_saldo(item.saldo), text_align=ft.TextAlign.RIGHT))
+    if item.acao and item.origem_id and ao_corrigir is not None:
+        resumo = " · ".join(t for t in (item.descricao, item.entrada or item.saida) if t)
+
+        async def corrigir(e, acao=item.acao, origem=item.origem_id):
+            await ao_corrigir(acao, origem, resumo)
+        direita.append(ft.OutlinedButton("Corrigir", icon=ft.Icons.EDIT, style=estilo_secundario(), on_click=corrigir,
+                                         tooltip="Dado errado: abre a retificação deste lançamento, com prévia e confirmação"))
     return cartao_interno(ft.ResponsiveRow([
         ft.Column(esquerda, spacing=tokens.ESPACO_XS, col={"xs": 12, "md": 8}),
         ft.Column(direita, spacing=tokens.ESPACO_XS, col={"xs": 12, "md": 4}, horizontal_alignment=ft.CrossAxisAlignment.END),
@@ -57,8 +65,10 @@ def _linha(item: LinhaExtratoVisao) -> ft.Container:
 
 
 class PainelExtrato:
-    def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today):
+    def __init__(self, page, repo, *, hoje: Callable[[], date] = date.today,
+                 ao_corrigir: Callable[[str, str, str], Awaitable] | None = None):
         self.page = page
+        self.ao_corrigir = ao_corrigir          # RC-05: (acao, origem_id, resumo); sem ele o extrato é só consulta
         self.consultas = AdaptadorConsultasFinanceiras(repo, hoje=hoje)
         self.conta_id: str | None = None
         self.aberto = False
@@ -173,7 +183,7 @@ class PainelExtrato:
     def _desenhar_pagina(self) -> None:
         visao = self.extrato
         itens = self.paginador.fatia(visao.linhas) if visao else ()
-        self.lista.controls = [_linha(i) for i in itens]
+        self.lista.controls = [_linha(i, self.ao_corrigir) for i in itens]
         vazio = visao is not None and not visao.linhas
         self.vazio.value = (VAZIO_NO_PERIODO if visao is not None and visao.com_filtro else VAZIO_SEM_MOVIMENTO) if vazio else ""
         self.vazio.visible = vazio

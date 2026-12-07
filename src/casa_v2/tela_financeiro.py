@@ -1115,6 +1115,23 @@ class TelaFinanceiro:
         self._renderizar_paginas()
         self.page.update()
 
+    def abrir_correcao_de_entrada(self, entrada_id: str) -> bool:
+        """RC-05: abre a correção de uma entrada vinda do extrato. Os filtros do Histórico não podem escondê-la: voltam ao padrão."""
+        self.filtro_tipo_beneficiario.value = TIPO_BENEFICIARIO_TODOS
+        self._atualizar_opcoes_beneficiario()
+        self.filtro_beneficiario.value = CHAVE_TODOS
+        self.filtro_conta_historico.value = CHAVE_TODOS
+        self.filtro_hist_inicio.value = self.filtro_hist_fim.value = ""
+        self.garantir_historico()
+        item = next((i for i in self._itens_entradas if i.entrada_id == entrada_id), None)
+        if item is None:
+            self._mensagem_entradas = "Esta entrada não está no histórico. Atualize a tela e tente de novo."
+            self._renderizar_paginas()
+            self.page.update()
+            return False
+        self._abrir_correcao(item)
+        return True
+
     def _mudar_modalidade_correcao(self, _e):
         """A data sugerida acompanha a modalidade: a correção usa hoje; a retificação, a data da entrada original."""
         item = self._correcao_item

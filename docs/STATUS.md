@@ -4,7 +4,7 @@
 
 ## Situação (06/12/2026)
 
-- Branch `feature/fin06b-entradas`, a partir de `e2591f4`, vários commits locais à frente da `main` (`c9d3385`, 04/12/2026); HEAD por `git log`. Sem tags. Sem push. Working tree limpo ao fim da FIN-06B.2 (conferir com `git status`).
+- Branch `feature/fin06b-entradas`, a partir de `e2591f4`, vários commits locais à frente da `main` (`c9d3385`, 04/12/2026); HEAD por `git log`. Sem tags. Sem push. Working tree com o RC-05 ainda **não commitado** (`consultas_financeiras.py`, `interface/consultas.py`, `navegacao.py`, `tela_cadastros.py`, `tela_extrato.py`, `tela_financeiro.py`, `tests/medidas/mutacao.py`, novo `tests/test_rc05_extrato_corrigir.py`, e estes documentos); conferir com `git status`.
 - **Instalado no cliente:** MVP 1.0.2, esquema v1, Web local, em validação operacional; aceite do cliente pendente **[R]**. A `main` contém essa versão e nada além **[V]**.
 - Ponto de corte do próximo release: **não definido**. Depende de confrontar `docs/REQUISITOS.md` com o que existe.
 
@@ -19,11 +19,12 @@
 | Anulações e retificações retroativas (FIN-05B, 05C) | serviço e interface, vínculos | `6008935`, `ec2fdff` **[V]** | `docs/FIN05_GERENCIAMENTO_RETROATIVO.md` |
 | Migração v1 para v2 (FIN-06A), **parcial** | assinatura, leitores v1, esquema v2, cópia e verificação isoladas, verificador B31 integrado às leituras, coordenação B4 isolada | `5a1ab2b` a `86b5dd6` **[V]** | `docs/ESQUEMA.md`; sem documento próprio da FIN-06A |
 | Cancelamento de entrada (FIN-06B.1) | serviço e Flet, com `corrige_id` e domínio evoluído | `e2591f4` **[V]** | `docs/FIN06B_ENTRADAS.md`; pinos em `docs/INVENTARIO.md` |
+| RC-05, Corrigir pelo extrato | linha viva do extrato abre a retificação existente (entrada, pagamento, transferência) | working tree, sem commit **[V]** | este documento |
 | Correção e retificação de entrada (FIN-06B.2) | serviço, tela, 14 mutantes `--fin06b-correcao` | commitada (ver `git log`), revisão independente aprovada com ressalvas **[V]** | `docs/FIN06B_ENTRADAS.md` |
 
 ## Pendências
 
-**Concluída:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo. Próxima: RC-05.
+**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (verificação no fim desta seção; aguarda commit). Próxima: RC-04.
 
 ### Verificação da FIN-06B.2 (06/12/2026, risco alto; sem processo concorrente, estado Git conferido)
 
@@ -33,7 +34,15 @@
 - Revisão independente (subagente somente leitura, sem acesso às conclusões do implementador): **APROVADO COM RESSALVAS, sem bloqueadores**. Ressalvas tratadas: mensagens ao usuário sem tradução ("entrada já estornada", "sem alteração", "anterior à entrada original", "prévia divergente"), agora traduzidas com teste e 4 mutantes; teste de idempotência agora exige `IdempotenciaConflito`. Registradas, não tratadas: o teste do rodapé inspeciona constantes do código (frágil, coberto por `test_fin05c_interface.py`); falta teste do reuso do `operation_id` em erro não obsoleto na tela; legibilidade da variável `igual` em `_analisar_correcao_entrada`.
 - Não executado: regressão completa; oráculo V1; homologação em janela real (a tela foi testada com página simulada); concorrência real entre processos; classificação de vínculos para os tipos novos em `carregar_com_procedencia` e `ServicoVinculosFinanceiros` (hipótese: sem regressão, o cancelamento já usa o mesmo caminho).
 
-**Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 parcial (serviços prontos, falta acionar pelo extrato); RC-04 aprovado (D11), não implementado.
+### Verificação do RC-05 (06/12/2026, risco médio; sem processo concorrente)
+
+- Mudança: `LinhaExtrato.corrigivel` (serviço de consulta marca só entrada, pagamento comum e transferência sem estorno), `LinhaExtratoVisao.acao` e `origem_id` (adaptador), botão "Corrigir" em `tela_extrato.py` e despacho em `navegacao.py` (`_corrigir_lancamento`) para os fluxos existentes: pagamento abre a retificação no Histórico, transferência na sub-aba Transferências, entrada no Histórico com os filtros repostos ao padrão (`TelaFinanceiro.abrir_correcao_de_entrada`). Nenhum serviço, regra, esquema ou arquivo protegido foi alterado.
+- Testes: `tests/test_rc05_extrato_corrigir.py` (10) passam; com os vizinhos afetados (extrato, navegação, cadastros, consultas, histórico, FIN-03, FIN-04, FIN-05C, FIN-06B, esquema e protegidos) **368 passam, 2 puladas** (oráculo V1).
+- Mutação em snapshot isolado, original INTACTO: `--rc05` **17 de 17 mortos**; `--fin06b-correcao` reexecutado (tocou `tela_financeiro.py`): 18 de 18.
+- Não executado: revisão independente (não exigida no risco médio), regressão completa, homologação em janela real (a tela foi testada com página simulada), oráculo V1.
+- Limites: "Corrigir" leva só à retificação; estornar e anular seguem em Movimentações. A conta aberta em Cadastros relê o extrato ao voltar a Cadastros (não há atualização em tempo real).
+
+**Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 implementado, aguardando commit; RC-04 aprovado (D11), não implementado.
 
 **Roadmap já decidido, sujeito ao corte do release** (`docs/FIN05_GERENCIAMENTO_RETROATIVO.md` §9):
 - FIN-06A: integrar a migração ao fluxo real de atualização, compatibilidade de backups v1 e downgrade assistido (a 1.0.2 recusa banco v2).
@@ -55,9 +64,8 @@
 
 Ordem aprovada (D12), cada passo com a verificação do seu risco:
 
-1. **RC-05:** ação "Corrigir" em cada linha do extrato, despachando por tipo e `origem_id` para os fluxos existentes de pagamento de fornecedor e de funcionário, transferência e entrada, sem serviço novo. Risco médio: testes direcionados e homologação do fluxo.
-2. **RC-04 (D11):** `ServicoContasFinanceiras.corrigir_saldo_inicial` com prévia selada do impacto (`avaliar_contas` desde a abertura), motivo, confirmação de saldo negativo, auditoria com valor anterior e novo, sem mover `data_abertura`. Risco alto: direcionados, mutação isolada, hashes e drift, revisão independente. Viabilidade validada por leitura: o domínio só confere o formato do valor, a tabela `conta` não é imutável e `renomear_conta` já usa o mesmo caminho de atualização; pendente confirmar em teste que nenhuma verificação compara o saldo com a operação de abertura.
-3. Definir o ponto de corte do release (E6), com regressão completa antes de qualquer merge.
+1. **RC-04 (D11):** `ServicoContasFinanceiras.corrigir_saldo_inicial` com prévia selada do impacto (`avaliar_contas` desde a abertura), motivo, confirmação de saldo negativo, auditoria com valor anterior e novo, sem mover `data_abertura`. Risco alto: direcionados, mutação isolada, hashes e drift, revisão independente. Viabilidade validada por leitura: o domínio só confere o formato do valor, a tabela `conta` não é imutável e `renomear_conta` já usa o mesmo caminho de atualização; pendente confirmar em teste que nenhuma verificação compara o saldo com a operação de abertura.
+2. Definir o ponto de corte do release (E6), com regressão completa antes de qualquer merge.
 
 ## Resíduos locais (não versionados)
 

@@ -1493,6 +1493,31 @@ MUTACOES_ENTRADA_CORRECAO = [
     ("C17 correcao sem alteracao sem traducao propria", MSG06, '("entrada: correcao sem alteracao", ', '("entrada: correcao sem alteracao XX", ', T_COR),
     ("C18 data anterior a original sem traducao propria", MSG06, '("correcao de entrada: anterior a data da entrada original", ', '("correcao de entrada: anterior a data da entrada original XX", ', T_COR),
 ]
+CF_RC = RAIZ / "src" / "casa_v2" / "aplicacao" / "consultas_financeiras.py"
+IC_RC = RAIZ / "src" / "casa_v2" / "interface" / "consultas.py"
+TE_RC = RAIZ / "src" / "casa_v2" / "tela_extrato.py"
+TC_RC = RAIZ / "src" / "casa_v2" / "tela_cadastros.py"
+NAV_RC = RAIZ / "src" / "casa_v2" / "navegacao.py"
+T_RC = ["tests/test_rc05_extrato_corrigir.py"]
+MUTACOES_RC05 = [
+    ("R1 entrada estornada continua corrigivel", CF_RC, 'corrigivel=e.id not in entradas_estornadas)', 'corrigivel=True)', T_RC),
+    ("R2 pagamento estornado continua corrigivel", CF_RC, 'corrigivel=p.id not in pagamentos_estornados)', 'corrigivel=True)', T_RC),
+    ("R3 transferencia recebida estornada corrigivel", CF_RC, 'credito=valor, corrigivel=t.id not in estornos_trf)', 'credito=valor, corrigivel=True)', T_RC),
+    ("R4 transferencia enviada estornada corrigivel", CF_RC, 'debito=valor, corrigivel=t.id not in estornos_trf)', 'debito=valor, corrigivel=True)', T_RC),
+    ("R5 adaptador ignora corrigivel", IC_RC, 'if l.corrigivel and not l.informativa else ""', 'if not l.informativa else ""', T_RC),
+    ("R6 pagamento de funcionario sem acao", IC_RC, 'cf.EXTRATO_PAGAMENTO_FUNCIONARIO: ACAO_PAGAMENTO,', 'cf.EXTRATO_PAGAMENTO_FUNCIONARIO: "",', T_RC),
+    ("R7 transferencia recebida sem acao", IC_RC, 'cf.EXTRATO_TRANSFERENCIA_RECEBIDA: ACAO_TRANSFERENCIA,', 'cf.EXTRATO_TRANSFERENCIA_RECEBIDA: "",', T_RC),
+    ("R8 botao sem destino", TE_RC, 'if item.acao and item.origem_id and ao_corrigir is not None:', 'if item.acao and item.origem_id:', T_RC),
+    ("R9 extrato nao repassa o destino", TC_RC, 'PainelExtrato(page, repo, hoje=hoje, ao_corrigir=ao_corrigir_lancamento)', 'PainelExtrato(page, repo, hoje=hoje, ao_corrigir=None)', T_RC),
+    ("R10 area nao repassa o destino", TC_RC, 'ao_alterar=ao_alterar, ao_corrigir_lancamento=ao_corrigir_lancamento)', 'ao_alterar=ao_alterar, ao_corrigir_lancamento=None)', T_RC),
+    ("R11 aplicacao nao liga o destino", NAV_RC, 'ao_corrigir_lancamento=self._corrigir_lancamento)', 'ao_corrigir_lancamento=None)', T_RC),
+    ("R12 pagamento abre outro modo", NAV_RC, 'self._abrir_gestao_pagamento(origem_id, RETIFICAR_FORNECEDOR, resumo)', 'self._abrir_gestao_pagamento(origem_id, "estornar_fornecedor", resumo)', T_RC),
+    ("R13 transferencia sem sub-aba", NAV_RC, 'self.financeiro.mostrar_secao(SECAO_TRANSFERENCIA, "Movimentações")\n            self._abrir_transferencias()', 'self._abrir_transferencias()', T_RC),
+    ("R14 transferencia abre outro modo", NAV_RC, 'self.transferencias.abrir(origem_id, RETIFICAR, resumo)', 'self.transferencias.abrir(origem_id, "estornar", resumo)', T_RC),
+    ("R15 entrada nao limpa o periodo", TELA06, 'self.filtro_hist_inicio.value = self.filtro_hist_fim.value = ""\n        self.garantir_historico()\n        item = next(', 'self.garantir_historico()\n        item = next(', T_RC),
+    ("R16 entrada nao limpa a conta", TELA06, 'self.filtro_conta_historico.value = CHAVE_TODOS\n        self.filtro_hist_inicio.value = self.filtro_hist_fim.value = ""', 'self.filtro_hist_inicio.value = self.filtro_hist_fim.value = ""', T_RC),
+    ("R17 entrada inexistente abre painel", TELA06, 'if item is None:\n            self._mensagem_entradas = "Esta entrada', 'if False:\n            self._mensagem_entradas = "Esta entrada', T_RC),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1732,6 +1757,7 @@ def main():
     conjuntos["--fin06a-b4-r"] = MUTACOES_B4_R
     conjuntos["--fin06b-cancelamento"] = MUTACOES_ENTRADA_CANCELAMENTO
     conjuntos["--fin06b-correcao"] = MUTACOES_ENTRADA_CORRECAO
+    conjuntos["--rc05"] = MUTACOES_RC05
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:
