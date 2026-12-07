@@ -19,17 +19,33 @@ RC-01 a RC-05 (extrato da conta, saldo inicial, movimentações, corrigir saldo 
 | Instalação assistida | `web_local/LEIA-ME_INSTALACAO.md` (copiado para a raiz do pacote) | atualizado para 1.1.0, com a atualização do banco e o aviso de retorno |
 | Manual do operador | `web_local/MANUAL_OPERADOR_1_1.md` | novo; vai no pacote porque `montar_pacote.py` copia `web_local` |
 | Aviso de licenças | `web_local/licencas/` | versão do software atualizada; ver seção 5 |
+| Roteiro de máquina limpa | `docs/ROTEIRO_MAQUINA_LIMPA_1_1.md` | novo; instalação, atalho, RC-01 a RC-05, backup e restauração V2 e atualização; **não executado** em máquina limpa |
 | Retorno manual à 1.0.2 | `docs/RETORNO_MANUAL_1_0_2.md` | **suporte, fora do pacote** (não montado pelo `montar_pacote.py`); entregar ao responsável que dará o suporte |
 
 ## 4. Dependências
 
 `web_local/requirements-web.txt` e `requirements-ui.txt` **não mudaram desde a 1.0.2** (comparação com o commit `5b73f11`: mesmas versões; 28 pacotes com hash, conferido por `test_requirements_web_fixa_versao_e_hash_em_todos_os_pacotes`). O Python segue 3.14.7 de 64 bits.
 
-## 5. Licenças
+## 5. Licenças: decisão que motivou o Flet Web local e conformidade do pacote candidato
 
-- O inventário de `web_local/licencas/INVENTARIO.md` vale para a 1.1.0 porque as dependências são as mesmas (seção 4). Mudou só o número do software no aviso.
-- Continua válido: sem componente LGPL, GPL ou AGPL na instalação Web; MPL-2.0 só em certifi, Pyodide e componentes citados, com fontes indicadas.
-- **Pendente (responsável):** o texto final ao cliente e a oferta de fontes MPL são decisão do responsável; o inventário é técnico, não parecer jurídico (`web_local/licencas/LEIA-ME.md`). A licença do próprio Casa do Leite não está definida no repositório.
+**Decisão e origem (recuperada em 07/12/2026).** O que está escrito: P1 em `docs/DECISOES.md` (origem R, sem data: distribuição oficial Web local; Desktop só referência) e a mudança de `CLAUDE.md` e `README.md` em `2ca1afb` (03/12/2026), que acrescenta "Registrar as ressalvas de licenciamento e distribuição" (`docs/HISTORICO.md` e `docs/STATUS.md`). **O motivo não está registrado em uma decisão própria**; a reconstrução abaixo é inferência das evidências em `C:\Projetos\Casa-do-Leite-V2-evidencias\` e **precisa de confirmação do responsável**:
+
+- O caminho Desktop empacotado (M4.3 e M4.4: executável candidato e instalador Inno Setup 7.1.1) deixou obrigações abertas: o parecer `M4-4A-INSTALADOR\PARECER-M44A.md` registra que "completude e obrigações dos componentes nativos (inclusive OpenSSL e SQLite) precisam de revisão antes da distribuição", que "não há autorização para distribuição comercial", que a licença do Inno exige licença comercial para quem se enquadre na definição do fornecedor, e que o instalador não era assinado.
+- O `flet-desktop` traria a libmpv (componente LGPL) e redistribuiria o runtime nativo (Flutter, OpenSSL, SQLite); a distribuição Web local não instala o `flet-desktop`, não redistribui Python, OpenSSL nem SQLite (o cliente instala o Python oficial; as dependências vêm do PyPI no ato da instalação) e dispensa instalador e assinatura. O achado da libmpv está em `web_local/licencas/LEIA-ME.md`.
+
+**Conformidade do pacote candidato (verificada em 07/12/2026 na instalação de laboratório, não é parecer jurídico):**
+
+| Obrigação | Verificação | Resultado |
+|---|---|---|
+| Texto de licença e aviso de cada pacote distribuído | 28 de 28 pacotes de `requirements-web.txt` com pasta de licença não vazia em `licencas/pacotes`; `INVENTARIO.md` com a versão de cada um | atende |
+| Versões do inventário = versões instaladas | `pip list` da instalação x `requirements-web.txt`: 28 iguais, nenhum a mais | atende |
+| NOTICES do cliente Web do Flet | `pacotes/flet-web-1.1.2/NOTICES` presente no pacote | atende |
+| MPL-2.0 (certifi, Pyodide, micropip, pacotes Dart): texto e indicação das fontes | `mpl-2.0/MPL-2.0.txt`, `FONTES-MPL.md`, `pyodide-314.0.7/ORIGEM.md` presentes; componentes não modificados (declaração do inventário, comparação por SHA-256 do Pyodide registrada lá; não reauditada) | atende, com a ressalva de não reauditoria |
+| Sem LGPL, GPL ou AGPL | `flet_desktop` não importável na instalação; nenhum arquivo `*mpv*` nem `ffmpeg*` no ambiente virtual | atende |
+| Redistribuição de Python, OpenSSL, SQLite | o pacote leva só `src/casa_v2`, `web_local` e licenças; o Python é o oficial do cliente | não se aplica |
+| Aviso ao cliente com o fornecedor e a versão | `AVISO-LICENCAS-CLIENTE.md` com a versão 1.1.0 | atende |
+
+**Conclusão:** nas obrigações documentadas e verificáveis tecnicamente, o pacote candidato atende. **Pendências do responsável:** (1) confirmar o motivo reconstruído e, se quiser, registrá-lo como decisão própria; (2) o texto final ao cliente e a oferta de fontes MPL (o inventário é técnico, não parecer jurídico); (3) a licença do próprio Casa do Leite não está definida (o `README.md` diz só "distribuição privada; a disponibilização do código-fonte não implica autorização de redistribuição"); (4) revisar a completude dos NOTICES se a distribuição passar a ser comercial.
 
 ## 6. Checklist de montagem (exige autorização; nada abaixo foi executado)
 
