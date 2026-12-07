@@ -330,7 +330,8 @@ class ServicoContasFinanceiras:
             if (previa.saldo_anterior_centavos != anterior or previa.contas != contas
                     or previa.exige_confirmacao != exige or previa.token != token_atual):
                 raise domain.ValidationError("previa: divergente da operacao")
-            if exige and (not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, token_atual)):
+            confirmado = isinstance(confirmacao, str) and hmac.compare_digest(confirmacao.encode("utf-8"), token_atual.encode("utf-8"))
+            if exige and not confirmado:
                 raise ConfirmacaoDeSaldoNegativoInvalida("correcao do saldo inicial exige confirmacao de saldo negativo")
             nova = replace(antiga, saldo_abertura=decimal_de_centavos(pedido["saldo_novo_centavos"]))
             return self._trocar(ledger, nova), {

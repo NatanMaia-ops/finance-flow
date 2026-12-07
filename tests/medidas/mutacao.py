@@ -1525,8 +1525,8 @@ MUTACOES_RC04 = [
     ("K2 janela comeca em hoje", CF_RC4, 'avaliar_contas(ledger, projetado, hoje, antiga.data_abertura, (conta_id,))', 'avaliar_contas(ledger, projetado, hoje, hoje, (conta_id,))', T_RC4),
     ("K3 confirma so pelo saldo de hoje", CF_RC4, 'exige = contas[0].hoje_depois < 0 or pior is not None', 'exige = contas[0].hoje_depois < 0', T_RC4),
     ("K4 nunca exige confirmacao", CF_RC4, 'exige = contas[0].hoje_depois < 0 or pior is not None', 'exige = False', T_RC4),
-    ("K5 confirmacao ignorada", CF_RC4, 'if exige and (not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, token_atual)):', 'if False:', T_RC4),
-    ("K6 qualquer texto confirma", CF_RC4, 'if exige and (not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, token_atual)):', 'if exige and not isinstance(confirmacao, str):', T_RC4),
+    ("K5 confirmacao ignorada", CF_RC4, 'if exige and not confirmado:', 'if False:', T_RC4),
+    ("K6 qualquer texto confirma", CF_RC4, 'confirmado = isinstance(confirmacao, str) and hmac.compare_digest(confirmacao.encode("utf-8"), token_atual.encode("utf-8"))', 'confirmado = isinstance(confirmacao, str)', T_RC4),
     ("K7 previa sem conferir saldo anterior", CF_RC4, 'if (previa.saldo_anterior_centavos != anterior or previa.contas != contas', 'if (previa.contas != contas', T_RC4),
     ("K8 previa sem conferir contas", CF_RC4, 'or previa.contas != contas', 'or False', T_RC4),
     ("K9 previa sem conferir exigencia", CF_RC4, 'or previa.exige_confirmacao != exige or previa.token != token_atual)', 'or previa.token != token_atual)', T_RC4),
@@ -1539,6 +1539,9 @@ MUTACOES_RC04 = [
     ("K16 tipo de auditoria trocado", CF_RC4, 'tipo_op = "corrigir_saldo_inicial_conta"', 'tipo_op = "renomear_conta_financeira"', T_RC4),
     ("K17 nao grava o novo saldo", CF_RC4, 'nova = replace(antiga, saldo_abertura=decimal_de_centavos(pedido["saldo_novo_centavos"]))', 'nova = antiga', T_RC4),
     ("K18 sem precondicao de revisao", CF_RC4, 'esperado_revisao=esperado, esperado_cabeca=cabeca)', 'esperado_revisao=None, esperado_cabeca=None)', T_RC4),
+    ("K19 confirmacao nao ascii vira erro cru", CF_RC4, 'hmac.compare_digest(confirmacao.encode("utf-8"), token_atual.encode("utf-8"))', 'hmac.compare_digest(confirmacao, token_atual)', T_RC4),
+    ("K20 confirma so pelo pior saldo criado", CF_RC4, 'exige = contas[0].hoje_depois < 0 or pior is not None', 'exige = pior is not None', T_RC4),
+    ("K21 correcao vira cadastral e passa na pendencia", CF_RC4, 'tipo_op = "corrigir_saldo_inicial_conta"', 'tipo_op = "alterar_situacao_conta_financeira"', T_RC4),
 ]
 TC_RC4 = RAIZ / "src" / "casa_v2" / "tela_cadastros.py"
 IC_RC4 = RAIZ / "src" / "casa_v2" / "interface" / "cadastros.py"

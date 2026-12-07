@@ -166,3 +166,65 @@ def test_conta_inativa_pode_ter_o_saldo_corrigido_sem_reativar(repo):
     svc.corrigir_saldo_inicial(operation_id=op(11), previa=previa)
     conta = next(c for c in repo.carregar().ledger.contas if c.id == cid)
     assert conta.saldo_abertura == Decimal("450000.00") and conta.ativo is False
+
+
+def test_confirmacao_nao_ascii_e_recusada_como_confirmacao_invalida(repo):
+    svc, cid = _cenario(repo)
+    previa = svc.previa_correcao_saldo_inicial(conta_id=cid, saldo_novo_centavos=100_000_00, motivo="m")
+    for ruim in ("é" * 64, "ç"):
+        with pytest.raises(ConfirmacaoDeSaldoNegativoInvalida):
+            svc.corrigir_saldo_inicial(operation_id=op(12), previa=previa, confirmacao=ruim)
+    assert _saldo(repo, cid) == Decimal("300000.00")
+
+
+def test_melhorar_negativo_que_continua_negativo_ainda_exige_confirmacao(repo):
+    svc, cid = _cenario(repo)
+    p1 = svc.previa_correcao_saldo_inicial(conta_id=cid, saldo_novo_centavos=100_000_00, motivo="m")
+    svc.corrigir_saldo_inicial(operation_id=op(13), previa=p1, confirmacao=p1.token)
+    p2 = svc.previa_correcao_saldo_inicial(conta_id=cid, saldo_novo_centavos=150_000_00, motivo="m")
+    assert p2.contas[0].hoje_antes == -100_000_00 and p2.contas[0].hoje_depois == -50_000_00
+    assert p2.contas[0].ocorrencias == 0 and p2.exige_confirmacao and p2.token       # conservador: segue negativo
+    p3 = svc.previa_correcao_saldo_inicial(conta_id=cid, saldo_novo_centavos=250_000_00, motivo="m")
+    assert not p3.exige_confirmacao and p3.token is None                              # saiu do negativo
+
+
+def test_transferencia_posterior_define_o_pior_saldo_e_a_outra_conta_nao_muda(repo):
+    from casa_v2.aplicacao.transferencias import ServicoTransferencias
+    svc, cid = _cenario(repo)
+    outra = g.uid("conta0")
+    tf = ServicoTransferencias(repo, hoje=lambda: HOJE)
+    pt = tf.previa_registro(conta_origem_id=cid, conta_destino_id=outra, data=date(2026, 2, 5), valor_centavos=250_000_00)
+    tf.confirmar(operation_id=op(14), previa=pt, confirmacao=pt.token_confirmacao)
+    antes_outra = _saldo(repo, outra)
+    previa = svc.previa_correcao_saldo_inicial(conta_id=cid, saldo_novo_centavos=100_000_00, motivo="m")
+    c = previa.contas[0]
+    assert previa.exige_confirmacao and c.hoje_depois == -350_000_00
+    assert (c.pior_data, c.pior_depois) == (date(2026, 2, 5), -350_000_00) and c.ocorrencias >= 2
+    svc.corrigir_saldo_inicial(operation_id=op(15), previa=previa, confirmacao=previa.token)
+    assert _saldo(repo, outra) == antes_outra                                          # só a conta corrigida muda
+
+
+def test_correcao_bloqueada_durante_historia_pendente_e_volta_apos_liberacao(tmp_path, relogio):
+    from casa_v2.aplicacao.recuperacao import ServicoRecuperacao
+    from casa_v2.persistencia.backup import criar_backup, restaurar_backup
+    from casa_v2.persistencia.repositorio import HistoriaPendente
+    b = tmp_path / "pend.sqlite"
+    with RepositorioSqlite.criar(b, data_corte=date(2026, 1, 1), relogio=relogio) as r:
+        svc, cid = _cenario(r)
+        manifesto = criar_backup(r, tmp_path / "bkp", relogio=relogio)
+    dest = tmp_path / "dest" / "v2.sqlite"
+    dest.parent.mkdir()
+    dest.write_bytes(b"nao e sqlite")
+    restaurar_backup(manifesto, dest, autorizado=True, aceita_historia_indeterminada=True, relogio=relogio)
+    with RepositorioSqlite.abrir(dest, relogio=relogio) as rp:
+        sp = ServicoContasFinanceiras(rp, hoje=lambda: HOJE)
+        previa = sp.previa_correcao_saldo_inicial(conta_id=cid, saldo_novo_centavos=400_000_00, motivo="m")
+        with pytest.raises(HistoriaPendente):
+            sp.corrigir_saldo_inicial(operation_id=op(16), previa=previa)
+        assert next(c for c in rp.carregar().ledger.contas if c.id == cid).saldo_abertura == Decimal("500000.00")
+        s = ServicoRecuperacao(rp).situacao()
+        ServicoRecuperacao(rp).liberar_historia_indeterminada(
+            operation_id=op(17), responsavel="Admin", justificativa="Conferido", confirmo=True,
+            esperado_revisao=s.revisao, esperado_cabeca=s.cabeca)
+        previa = sp.previa_correcao_saldo_inicial(conta_id=cid, saldo_novo_centavos=400_000_00, motivo="m")
+        assert not sp.corrigir_saldo_inicial(operation_id=op(16), previa=previa).replay
