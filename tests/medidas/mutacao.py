@@ -1589,6 +1589,27 @@ MUTACOES_FIN06A_MIGRADOR = [
     ("G21 historico alterado aceito", MC_F6, 'if digest_por_versao(projetado, 1) != f0.digest_v1 or hash_de_linhas_v1(con) != dict(f0.hash_por_tabela):', 'if False:', T_F6),
     ("G22 candidata declarada promovivel", MC_F6, '        return False', '        return True', T_F6),
 ]
+MP_F6 = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_promocao.py"
+T_F6P = ["tests/test_fin06a_promocao.py"]
+MUTACOES_FIN06A_PROMOCAO = [
+    ("P1 candidata de tipo ou estado invalido aceita", MP_F6, 'if not isinstance(candidata, CandidataV2) or candidata.estado != ESTADO_CANDIDATA:', 'if False:', T_F6P),
+    ("P2 arquivo da candidata nao conferido", MP_F6, 'if cand.name != NOME_CANDIDATA or not cand.is_file() or cand.is_symlink():', 'if not cand.is_file():', T_F6P),
+    ("P3 candidata alterada depois de conferida aceita", MP_F6, 'if auxiliares_presentes(cand) or _sha256(cand) != candidata.sha256:', 'if False:', T_F6P),
+    ("P4 F0 nao revalidado sob B4", MP_F6, 'coord.revalidar_f0(destino, manifesto, f0)', 'pass', T_F6P),
+    ("P5 preparo pendente sobrescrito", MP_F6, 'raise PromocaoRecusada("ha um preparo de promocao anterior pendente; resolva-o antes")', 'pass', T_F6P),
+    ("P6 marco da candidata preparada nao conferido", MP_F6, 'if sha_preparo != candidata.sha256 or _verificar_leitura(preparo, f0) != candidata.marco:', 'if sha_preparo != candidata.sha256:', T_F6P),
+    ("P7 banco que mudou depois da revalidacao aceito", MP_F6, 'if sha_anterior != f0.sha256_origem:', 'if False:', T_F6P),
+    ("P8 testemunha antiga nao preservada", MP_F6, '_copiar_verificado(marco_arquivo, testemunha_anterior)', 'pass', T_F6P),
+    ("P9 auxiliares do destino ignorados", MP_F6, 'raise PromocaoRecusada("o banco de destino tem arquivos auxiliares: nada foi substituido")', 'pass', T_F6P),
+    ("P10 troca nao feita", MP_F6, '_substituir(preparo, destino)                                   # a única troca de arquivo', 'pass', T_F6P),
+    ("P11 testemunha nova nao gravada", MP_F6, 'testemunha.gravar(destino, candidata.marco)', 'pass', T_F6P),
+    ("P12 banco promovido divergente aceito", MP_F6, 'raise PromocaoRecusada("o banco promovido nao confere com a candidata")', 'pass', T_F6P),
+    ("P13 banco novo nao guardado na reversao", MP_F6, '_copiar_verificado(destino, pasta / f"{marca}-reversao-{destino.name}")      # o banco novo também fica guardado', 'pass', T_F6P),
+    ("P14 testemunha antiga nao restaurada", MP_F6, '_copiar_sobre(testemunha_anterior, marco_arquivo)', 'pass', T_F6P),
+    ("P15 testemunha nova nao preservada na reversao", MP_F6, 'os.replace(marco_arquivo, pasta / f"{marca}-reversao-{marco_arquivo.name}")', 'pass', T_F6P),
+    ("P16 causa da reversao perdida", MP_F6, 'o banco antigo foi restaurado") from falha', 'o banco antigo foi restaurado")', T_F6P),
+    ("P17 erro de preparo escapa sem traducao", MP_F6, 'except (RepositorioError, OSError) as exc:', 'except OSError as exc:', T_F6P),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1832,6 +1853,7 @@ def main():
     conjuntos["--rc04"] = MUTACOES_RC04
     conjuntos["--rc04-tela"] = MUTACOES_RC04_TELA
     conjuntos["--fin06a-migrador"] = MUTACOES_FIN06A_MIGRADOR
+    conjuntos["--fin06a-promocao"] = MUTACOES_FIN06A_PROMOCAO
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:

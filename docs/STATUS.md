@@ -63,6 +63,14 @@
 - Depois dos ajustes: `test_fin06a_migrador_candidata.py` 43 passam; com os vizinhos (FIN-06A, protegidos e drift, esquema, backup, restauração, histórico, repositório, guardas): **987 passam, 3 puladas**; `--fin06a-migrador` **22 de 22 mortos**, original intacto.
 - Não executado: revisão independente (exigida no risco alto), regressão completa, promoção, integração na abertura, backups v1 e downgrade (passos 2 a 5), homologação.
 
+### Verificação da FIN-06A, passo 2: promoção atômica (06/12/2026, risco alto; sem processo concorrente)
+
+- Mudança: `persistencia/migracao_promocao.py` (`promover_candidata`). Sob L1 e L2 (`CoordenacaoB4`): revalida F0 (origem e backup iguais ao verificado), prepara uma cópia verificada da candidata ao lado do banco (`financeiro.sqlite3.candidata-v2`), confere sha256 e marco, preserva em `anteriores/` uma cópia verificada do banco antigo e da testemunha dele, faz a única troca de arquivo, grava a testemunha da candidata e abre o resultado para conferir. Falha antes da troca: banco intacto (`PromocaoRecusada`). Falha depois: reversão a partir da cópia preservada, banco novo e auxiliares guardados em `anteriores/`, `PromocaoRevertida`; se a reversão não se confirma, `PromocaoIncerta` com o caminho do antigo. Nada é apagado exceto o próprio arquivo de preparo temporário. Reaproveita `_copiar_verificado`, `_substituir` e `_preservar_auxiliares` de `backup.py` e `CoordenacaoB4`. Não decide quando atualizar (D15.1: passo 3). Núcleo protegido intacto.
+- Testes: `tests/test_fin06a_promocao.py` (41 mais 1 pulado, vazio e histórico) passam; com os vizinhos (FIN-06A, protegidos e drift, esquema, backup, restauração, histórico, repositório, guardas) **1028 passam, 4 puladas**. O código foi escrito junto com os testes; a prova é a mutação.
+- Mutação em snapshot isolado, original INTACTO: `--fin06a-promocao` **17 de 17 mortos**.
+- Observação: a abertura da candidata pelo repositório coloca o banco em WAL (estado normal da V2); a promoção em si não deixa `-wal` nem `-shm`.
+- Não executado: revisão independente (exigida no risco alto), integração na abertura e tela (passo 3), backups v1 (4), downgrade (5), regressão completa, homologação em janela real, queda de energia durante a troca (limite de `docs/GARANTIAS.md`).
+
 **Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 commitado (`2ed5882`); RC-04 com serviço pronto e sem tela, aguardando revisão independente.
 
 **Roadmap já decidido, sujeito ao corte do release** (`docs/FIN05_GERENCIAMENTO_RETROATIVO.md` §9):

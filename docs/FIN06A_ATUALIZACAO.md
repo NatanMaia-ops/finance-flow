@@ -1,6 +1,6 @@
 # FIN-06A: atualização segura do banco (esquema 1 para 2)
 
-Estado (06/12/2026): desenho aprovado (D15); passo 1 em implementação. Regras gerais: `CLAUDE.md`. Limites do SQLite: `docs/GARANTIAS.md`.
+Estado (06/12/2026): desenho aprovado (D15); passo 1 commitado e revisado; passo 2 implementado, aguardando revisão independente. Regras gerais: `CLAUDE.md`. Limites do SQLite: `docs/GARANTIAS.md`.
 
 ## Decisões do responsável (D15)
 
