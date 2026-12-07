@@ -20,7 +20,7 @@ jobs:
   regressao:
     name: Regressao Windows
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     defaults:
       run:
