@@ -102,7 +102,7 @@
 
 ## Baseline de testes
 
-Última regressão completa **[V]**, 06/12/2026, pelo validador (`scripts/validar.py --modo completo`), HEAD `68a60d6`: **3188 aprovados e 5 pulados**, saída 0, 386 s, núcleo protegido e estado final PASS. Pulados: 4 do oráculo V1 (`CDL_ENGINE_ROOT` ausente) e 1 de `test_fin06a_s44c_b31.py:86` ("fixture vazia sem operação anterior"; hipótese: já existia na FIN-06A, não verificado se é novo). Baseline anterior: 2340 aprovados e 4 pulados em `cd67d0f`; a diferença de 848 aprovados é dos testes das etapas FIN-05B a RC-04 (não reconciliada teste a teste). Durante a execução editei só `docs/REQUISITOS.md`, que nenhum teste lê.
+Última regressão completa **[V]**, 07/12/2026, pelo validador (`scripts/validar.py --modo completo`), HEAD `42f2838` (FIN-06A, passo 3, com a guarda de L1): **3355 aprovados e 6 pulados**, saída 0, 479 s, núcleo protegido e estado final PASS, árvore limpa. Pulados: 4 do oráculo V1 (`CDL_ENGINE_ROOT` ausente), 1 de `test_fin06a_promocao.py:96` ("o banco vazio não tem testemunha") e 1 de `test_fin06a_s44c_b31.py:86`. A diferença de +167 aprovados sobre a baseline anterior vem dos testes da FIN-06A (não reconciliada teste a teste). Baseline anterior, 06/12/2026, HEAD `68a60d6`: **3188 aprovados e 5 pulados**, saída 0, 386 s, núcleo protegido e estado final PASS. Pulados: 4 do oráculo V1 (`CDL_ENGINE_ROOT` ausente) e 1 de `test_fin06a_s44c_b31.py:86` ("fixture vazia sem operação anterior"; hipótese: já existia na FIN-06A, não verificado se é novo). Baseline anterior: 2340 aprovados e 4 pulados em `cd67d0f`; a diferença de 848 aprovados é dos testes das etapas FIN-05B a RC-04 (não reconciliada teste a teste). Durante a execução editei só `docs/REQUISITOS.md`, que nenhum teste lê.
 
 ## Próxima ação
 
