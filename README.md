@@ -2,14 +2,14 @@
 
 Sistema de gestão financeira rural desenvolvido para operação local, com foco em simplicidade, integridade financeira e segurança operacional.
 
-**Versão instalada:** 1.0.2 (`main`)
-**Candidata:** 1.1.0, na branch `release/1.1-preparacao`; ainda não mesclada, sem tag e não entregue ao cliente (ver [docs/RELEASE_1_1.md](docs/RELEASE_1_1.md)).
+**Versão do repositório:** 1.1.0 (`main`, candidata validada; sem tag e ainda não entregue ao cliente; ver [docs/RELEASE_1_1.md](docs/RELEASE_1_1.md)).
+**Versão instalada no cliente:** 1.0.2. A atualização para a 1.1.0 ainda não foi feita e depende de backup verificado e fora do computador.
 **Estado:** MVP instalado no ambiente do cliente, em validação operacional. O estado atual, o roadmap e as pendências estão em [docs/STATUS.md](docs/STATUS.md).
 **Distribuição:** privada.
 
 ## Funcionalidades da versão 1.0.2
 
-Funcionalidades posteriores (estornos, correções, transferências, retificações retroativas, migração de esquema) estão em branches de trabalho, fora da `main`; ver [docs/STATUS.md](docs/STATUS.md). Requisitos do cliente: [docs/REQUISITOS.md](docs/REQUISITOS.md).
+A versão 1.1.0 acrescenta, sobre a lista abaixo: extrato por conta, saldo inicial e movimentações, correção do saldo inicial e das movimentações pelo extrato, estornos, correções e retificações, transferências entre contas e atualização do banco do esquema 1 para o 2 com backup verificado (retorno à 1.0.2 só manual, `docs/RETORNO_MANUAL_1_0_2.md`). Estado e pendências: [docs/STATUS.md](docs/STATUS.md). Requisitos do cliente: [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 - Painel de posição financeira.
 - Controle de caixas e contas bancárias.
