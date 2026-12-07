@@ -1518,6 +1518,28 @@ MUTACOES_RC05 = [
     ("R16 entrada nao limpa a conta", TELA06, 'self.filtro_conta_historico.value = CHAVE_TODOS\n        self.filtro_hist_inicio.value = self.filtro_hist_fim.value = ""', 'self.filtro_hist_inicio.value = self.filtro_hist_fim.value = ""', T_RC),
     ("R17 entrada inexistente abre painel", TELA06, 'if item is None:\n            self._mensagem_entradas = "Esta entrada', 'if False:\n            self._mensagem_entradas = "Esta entrada', T_RC),
 ]
+CF_RC4 = RAIZ / "src" / "casa_v2" / "aplicacao" / "contas_financeiras.py"
+T_RC4 = ["tests/test_rc04_saldo_inicial.py"]
+MUTACOES_RC04 = [
+    ("K1 aceita saldo igual ao atual", CF_RC4, 'if saldo_novo == anterior:', 'if False:', T_RC4),
+    ("K2 janela comeca em hoje", CF_RC4, 'avaliar_contas(ledger, projetado, hoje, antiga.data_abertura, (conta_id,))', 'avaliar_contas(ledger, projetado, hoje, hoje, (conta_id,))', T_RC4),
+    ("K3 confirma so pelo saldo de hoje", CF_RC4, 'exige = contas[0].hoje_depois < 0 or pior is not None', 'exige = contas[0].hoje_depois < 0', T_RC4),
+    ("K4 nunca exige confirmacao", CF_RC4, 'exige = contas[0].hoje_depois < 0 or pior is not None', 'exige = False', T_RC4),
+    ("K5 confirmacao ignorada", CF_RC4, 'if exige and (not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, token_atual)):', 'if False:', T_RC4),
+    ("K6 qualquer texto confirma", CF_RC4, 'if exige and (not isinstance(confirmacao, str) or not hmac.compare_digest(confirmacao, token_atual)):', 'if exige and not isinstance(confirmacao, str):', T_RC4),
+    ("K7 previa sem conferir saldo anterior", CF_RC4, 'if (previa.saldo_anterior_centavos != anterior or previa.contas != contas', 'if (previa.contas != contas', T_RC4),
+    ("K8 previa sem conferir contas", CF_RC4, 'or previa.contas != contas', 'or False', T_RC4),
+    ("K9 previa sem conferir exigencia", CF_RC4, 'or previa.exige_confirmacao != exige or previa.token != token_atual)', 'or previa.token != token_atual)', T_RC4),
+    ("K10 previa sem conferir token", CF_RC4, 'or previa.exige_confirmacao != exige or previa.token != token_atual)', 'or previa.exige_confirmacao != exige)', T_RC4),
+    ("K11 dia da previa nao conferido", CF_RC4, 'if hoje != previa.referencia:', 'if False:', T_RC4),
+    ("K12 motivo opcional", CF_RC4, 'motivo = _texto(motivo, "motivo", MAX_OBSERVACAO, obrigatorio=True)', 'motivo = _texto(motivo, "motivo", MAX_OBSERVACAO, obrigatorio=False)', T_RC4),
+    ("K13 saldo novo sem validar", CF_RC4, 'saldo_novo = _conferir_saldo_inicial(saldo_novo_centavos)', 'saldo_novo = saldo_novo_centavos', T_RC4),
+    ("K14 data de abertura muda", CF_RC4, 'nova = replace(antiga, saldo_abertura=decimal_de_centavos(pedido["saldo_novo_centavos"]))', 'nova = replace(antiga, saldo_abertura=decimal_de_centavos(pedido["saldo_novo_centavos"]), data_abertura=hoje)', T_RC4),
+    ("K15 auditoria sem saldo anterior", CF_RC4, '"conta_id": antiga.id, "saldo_anterior_centavos": anterior,', '"conta_id": antiga.id, "saldo_anterior_centavos": 0,', T_RC4),
+    ("K16 tipo de auditoria trocado", CF_RC4, 'tipo_op = "corrigir_saldo_inicial_conta"', 'tipo_op = "renomear_conta_financeira"', T_RC4),
+    ("K17 nao grava o novo saldo", CF_RC4, 'nova = replace(antiga, saldo_abertura=decimal_de_centavos(pedido["saldo_novo_centavos"]))', 'nova = antiga', T_RC4),
+    ("K18 sem precondicao de revisao", CF_RC4, 'esperado_revisao=esperado, esperado_cabeca=cabeca)', 'esperado_revisao=None, esperado_cabeca=None)', T_RC4),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1758,6 +1780,7 @@ def main():
     conjuntos["--fin06b-cancelamento"] = MUTACOES_ENTRADA_CANCELAMENTO
     conjuntos["--fin06b-correcao"] = MUTACOES_ENTRADA_CORRECAO
     conjuntos["--rc05"] = MUTACOES_RC05
+    conjuntos["--rc04"] = MUTACOES_RC04
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:

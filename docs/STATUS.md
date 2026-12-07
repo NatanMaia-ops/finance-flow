@@ -4,7 +4,7 @@
 
 ## Situação (06/12/2026)
 
-- Branch `feature/fin06b-entradas`, a partir de `e2591f4`, vários commits locais à frente da `main` (`c9d3385`, 04/12/2026); HEAD por `git log`. Sem tags. Sem push. Working tree com o RC-05 ainda **não commitado** (`consultas_financeiras.py`, `interface/consultas.py`, `navegacao.py`, `tela_cadastros.py`, `tela_extrato.py`, `tela_financeiro.py`, `tests/medidas/mutacao.py`, novo `tests/test_rc05_extrato_corrigir.py`, e estes documentos); conferir com `git status`.
+- Branch `feature/rc04-saldo-inicial`, criada em `2ed5882` (fim do RC-05, na `feature/fin06b-entradas`), vários commits locais à frente da `main` (`c9d3385`, 04/12/2026); HEAD por `git log`. Sem tags. Sem push. Working tree com o RC-04 (serviço) **não commitado**: `aplicacao/contas_financeiras.py`, `tests/medidas/mutacao.py`, novo `tests/test_rc04_saldo_inicial.py` e estes documentos; conferir com `git status`.
 - **Instalado no cliente:** MVP 1.0.2, esquema v1, Web local, em validação operacional; aceite do cliente pendente **[R]**. A `main` contém essa versão e nada além **[V]**.
 - Ponto de corte do próximo release: **não definido**. Depende de confrontar `docs/REQUISITOS.md` com o que existe.
 
@@ -19,12 +19,13 @@
 | Anulações e retificações retroativas (FIN-05B, 05C) | serviço e interface, vínculos | `6008935`, `ec2fdff` **[V]** | `docs/FIN05_GERENCIAMENTO_RETROATIVO.md` |
 | Migração v1 para v2 (FIN-06A), **parcial** | assinatura, leitores v1, esquema v2, cópia e verificação isoladas, verificador B31 integrado às leituras, coordenação B4 isolada | `5a1ab2b` a `86b5dd6` **[V]** | `docs/ESQUEMA.md`; sem documento próprio da FIN-06A |
 | Cancelamento de entrada (FIN-06B.1) | serviço e Flet, com `corrige_id` e domínio evoluído | `e2591f4` **[V]** | `docs/FIN06B_ENTRADAS.md`; pinos em `docs/INVENTARIO.md` |
-| RC-05, Corrigir pelo extrato | linha viva do extrato abre a retificação existente (entrada, pagamento, transferência) | working tree, sem commit **[V]** | este documento |
+| RC-05, Corrigir pelo extrato | linha viva do extrato abre a retificação existente (entrada, pagamento, transferência) | `2ed5882` **[V]** | este documento |
+| RC-04, Corrigir saldo inicial, **só serviço** | `ServicoContasFinanceiras.previa_correcao_saldo_inicial` e `corrigir_saldo_inicial` | branch `feature/rc04-saldo-inicial`, working tree, sem commit; sem tela **[V]** | este documento |
 | Correção e retificação de entrada (FIN-06B.2) | serviço, tela, 14 mutantes `--fin06b-correcao` | commitada (ver `git log`), revisão independente aprovada com ressalvas **[V]** | `docs/FIN06B_ENTRADAS.md` |
 
 ## Pendências
 
-**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (verificação no fim desta seção; aguarda commit). Próxima: RC-04.
+**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (commitado). Em andamento: RC-04, serviço pronto; faltam a tela em Cadastros, Contas e a revisão independente.
 
 ### Verificação da FIN-06B.2 (06/12/2026, risco alto; sem processo concorrente, estado Git conferido)
 
@@ -42,7 +43,15 @@
 - Não executado: revisão independente (não exigida no risco médio), regressão completa, homologação em janela real (a tela foi testada com página simulada), oráculo V1.
 - Limites: "Corrigir" leva só à retificação; estornar e anular seguem em Movimentações. A conta aberta em Cadastros relê o extrato ao voltar a Cadastros (não há atualização em tempo real).
 
-**Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 implementado, aguardando commit; RC-04 aprovado (D11), não implementado.
+### Verificação do RC-04, serviço (06/12/2026, risco alto; sem processo concorrente)
+
+- Mudança: `previa_correcao_saldo_inicial` e `corrigir_saldo_inicial` em `contas_financeiras.py`. Prévia selada com o impacto medido por `avaliar_contas` desde a `data_abertura` até hoje (a mesma avaliação temporal das demais operações), motivo obrigatório (até 500), confirmação de saldo negativo por token (criado ou agravado em qualquer data de evento, inclusive recomposto depois), auditoria `corrigir_saldo_inicial_conta` com saldo anterior, novo e motivo no resultado guardado. `data_abertura` e `data_corte` não mudam; só o saldo da conta muda. Tipo financeiro (não cadastral): bloqueado por história pendente. Conta inativa pode ser corrigida e continua inativa. Nenhum arquivo protegido, esquema ou serviço de outra área foi alterado.
+- Viabilidade pendente da D11, confirmada em teste: nenhuma verificação compara o saldo da conta com a operação de abertura; `validate_ledger`, `verificar_integridade`, reabertura do banco e extrato aceitam o novo saldo.
+- Testes: `tests/test_rc04_saldo_inicial.py` (15) passam; com vizinhos (contas, extrato, consultas, cadastros, esquema, domínio e protegidos, isolamento da mutação) **212 passam, 2 puladas** (oráculo V1). O teste foi escrito junto com o código, não antes; a prova de que ele falha sem o código é a mutação.
+- Mutação em snapshot isolado, original INTACTO: `--rc04` **18 de 18 mortos**.
+- Não executado: **tela** (Cadastros, Contas), revisão independente (exigida no risco alto), regressão completa, homologação em janela real, oráculo V1.
+
+**Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 commitado (`2ed5882`); RC-04 com serviço pronto e sem tela, aguardando revisão independente.
 
 **Roadmap já decidido, sujeito ao corte do release** (`docs/FIN05_GERENCIAMENTO_RETROATIVO.md` §9):
 - FIN-06A: integrar a migração ao fluxo real de atualização, compatibilidade de backups v1 e downgrade assistido (a 1.0.2 recusa banco v2).
