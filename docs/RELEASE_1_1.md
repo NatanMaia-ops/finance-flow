@@ -1,6 +1,6 @@
 # Release 1.1.0: preparação do pacote (candidata)
 
-Estado (07/12/2026): **preparação documental concluída; nenhum pacote foi montado, nenhum executável gerado, nada instalado.** Corte: D14 (opção A, simplificada em 07/12/2026). Regras: `CLAUDE.md`. Estado do código e das verificações: `docs/STATUS.md`. Skill de apoio: `.agents/skills/casa-desktop-release`.
+Estado (07/12/2026): preparação documental concluída; **instalação limpa e atualização ensaiadas a partir do pacote montado, em ambiente isolado desta máquina (seção 9)**. Nenhum executável gerado; nada instalado no computador do cliente. Corte: D14 (opção A, simplificada em 07/12/2026). Regras: `CLAUDE.md`. Estado do código e das verificações: `docs/STATUS.md`. Skill de apoio: `.agents/skills/casa-desktop-release`.
 
 ## 1. Versão
 
@@ -56,7 +56,17 @@ Evidência equivalente já existente (código-fonte em laboratório isolado, dad
 
 - Decisão da versão e do texto de licenças (responsável).
 - Merge, tag e montagem do pacote (responsável).
-- Instalação limpa e atualização a partir do **pacote**, em máquina de teste (seção 7): **não feita**.
+- Instalação limpa e atualização a partir do **pacote**: feitas em ambiente isolado desta máquina de desenvolvimento (seção 9); **falta** uma máquina sem o ambiente de desenvolvimento, e a instalação por atalho.
 - CI remota **não homologada**; backup externo confirmado no ambiente do cliente; aceite do cliente.
 - Antes de atualizar o cliente: backup verificado e fora do computador; só com autorização expressa do responsável (`CLAUDE.md`: atualização no cliente exige backup verificado e encerramento completo).
 - Resíduos locais na raiz do repositório (`.tmp_*`, `debug.log`, `entrega/`, `evidence/`, `tmp/`): limpeza só pelo responsável; `montar_pacote.py` não os copia.
+
+## 9. Ensaio da instalação limpa e da atualização a partir do pacote (07/12/2026, homologação local, dados sintéticos)
+
+- **Ambiente:** esta máquina de desenvolvimento (Windows 11, Python oficial 3.14.7 de 64 bits), **não** uma máquina limpa. Isolado: pacote montado em pasta temporária fora do repositório, `LOCALAPPDATA` redirecionado para o laboratório, `--dados` explícito, `--sem-atalho`. A pasta real de dados e a área de trabalho não foram tocadas. Pasta do laboratório: `%TEMP%\CDL-instal-*` (não removida).
+- **Montagem [V]:** `python web_local\montar_pacote.py --saida <pasta>` sobre o commit `e484157`: 137 arquivos, SHA-256 do manifesto `1fd3f3d7a75ca35322f4d3d4bbcad1f36685a90f7dbc7b11e0d1cf7198767196`. Conferência do manifesto: 137 conferem, 0 problema.
+- **Instalação [V]:** `instalar.py --somente-verificar` e depois a instalação (dependências do PyPI com `--require-hashes`, internet só nessa etapa): saída 0, `pip check` sem problema, autoverificação offline `Verificação: OK`; `iniciar_web.py --verificar` do app instalado também OK.
+- **Instalação limpa [V]:** app instalado pergunta "Criar um banco novo?"; ao criar, abre o sistema; "Encerrar aplicação" termina com código 0; reabrir não pergunta de novo e termina com código 0. Banco: esquema 2, `integrity_check` ok.
+- **Atualização [V]:** banco 1.0.x sintético (WAL, revisão 7) com backup e testemunha; o app instalado mostra "Atualização necessária", o botão começa desabilitado e habilita com a caixa; "Atualizar agora", "Atualização concluída", "Abrir o sistema", encerramento com código 0. Banco: esquema 2, `integrity_check` ok; o banco anterior ficou em `dadosnteriores` e o backup foi preservado.
+- **Evidências:** `relatorio-instalacao-limpa.json`, `relatorio-instalacao-atualiza.json`, capturas `inst-*.png` e `SHA256SUMS.txt` em `C:\Projetos\Casa-do-Leite-V2-evidencias\FIN-06A-HOMOLOGACAO\` (fora do Git).
+- **Não verificado:** máquina sem o ambiente de desenvolvimento; atalho da área de trabalho (`--sem-atalho`); caminho "sem backup" e interrupção a partir do pacote (já homologados no código-fonte); instalação sobre uma 1.0.2 já instalada (reinstalar por cima); uso por mais de uma abertura no mesmo ciclo; aparência das capturas (não inspecionadas); homologação pelo cliente.
