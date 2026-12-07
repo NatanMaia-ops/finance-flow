@@ -41,6 +41,7 @@ Origem: R. Texto completo e contexto em `docs/FIN05_GERENCIAMENTO_RETROATIVO.md`
 | D12 | Ordem de implementação aprovada: FIN-06B.2 (correção e retificação de entrada), depois ação "Corrigir" nas linhas do extrato (RC-05, reaproveitando os fluxos existentes), depois RC-04, e só então o ponto de corte do release (E6) | R |
 | D13 | Foco exclusivo nos requisitos confirmados do cliente (`docs/REQUISITOS.md`, seção 1). O responsável é acionado só para decisão de negócio, risco relevante ou impedimento técnico | R |
 | D14 | Ponto de corte do release (E6), opção A: release 1.1 com RC-01 a RC-05 e as correções e anulações já prontas (FIN-03 a FIN-06B.2, RC-04, RC-05), precedido da FIN-06A completa (atualização segura do banco) e da FIN-06C (homologação estrutural). A exclusão de cadastros (R13, D04, D05) fica para uma 1.2. Regressão completa de 06/12/2026 (3188 aprovados, 5 pulados, HEAD `68a60d6`) é o ponto de partida | R |
+| D15 | FIN-06A, atualização do esquema 1 para o 2: nunca automática (confirmação explícita); downgrade com perda bloqueado; restauração excepcional do backup anterior permitida com autorização e preservação do banco atual; homologação do agente exclusivamente sintética; núcleo protegido não muda nesta etapa. Desenho em `docs/FIN06A_ATUALIZACAO.md` | R |
 
 ## Engenharia
 

@@ -1563,6 +1563,25 @@ MUTACOES_RC04_TELA = [
     ("T13 saldo igual sem traducao propria", MS_RC4, '("conta.saldo_abertura: sem alteracao", ', '("conta.saldo_abertura: sem alteracaoXX", ', T_RC4T),
     ("T14 adaptador sem conta devolve outra mensagem", IC_RC4, '"Escolha uma conta da lista."', '"Selecione."', T_RC4T),
 ]
+MC_F6 = RAIZ / "src" / "casa_v2" / "persistencia" / "migracao_candidata.py"
+T_F6 = ["tests/test_fin06a_migrador_candidata.py"]
+MUTACOES_FIN06A_MIGRADOR = [
+    ("G1 copia nao conferida com o backup", MC_F6, 'if _sha256(parcial) != f0.sha256_backup:', 'if False:', T_F6),
+    ("G2 candidata existente nao recusada", MC_F6, 'if destino.exists() or auxiliares_presentes(parcial):', 'if auxiliares_presentes(parcial):', T_F6),
+    ("G3 auxiliares presentes nao recusados", MC_F6, 'if destino.exists() or auxiliares_presentes(parcial):', 'if destino.exists():', T_F6),
+    ("G4 nome do parcial nao conferido", MC_F6, 'if parcial.name != NOME_PARCIAL or not parcial.is_file() or parcial.is_symlink():', 'if not parcial.is_file():', T_F6),
+    ("G5 tipo da copia nao conferido", MC_F6, 'if not isinstance(copia, CopiaV1Parcial) or not isinstance(copia.origem, OrigemVerificada):', 'if False:', T_F6),
+    ("G6 estado V1 nao conferido com F0", MC_F6, 'if f0.versao != 1 or f0.assinatura_v1 != v1.SHA_ASSINATURA_V1 or atual != esperado:', 'if f0.versao != 1:', T_F6),
+    ("G7 evento de migracao preexistente aceito", MC_F6, 'if any(tipo == "migracao_esquema" for _, tipo, *_ in elos) or any(op[1] == "migracao_esquema" for op in ops):', 'if False:', T_F6),
+    ("G8 commit tentado nao registrado", MC_F6, 'commit_tentado = True', 'commit_tentado = False', T_F6),
+    ("G9 migracao 2 incompleta", MC_F6, 'for sql in esquema.MIGRACOES[2]:', 'for sql in esquema.MIGRACOES[2][:-1]:', T_F6),
+    ("G10 elo de auditoria sem a cabeca anterior", MC_F6, 'anterior=f0.cabeca)', 'anterior="0" * 64)', T_F6),
+    ("G11 revisao da meta nao avanca", MC_F6, '(f0.revisao + 1, nova_cabeca, f0.revisao, f0.geracao, f0.cabeca)', '(f0.revisao, nova_cabeca, f0.revisao, f0.geracao, f0.cabeca)', T_F6),
+    ("G12 verificador B3.1 da transacao removido", MC_F6, 'verificacao_migracao.conferir_evento_migracao(con, f0=f0)       # B3.1 dentro da transação de escrita', 'pass', T_F6),
+    ("G13 verificacao final trocada por marco inventado", MC_F6, 'marco = _verificar_leitura(destino, f0)', 'marco = testemunha.Marco(f0.installation_id, f0.geracao, f0.revisao + 1, "0" * 64)', T_F6),
+    ("G14 candidata declarada promovida", MC_F6, 'estado: str = "candidata_v2_verificada_nao_promovida"', 'estado: str = "candidata_v2_promovida"', T_F6),
+    ("G15 hash da candidata nao e o do arquivo", MC_F6, 'return CandidataV2(destino, f0, marco, _sha256(destino))', 'return CandidataV2(destino, f0, marco, f0.sha256_backup)', T_F6),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1805,6 +1824,7 @@ def main():
     conjuntos["--rc05"] = MUTACOES_RC05
     conjuntos["--rc04"] = MUTACOES_RC04
     conjuntos["--rc04-tela"] = MUTACOES_RC04_TELA
+    conjuntos["--fin06a-migrador"] = MUTACOES_FIN06A_MIGRADOR
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:

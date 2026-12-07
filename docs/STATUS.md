@@ -54,6 +54,14 @@
 - Depois dos ajustes: `tests/test_rc04_saldo_inicial.py` 19 passam (eram 15); vizinhos (interface, tela, cadastros, extrato, movimentações, histórico, esquema, protegidos): **908 passam, 2 puladas**; mutação isolada `--rc04` **21 de 21 mortos** (K19 a K21 novos; K5 e K6 reescritos para a linha única `confirmado`) e `--rc04-tela` 14 de 14, original intacto.
 - Não executado: regressão completa, homologação em janela real (a tela foi testada com página simulada), oráculo V1.
 
+### Verificação da FIN-06A, passo 1: migrador de produção (06/12/2026, risco alto; sem processo concorrente)
+
+- Mudança: `persistencia/migracao_candidata.py` (`migrar_candidata`): a partir da `CopiaV1Parcial` (cópia do backup verificado), uma transação `BEGIN IMMEDIATE` com a migração 2 literal de `esquema.py`, o evento `migracao_esquema` e o elo de auditoria; conferência contra F0 antes e depois do COMMIT, verificador B3.1 na transação e de novo em leitura, renomeia `candidata.sqlite.parcial` para `candidata.sqlite`. Devolve `CandidataV2` com `promovivel` sempre falso e o marco que a testemunha deverá receber. Não toca origem nem backup, não obtém B4, não grava testemunha, não troca banco. Falha antes do COMMIT: ROLLBACK, parcial preservado; depois do COMMIT: `EstadoIncerto` (refazer de cópia nova). Núcleo protegido e esquema intactos. Desenho e decisões: `docs/FIN06A_ATUALIZACAO.md`, D15.
+- Testes: `tests/test_fin06a_migrador_candidata.py` (34, vazio e histórico) passam; com os vizinhos (FIN-06A, protegidos e drift, esquema, backup, restauração, histórico, repositório, guardas arquiteturais) **978 passam, 3 puladas**. O código foi escrito junto com os testes; a prova de que eles falham sem o código é a mutação.
+- Mutação em snapshot isolado, original INTACTO: `--fin06a-migrador` **15 de 15 mortos** (G7 e G12 sobreviveram na primeira passada, viraram testes e morreram). Não incluídos, por equivalentes dado o `sha256` da cópia conferido antes: versão inicial, `journal_mode`, `foreign_keys` e a recusa de histórico alterado.
+- Duplicação conhecida: `tests/apoio/migracao_sintetica.py` (protótipo em memória, usado pelos testes S4.4 e pelos mutantes antigos) repete a lógica; remover depois que o passo 2 estiver provado.
+- Não executado: revisão independente (exigida no risco alto), regressão completa, promoção, integração na abertura, backups v1 e downgrade (passos 2 a 5), homologação.
+
 **Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 commitado (`2ed5882`); RC-04 com serviço pronto e sem tela, aguardando revisão independente.
 
 **Roadmap já decidido, sujeito ao corte do release** (`docs/FIN05_GERENCIAMENTO_RETROATIVO.md` §9):
