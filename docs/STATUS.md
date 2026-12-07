@@ -70,14 +70,16 @@
 
 ## Baseline de testes
 
-Última regressão completa registrada **[R]**: 2340 aprovados e 4 pulados (oráculo V1, `CDL_ENGINE_ROOT` ausente), HEAD `cd67d0f`, pelo validador. Não repetida depois (FIN-05B em diante só tiveram testes direcionados). O número do `README.md` (1977) é anterior e não vale como atual. Refaça a regressão completa antes do merge ou do release e registre aqui comando, data e total.
+Última regressão completa **[V]**, 06/12/2026, pelo validador (`scripts/validar.py --modo completo`), HEAD `68a60d6`: **3188 aprovados e 5 pulados**, saída 0, 386 s, núcleo protegido e estado final PASS. Pulados: 4 do oráculo V1 (`CDL_ENGINE_ROOT` ausente) e 1 de `test_fin06a_s44c_b31.py:86` ("fixture vazia sem operação anterior"; hipótese: já existia na FIN-06A, não verificado se é novo). Baseline anterior: 2340 aprovados e 4 pulados em `cd67d0f`; a diferença de 848 aprovados é dos testes das etapas FIN-05B a RC-04 (não reconciliada teste a teste). Durante a execução editei só `docs/REQUISITOS.md`, que nenhum teste lê.
 
 ## Próxima ação
 
 Ordem aprovada (D12), cada passo com a verificação do seu risco:
 
 1. **RC-04 (D11):** `ServicoContasFinanceiras.corrigir_saldo_inicial` com prévia selada do impacto (`avaliar_contas` desde a abertura), motivo, confirmação de saldo negativo, auditoria com valor anterior e novo, sem mover `data_abertura`. Risco alto: direcionados, mutação isolada, hashes e drift, revisão independente. Viabilidade validada por leitura: o domínio só confere o formato do valor, a tabela `conta` não é imutável e `renomear_conta` já usa o mesmo caminho de atualização; pendente confirmar em teste que nenhuma verificação compara o saldo com a operação de abertura.
-2. Definir o ponto de corte do release (E6), com regressão completa antes de qualquer merge.
+2. **E6 decidido (D14, opção A):** release 1.1 com RC-01 a RC-05 e as correções já prontas; R13 (exclusão de cadastros) fica para a 1.2. Regressão completa feita em `68a60d6`.
+3. **FIN-06A completa:** ligar a migração v1 para v2 ao fluxo real de atualização (backup verificado, migração do candidato antes da troca, compatibilidade de backups v1, downgrade assistido, testemunha), risco alto.
+4. **FIN-06C:** homologação estrutural (migração, backups, atualização, downgrade) e revisão independente do conjunto fora da `main`; depois, as pendências de entrega do MVP.
 
 ## Resíduos locais (não versionados)
 

@@ -46,7 +46,7 @@ Decididas pelo responsável do projeto, não necessariamente pedidas pelo client
 | R10 | Corrigir ou anular lançamento errado (pagamento, obrigação, transferência) com histórico preservado (acionamento pelo extrato: RC-05) | D01 a D03 | implementado fora da `main` (FIN-03, FIN-05) |
 | R11 | Corrigir ou anular uma entrada (parte de RC-05) | D01 | cancelamento commitado; correção e retificação sem commit |
 | R12 | Transferir valor entre contas próprias | FIN-04 | implementado fora da `main` |
-| R13 | Excluir cadastro (definitivo se seguro, lógico se houver histórico) | D04, D05 | não implementado |
+| R13 | Excluir cadastros (contas, funcionários, fornecedores, categorias e meios): definitiva se não houver histórico, lógica se houver; conta só com saldo zero e sem dependências. Flexibilidade pedida pelo responsável em 06/12/2026 | D04, D05 | **não implementado (verificado em 06/12/2026)**: hoje só há inativar e reativar. A tabela `remocao_cadastral` e `RemocaoCadastral` existem no esquema v2, mas `validate_ledger` recusa qualquer remoção ("remocao cadastral ainda nao suportada") e nenhum serviço ou tela exclui cadastro. Previsto na FIN-06B |
 | R14 | Alterar a data de início da operação, com auditoria (a correção do saldo de abertura passou a RC-04) | especificação FIN-06 (externa) | não implementado |
 | R15 | Atualizar a versão instalada sem perder dados, com backup e possibilidade de voltar | D09, `CLAUDE.md` | migração parcial; fluxo real de atualização não verificado |
 | R16 | Operar em um só computador e com um operador | P2; ponto aberto em `RELATORIO-POC.md` | assumido, não confirmado |
@@ -54,6 +54,7 @@ Decididas pelo responsável do projeto, não necessariamente pedidas pelo client
 | R18 | Continuar editando a planilha Excel em paralelo | `RELATORIO-POC.md` (decisão aberta) | não aplicável à V2; confirmar se ainda importa |
 | R19 | Impedir cópia do sistema para outra máquina | `RELATORIO-POC.md` (decisão aberta) | não implementado; SQLite não resolve |
 | R20 | Cheques | P6, D10 | fora do escopo por decisão; confirmar se o cliente os usa |
+| R21 | Excluir lançamentos errados (pagamentos de fornecedor e de funcionário, entradas, transferências, obrigações) sem perder o histórico. Flexibilidade pedida pelo responsável em 06/12/2026 | D01, D03, D06; regra de `CLAUDE.md` (nada é apagado fisicamente) | **implementado como estorno, cancelamento ou anulação, não como exclusão física (verificado em 06/12/2026)**: pagamento (estorno, anulação retroativa, correção, retificação; a tela diz "Excluir um pagamento é estorná-lo"), pagamento de funcionário (estorno), transferência (estorno, anulação, retificação), obrigação (cancelamento), entrada (cancelamento, correção, retificação). Exclusão física fica vetada de propósito: apagar mudaria saldos passados sem rastro. Lacuna: o rótulo "Excluir" só aparece no texto de pagamento; entrada e transferência usam "Cancelar" e "Estornar" |
 
 ## 4. Perguntas em aberto
 
@@ -61,3 +62,4 @@ Decididas pelo responsável do projeto, não necessariamente pedidas pelo client
 2. Há relatórios, exportações ou impressões exigidas? Nenhuma consta no repositório.
 3. Além de RC-01 a RC-05, quais itens R10 a R15 o cliente pediu e quais nasceram da engenharia?
 4. Qual é o critério de aceite do cliente para o MVP?
+5. O cliente espera "excluir" no sentido de sumir da tela (R13 e R21)? Se sim, a opção segura é ocultar o registro estornado ou cancelado da lista padrão, com filtro para vê-lo, e nunca apagar do banco.
