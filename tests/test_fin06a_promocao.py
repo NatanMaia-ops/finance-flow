@@ -264,3 +264,148 @@ def test_banco_promovido_que_nao_confere_na_abertura_e_revertido(cenario, monkey
     with pytest.raises(PromocaoRevertida):
         promover_candidata(cand, base=base, manifesto=manifesto)
     assert _sha(destino) == _sha(backup) and _v(destino) == 1
+
+
+# ---- tratamento da revisão independente (passo 2) ----
+
+def test_interrupcao_logo_depois_da_troca_tambem_reverte(cenario, monkeypatch):
+    base, destino, manifesto, backup, cand, d = cenario
+    real = mp._substituir
+    chamadas = []
+
+    def troca_e_interrompe(preparo, alvo):
+        real(preparo, alvo)
+        chamadas.append(alvo)
+        if len(chamadas) == 1:
+            raise KeyboardInterrupt()
+    monkeypatch.setattr(mp, "_substituir", troca_e_interrompe)
+    with pytest.raises(PromocaoRevertida) as exc:
+        try:
+            promover_candidata(cand, base=base, manifesto=manifesto)
+        except KeyboardInterrupt:
+            pytest.fail("a interrupcao escapou sem reversao")
+    assert isinstance(exc.value.__cause__, KeyboardInterrupt)
+    assert _sha(destino) == _sha(backup) and _v(destino) == 1
+    assert not destino.with_name(destino.name + mp.SUFIXO_PREPARO).exists()
+
+
+@pytest.mark.parametrize("fase", ["apos_substituir", "apos_testemunha", "apos_abertura"])
+def test_interrupcao_de_teclado_depois_da_troca_reverte(cenario, fase):
+    base, destino, manifesto, backup, cand, d = cenario
+
+    def gancho(f):
+        if f == fase:
+            raise KeyboardInterrupt()
+    with pytest.raises(PromocaoRevertida):
+        try:
+            promover_candidata(cand, base=base, manifesto=manifesto, gancho=gancho)
+        except KeyboardInterrupt:
+            pytest.fail("a interrupcao escapou sem reversao")
+    assert _sha(destino) == _sha(backup) and _v(destino) == 1
+
+
+def test_reversao_guarda_os_auxiliares_do_banco_novo(cenario):
+    base, destino, manifesto, backup, cand, d = cenario
+    wal = destino.with_name(destino.name + "-wal")
+
+    def gancho(f):
+        if f == "apos_abertura":
+            wal.write_bytes(b"wal sintetico")
+            raise RuntimeError("falha injetada")
+    with pytest.raises(PromocaoRevertida):
+        promover_candidata(cand, base=base, manifesto=manifesto, gancho=gancho)
+    assert not wal.exists() and _sha(destino) == _sha(backup)
+    guardados = list((destino.parent / "anteriores").iterdir())
+    assert any(p.name.endswith("-wal") and p.read_bytes() == b"wal sintetico" for p in guardados)
+
+
+def test_reversao_com_copia_anterior_divergente_e_incerta_e_nada_e_apagado(cenario):
+    base, destino, manifesto, backup, cand, d = cenario
+
+    def gancho(f):
+        if f == "apos_testemunha":
+            anterior = next(p for p in (destino.parent / "anteriores").iterdir() if p.name.endswith("-financeiro.sqlite3"))
+            with anterior.open("ab") as h:
+                h.write(b"x")
+            raise RuntimeError("falha injetada")
+    with pytest.raises(PromocaoIncerta) as exc:
+        promover_candidata(cand, base=base, manifesto=manifesto, gancho=gancho)
+    assert _v(destino) == 2                                                        # o banco novo segue no lugar, nada foi misturado
+    assert exc.value.preservados and all(Path(p).exists() for p in exc.value.preservados)
+
+
+def test_preparo_de_reversao_preexistente_e_incerta_sem_sobrescrever(cenario):
+    base, destino, manifesto, backup, cand, d = cenario
+    rev = destino.with_name(destino.name + mp.SUFIXO_REVERSAO)
+
+    def gancho(f):
+        if f == "apos_testemunha":
+            rev.write_bytes(b"alheio")
+            raise RuntimeError("falha injetada")
+    with pytest.raises(PromocaoIncerta) as exc:
+        promover_candidata(cand, base=base, manifesto=manifesto, gancho=gancho)
+    assert rev.read_bytes() == b"alheio"
+    assert str(rev) in exc.value.preservados
+
+
+def test_recusa_da_candidata_no_preparo_vira_promocao_recusada(cenario, monkeypatch):
+    base, destino, manifesto, backup, cand, d = cenario
+    antes = _estado_fixo(destino, manifesto, backup)
+
+    def recusa(*a, **k):
+        raise mp.MigracaoRecusada("candidata preparada invalida")
+    monkeypatch.setattr(mp, "_verificar_leitura", recusa)
+    with pytest.raises(PromocaoRecusada):
+        promover_candidata(cand, base=base, manifesto=manifesto)
+    assert {p: p.read_bytes() for p in antes} == antes
+    assert not destino.with_name(destino.name + mp.SUFIXO_PREPARO).exists()
+
+
+def test_falha_ao_criar_anteriores_recusa_sem_alterar(cenario, monkeypatch):
+    base, destino, manifesto, backup, cand, d = cenario
+    antes = _estado_fixo(destino, manifesto, backup)
+    monkeypatch.setattr(Path, "mkdir", lambda self, *a, **k: (_ for _ in ()).throw(OSError("sem permissao")))
+    with pytest.raises(PromocaoRecusada):
+        promover_candidata(cand, base=base, manifesto=manifesto)
+    assert {p: p.read_bytes() for p in antes} == antes and _v(destino) == 1
+    assert not destino.with_name(destino.name + mp.SUFIXO_PREPARO).exists()
+
+
+def test_destino_que_e_link_simbolico_e_recusado(cenario, monkeypatch):
+    base, destino, manifesto, backup, cand, d = cenario
+    real = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda self: True if self == destino.resolve() or self == destino else real(self))
+    with pytest.raises(PromocaoRecusada, match="simbolico"):
+        promover_candidata(cand, base=base, manifesto=manifesto)
+    assert _sha(destino) == _sha(backup)
+
+
+def test_copiar_sobre_recusa_parcial_existente_e_confere_a_copia(tmp_path):
+    origem, destino = tmp_path / "o", tmp_path / "d"
+    origem.write_bytes(b"abc")
+    destino.write_bytes(b"velho")
+    parcial = tmp_path / "d.parcial"
+    parcial.write_bytes(b"alheio")
+    with pytest.raises(mp.RepositorioError):
+        mp._copiar_sobre(origem, destino)
+    assert parcial.read_bytes() == b"alheio" and destino.read_bytes() == b"velho"
+    parcial.unlink()
+    mp._copiar_sobre(origem, destino)
+    assert destino.read_bytes() == b"abc" and not parcial.exists()
+
+
+def test_reversao_que_deixa_o_banco_diferente_do_antigo_e_incerta(cenario, monkeypatch):
+    base, destino, manifesto, backup, cand, d = cenario
+    real = mp._substituir
+    chamadas = []
+
+    def troca_certa_e_reversao_torta(preparo, alvo):
+        real(preparo, alvo)
+        chamadas.append(alvo)
+        if len(chamadas) == 2:
+            alvo.write_bytes(b"corrompido")
+    monkeypatch.setattr(mp, "_substituir", troca_certa_e_reversao_torta)
+    with pytest.raises(PromocaoIncerta) as exc:
+        promover_candidata(cand, base=base, manifesto=manifesto, gancho=_falhar("apos_testemunha"))
+    assert exc.value.preservados and all(Path(p).exists() for p in exc.value.preservados)
+    assert _sha(Path(exc.value.preservados[0])) == _sha(backup)

@@ -1608,7 +1608,16 @@ MUTACOES_FIN06A_PROMOCAO = [
     ("P14 testemunha antiga nao restaurada", MP_F6, '_copiar_sobre(testemunha_anterior, marco_arquivo)', 'pass', T_F6P),
     ("P15 testemunha nova nao preservada na reversao", MP_F6, 'os.replace(marco_arquivo, pasta / f"{marca}-reversao-{marco_arquivo.name}")', 'pass', T_F6P),
     ("P16 causa da reversao perdida", MP_F6, 'o banco antigo foi restaurado") from falha', 'o banco antigo foi restaurado")', T_F6P),
-    ("P17 erro de preparo escapa sem traducao", MP_F6, 'except (RepositorioError, OSError) as exc:', 'except OSError as exc:', T_F6P),
+    ("P17 erro de preparo escapa sem traducao", MP_F6, 'except (RepositorioError, OSError, MigracaoRecusada) as exc:', 'except (RepositorioError, OSError) as exc:', T_F6P),
+    ("P18 conferencia da copia anterior na reversao", MP_F6, 'if _sha256(preparo) != sha_anterior:', 'if False:', T_F6P),
+    ("P19 conferencia final da reversao", MP_F6, 'if _sha256(destino) != sha_anterior or auxiliares_presentes(destino):', 'if False:', T_F6P),
+    ("P20 auxiliares do banco novo nao guardados", MP_F6, '_preservar_auxiliares(destino, pasta, f"{marca}-reversao")       # -wal/-journal do banco novo, nunca apagados', 'pass', T_F6P),
+    ("P21 interrupcao na troca nao reverte", MP_F6, 'trocou = trocou or (not preparo.exists() and destino.is_file() and _sha256(destino) == candidata.sha256)', 'pass', T_F6P),
+    ("P22 interrupcao depois da troca so relanca", MP_F6, 'if trocou:                                                      # interrupção entre a troca e o bloco de conferência', 'if False:', T_F6P),
+    ("P23 destino simbolico aceito", MP_F6, 'if destino.is_symlink():', 'if False:', T_F6P),
+    ("P24 anterior nao preservado antes da troca", MP_F6, 'sha_anterior = _copiar_verificado(destino, anterior)', 'sha_anterior = f0.sha256_origem', T_F6P),
+    ("P26 incerta sem lista completa", MP_F6, 'preservados = tuple(str(p) for p in candidatos if p is not None and p.exists())', 'preservados = ()', T_F6P),
+    ("P27 parcial de copia sobrescrito", MP_F6, 'raise RepositorioError("parcial de copia ja existe: nunca sobrescrever")', 'pass', T_F6P),
 ]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,

@@ -25,7 +25,7 @@ from . import testemunha
 from .backup import (DestinoEmUso, _copiar_verificado, _fsync, _limpar_candidato, _preservar_auxiliares, _sha256,
                      _substituir)
 from .identificacao import auxiliares_presentes
-from .migracao_candidata import NOME_CANDIDATA, CandidataV2, _verificar_leitura
+from .migracao_candidata import NOME_CANDIDATA, CandidataV2, MigracaoRecusada, _verificar_leitura
 from .migracao_coordenacao import CoordenacaoB4, CoordenacaoRecusada
 from .repositorio import RepositorioError, RepositorioSqlite
 
@@ -96,8 +96,10 @@ def _reverter(destino: Path, pasta: Path, marca: str, anterior: Path, sha_anteri
         if _sha256(destino) != sha_anterior or auxiliares_presentes(destino):
             raise RepositorioError("a reversao nao confere com o banco antigo")
     except BaseException as exc:
+        candidatos = [anterior, testemunha_anterior, preparo, pasta / f"{marca}-reversao-{destino.name}"]
+        preservados = tuple(str(p) for p in candidatos if p is not None and p.exists())
         raise PromocaoIncerta("a promocao falhou e a reversao nao se confirmou; o banco antigo esta preservado em "
-                              "anteriores/", (str(anterior),)) from exc
+                              "anteriores/", preservados or (str(anterior),)) from exc
     raise PromocaoRevertida("a promocao falhou depois da troca e foi revertida; o banco antigo foi restaurado") from falha
 
 
@@ -113,6 +115,8 @@ def promover_candidata(candidata: CandidataV2, *, base, manifesto, gancho=lambda
     f0 = candidata.origem
     base, manifesto = Path(base).resolve(), Path(manifesto)
     destino = base / "dados" / "financeiro.sqlite3"
+    if destino.is_symlink():
+        raise PromocaoRecusada("o banco de destino nao pode ser um link simbolico")
     try:
         with CoordenacaoB4(base, papel="manutencao") as coord:
             coord.revalidar_f0(destino, manifesto, f0)                   # origem e backup iguais ao F0 verificado
@@ -131,6 +135,7 @@ def _promover(candidata: CandidataV2, cand: Path, destino: Path, f0, gancho) -> 
     testemunha_anterior = pasta / f"{marca}-{marco_arquivo.name}" if marco_arquivo.exists() else None
     if preparo.exists():
         raise PromocaoRecusada("ha um preparo de promocao anterior pendente; resolva-o antes")
+    trocou = False
     try:
         sha_preparo = _copiar_verificado(cand, preparo)                 # ao lado do destino: uma só troca de arquivo
         if sha_preparo != candidata.sha256 or _verificar_leitura(preparo, f0) != candidata.marco:
@@ -147,16 +152,22 @@ def _promover(candidata: CandidataV2, cand: Path, destino: Path, f0, gancho) -> 
             raise PromocaoRecusada("o banco de destino tem arquivos auxiliares: nada foi substituido")
         gancho("antes_substituir")
         _substituir(preparo, destino)                                   # a única troca de arquivo
+        trocou = True
     except PromocaoRecusada:
         _limpar_candidato(preparo)
         raise
-    except (RepositorioError, OSError) as exc:
+    except (RepositorioError, OSError, MigracaoRecusada) as exc:
         _limpar_candidato(preparo)
         if isinstance(exc, DestinoEmUso):
             raise PromocaoRecusada("o banco esta em uso por outro processo: nada foi substituido") from exc
         raise PromocaoRecusada("a preparacao da promocao falhou: nada foi substituido") from exc
-    except BaseException:
+    except BaseException as interrupcao:
+        # a troca pode ter ocorrido sem ``trocou`` (interrupção dentro de ``_substituir``, depois do replace): o preparo
+        # some e o destino passa a ter exatamente os bytes da candidata
+        trocou = trocou or (not preparo.exists() and destino.is_file() and _sha256(destino) == candidata.sha256)
         _limpar_candidato(preparo)
+        if trocou:                                                      # interrupção entre a troca e o bloco de conferência
+            _reverter(destino, pasta, marca, anterior, sha_anterior, testemunha_anterior, interrupcao)
         raise
     try:
         gancho("apos_substituir")
