@@ -1,6 +1,6 @@
 # Roteiro mínimo: instalação e homologação da 1.1.0 em máquina Windows limpa
 
-Para quem executa o ensaio (responsável ou técnico). Modalidade de distribuição: **Flet Web local** (D P1). Contexto, versão e licenças: `docs/RELEASE_1_1.md`. Este roteiro **não foi executado em máquina limpa**; o que foi ensaiado em ambiente isolado da máquina de desenvolvimento está na seção 9 daquele documento.
+Para quem executa o ensaio (responsável ou técnico). Modalidade de distribuição: **Flet Web local** (D P1). Contexto, versão e licenças: `docs/RELEASE_1_1.md`. Executado em 07/12/2026 no Windows Sandbox (versão automatizada; resultado na seção 10 de `docs/RELEASE_1_1.md`). Ainda não foi executado por uma pessoa em computador físico com as políticas e o antivírus do cliente.
 
 ## 0. Regras
 
