@@ -3,7 +3,7 @@
     python web_local\\montar_pacote.py --saida D:\\Entrega\\CasaDoLeiteWeb
 
 A saída deve ser pasta nova (ou vazia) FORA do repositório. O pacote leva só src\\casa_v2, web_local (sem as ferramentas de
-manutenção e sem scripts PowerShell descontinuados), licenças e o manifesto. Falha se encontrar banco, testemunha, backup,
+manutenção e sem scripts PowerShell descontinuados), licenças, o LICENSE da raiz (fonte única) e o manifesto. Falha se encontrar banco, testemunha, backup,
 dado sintético ou caminho da máquina de desenvolvimento.
 """
 from __future__ import annotations
@@ -44,11 +44,14 @@ def montar(saida: Path) -> tuple[int, str]:
         raise SystemExit("A saída deve ficar fora do repositório.")
     if saida.exists() and any(saida.iterdir()):
         raise SystemExit("A pasta de saída deve estar vazia ou não existir.")
+    if not (REPO / "LICENSE").is_file():
+        raise SystemExit("LICENSE ausente na raiz do repositório: o pacote não pode ser montado sem ele.")
     ign = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(REPO / "src" / "casa_v2", saida / "src" / "casa_v2", ignore=ign)
     shutil.copytree(REPO / "web_local", saida / "web_local",
                     ignore=lambda d, n: set(ign(d, n)) | {x for x in n if x in FORA_DO_PACOTE})
     shutil.copy2(REPO / "web_local" / "LEIA-ME_INSTALACAO.md", saida / "LEIA-ME_INSTALACAO.md")
+    shutil.copy2(REPO / "LICENSE", saida / "LICENSE")
     ruins = varrer(saida)
     if ruins:
         raise SystemExit("Pacote reprovado:\n" + "\n".join(ruins))

@@ -2,7 +2,7 @@
 
 ## Licença do Casa do Leite (código próprio)
 
-O Casa do Leite Financeiro, versão 1.1.0, é software **proprietário**. Copyright © 2026 Natan Alencar Maia. Todos os direitos reservados. O código próprio (pastas `src\casa_v2` e `web_local`, salvo o que esta pasta indicar como de terceiros) só pode ser instalado, usado e copiado nos termos do contrato celebrado com o cliente. Nada neste aviso concede licença, nem autoriza redistribuição, sublicenciamento ou engenharia reversa além do que o contrato dispuser. Este aviso não substitui o contrato.
+O Casa do Leite Financeiro, versão 1.1.0, é software **proprietário**. Copyright © 2026 Natan Alencar Maia. Todos os direitos reservados. O código próprio (pastas `src\casa_v2` e `web_local`, salvo o que esta pasta indicar como de terceiros) é licenciado ao cliente para uso interno, de forma perpétua, não exclusiva e intransferível, nos termos do arquivo `LICENSE` (na raiz do pacote) e do contrato celebrado com o cliente. A titularidade e as demais condições ficam confirmadas apenas pelo contrato. O software não tem chave de ativação, validação remota nem telemetria. Este aviso não substitui o `LICENSE` nem o contrato.
 
 ## Componentes de terceiros
 

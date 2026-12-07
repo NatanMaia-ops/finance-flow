@@ -57,6 +57,35 @@ def conferir_manifesto(pacote: Path) -> tuple[int, list[str]]:
     return ok, problemas
 
 
+def conferir_licenca(pacote: Path) -> list[str]:
+    """O LICENSE é obrigatório: tem de existir, não ser vazio e constar no MANIFESTO.sha256 com o mesmo SHA-256."""
+    arq = pacote / "LICENSE"
+    if not arq.is_file():
+        return ["LICENSE ausente no pacote"]
+    bruto = arq.read_bytes()
+    if not bruto.strip():
+        return ["LICENSE vazio"]
+    man = pacote / "MANIFESTO.sha256"
+    esperado = None
+    if man.is_file():
+        for linha in man.read_text(encoding="utf-8").splitlines():
+            h, _, rel = linha.partition("  ")
+            if rel.strip().lstrip("*") == "LICENSE":
+                esperado = h.strip().lower()
+    if esperado is None:
+        return ["LICENSE não consta no MANIFESTO.sha256"]
+    if hashlib.sha256(bruto).hexdigest() != esperado:
+        return ["LICENSE diferente do MANIFESTO.sha256"]
+    return []
+
+
+def copiar_licenca(pacote: Path, destino: Path) -> None:
+    """Copia o LICENSE para a pasta instalada (sobrescreve numa atualização) e confere o resultado."""
+    shutil.copy2(pacote / "LICENSE", destino / "LICENSE")
+    if (destino / "LICENSE").read_bytes() != (pacote / "LICENSE").read_bytes():
+        falhar("LICENSE copiado difere do pacote.")
+
+
 def pasta_dados_padrao(ambiente=os.environ) -> Path:
     return Path(ambiente.get("LOCALAPPDATA", "")) / "Casa do Leite"
 
@@ -148,6 +177,11 @@ def principal(argv=None) -> int:
     print(f"{ok} arquivo(s) conferem, {len(problemas)} problema(s).")
     if problemas:
         falhar("Pacote alterado ou incompleto. Nada foi instalado.")
+    problemas = conferir_licenca(PACOTE)
+    for x in problemas:
+        print(x)
+    if problemas:
+        falhar("LICENSE obrigatório ausente ou alterado. Nada foi instalado.")
 
     passo("Conferindo o Python oficial 3.14.7 (64 bits)")
     py = conferir_python()
@@ -172,6 +206,7 @@ def principal(argv=None) -> int:
     for nome in ("MANIFESTO.sha256", "LEIA-ME_INSTALACAO.md"):
         if (PACOTE / nome).is_file():
             shutil.copy2(PACOTE / nome, destino / nome)
+    copiar_licenca(PACOTE, destino)
 
     passo("Criando o ambiente virtual dedicado")
     venv = destino / ".venv"

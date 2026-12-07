@@ -1,5 +1,6 @@
 """Funções puras do instalador e do montador do pacote Web local (M5.1-F). Sem rede, sem pip, sem PowerShell, sem dados."""
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -128,3 +129,102 @@ def test_aviso_grafico_pede_primeiro_plano_para_nao_abrir_atras_do_navegador(mon
     assert flags & 0x40                      # ícone de informação, como antes
     assert flags & 0x10000                   # MB_SETFOREGROUND
     assert flags & 0x40000                   # MB_TOPMOST
+
+
+def _arquivos_e_hashes(pasta: Path) -> dict:
+    return {p.relative_to(pasta).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(pasta.rglob("*")) if p.is_file()}
+
+
+def test_o_pacote_leva_o_license_da_raiz_byte_a_byte_e_o_lista_no_manifesto(tmp_path):
+    saida = tmp_path / "pkg"
+    n, _ = montar_pacote.montar(saida)
+    origem = montar_pacote.REPO / "LICENSE"
+    assert origem.is_file()
+    assert (saida / "LICENSE").read_bytes() == origem.read_bytes()
+    linhas = (saida / "MANIFESTO.sha256").read_text(encoding="utf-8").splitlines()
+    assert f"{hashlib.sha256(origem.read_bytes()).hexdigest()}  LICENSE" in linhas
+    assert instalar.conferir_manifesto(saida) == (n, [])
+
+
+def test_o_pacote_preserva_integralmente_os_avisos_de_terceiros(tmp_path):
+    saida = tmp_path / "pkg"
+    montar_pacote.montar(saida)
+    origem = montar_pacote.REPO / "web_local" / "licencas"
+    assert _arquivos_e_hashes(saida / "web_local" / "licencas") == _arquivos_e_hashes(origem)
+
+
+def test_documentos_citados_no_license_existem_no_pacote(tmp_path):
+    saida = tmp_path / "pkg"
+    montar_pacote.montar(saida)
+    texto = (saida / "LICENSE").read_text(encoding="utf-8")
+    citados = re.findall(r"web_local/[\w./-]+\.md", texto)
+    assert citados, "o LICENSE deve citar ao menos o aviso de terceiros"
+    for rel in citados:
+        assert (saida / rel).is_file(), rel
+    assert "docs/" not in texto, "docs/ não vai no pacote; o LICENSE não pode depender dela"
+
+
+def test_montar_falha_se_o_license_da_raiz_nao_existir(tmp_path, monkeypatch):
+    falso = tmp_path / "repo"
+    (falso / "src" / "casa_v2").mkdir(parents=True)
+    (falso / "web_local").mkdir()
+    (falso / "web_local" / "LEIA-ME_INSTALACAO.md").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(montar_pacote, "REPO", falso)
+    with pytest.raises(SystemExit, match="LICENSE"):
+        montar_pacote.montar(tmp_path / "out")
+
+
+def _pacote_minimo(pasta: Path, licenca: bytes | None = b"Licenca de teste\n", no_manifesto: bool = True, hash_no_manifesto: bytes | None = None):
+    pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / "a.txt").write_bytes(b"a")
+    linhas = [f"{hashlib.sha256(b'a').hexdigest()}  a.txt"]
+    if licenca is not None:
+        (pasta / "LICENSE").write_bytes(licenca)
+    if no_manifesto:
+        linhas.append(f"{hashlib.sha256(hash_no_manifesto if hash_no_manifesto is not None else (licenca or b'')).hexdigest()}  LICENSE")
+    (pasta / "MANIFESTO.sha256").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    return pasta
+
+
+def test_conferir_licenca_aceita_o_license_integro_e_listado(tmp_path):
+    assert instalar.conferir_licenca(_pacote_minimo(tmp_path / "p")) == []
+
+
+@pytest.mark.parametrize("cenario, esperado", [
+    (dict(licenca=None, no_manifesto=False), "ausente"),
+    (dict(licenca=b"", no_manifesto=True), "vazio"),
+    (dict(no_manifesto=False), "não consta"),
+    (dict(hash_no_manifesto=b"outro texto"), "diferente"),
+])
+def test_conferir_licenca_recusa_ausente_vazio_nao_listado_ou_adulterado(tmp_path, cenario, esperado):
+    problemas = instalar.conferir_licenca(_pacote_minimo(tmp_path / "p", **cenario))
+    assert problemas and esperado in problemas[0]
+
+
+def test_instalador_recusa_pacote_sem_license_valido_antes_de_instalar(tmp_path, monkeypatch, capsys):
+    pacote = _pacote_minimo(tmp_path / "p", licenca=None, no_manifesto=False)
+    monkeypatch.setattr(instalar, "PACOTE", pacote)
+    with pytest.raises(SystemExit) as e:
+        instalar.principal(["--somente-verificar", "--destino", str(tmp_path / "app")])
+    assert e.value.code not in (0, None)
+    assert "LICENSE" in capsys.readouterr().out
+    assert not (tmp_path / "app").exists()
+
+
+def test_copiar_licenca_preserva_o_license_na_pasta_instalada_e_restaura_se_adulterado(tmp_path):
+    pacote = _pacote_minimo(tmp_path / "p")
+    destino = tmp_path / "app"
+    destino.mkdir()
+    (destino / "outro.txt").write_text("fica", encoding="utf-8")
+    instalar.copiar_licenca(pacote, destino)
+    assert (destino / "LICENSE").read_bytes() == (pacote / "LICENSE").read_bytes()
+    (destino / "LICENSE").write_bytes(b"adulterado")
+    instalar.copiar_licenca(pacote, destino)  # atualizacao por cima: restaura o texto do pacote
+    assert (destino / "LICENSE").read_bytes() == b"Licenca de teste\n"
+    assert (destino / "outro.txt").read_text(encoding="utf-8") == "fica"
+
+
+def test_o_pacote_real_montado_passa_em_conferir_licenca(tmp_path):
+    saida = tmp_path / "pkg"
+    montar_pacote.montar(saida)
+    assert instalar.conferir_licenca(saida) == []

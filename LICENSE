@@ -1,0 +1,56 @@
+CASA DO LEITE FINANCEIRO
+Licença de Uso de Software Proprietário
+
+Copyright (c) 2026 Natan Alencar Maia. Todos os direitos reservados.
+Contato: natanmaia2005@gmail.com
+
+Minuta: este texto vale como licença de uso sujeita ao contrato com o Cliente.
+A titularidade e as demais condições ficam confirmadas apenas pelo contrato.
+
+1. Titular. O software "Casa do Leite Financeiro" (código, documentação e
+   identidade visual próprios) pertence a Natan Alencar Maia ("Desenvolvedor").
+   Esta licença não transfere propriedade.
+
+2. Concessão. O Desenvolvedor concede ao cliente identificado no contrato
+   ("Cliente") uma licença de uso perpétua, não exclusiva e intransferível das
+   versões do software entregues ao Cliente, para uso interno nas operações do
+   próprio Cliente. O Cliente pode instalar e executar o software e fazer
+   cópias de segurança do pacote recebido e dos seus dados, sem prazo.
+
+3. Código distribuído. O software é entregue com arquivos Python legíveis, pois
+   o sistema os executa assim. O acesso técnico a esses arquivos não transfere a
+   titularidade e não concede licença de código-fonte. O Cliente pode ler e
+   inspecionar os arquivos distribuídos para verificação e auditoria internas.
+   Sem autorização escrita do Desenvolvedor, o Cliente não pode modificá-los,
+   adaptá-los, criar obras derivadas, redistribuí-los, vendê-los ou
+   sublicenciá-los, nem ceder o software a terceiros, salvo o que a lei
+   permitir expressamente. O restante do código-fonte do Desenvolvedor (testes,
+   ferramentas de desenvolvimento e histórico) não faz parte da entrega.
+
+4. Sem bloqueio. O software não contém chave de ativação, validação remota,
+   telemetria nem mecanismo que o desative. O fim, a suspensão ou o não
+   pagamento da manutenção não interrompe nem limita o funcionamento das
+   versões já entregues.
+
+5. Manutenção e evolução. A manutenção mensal é contratada separadamente. Novas
+   funcionalidades são orçadas à parte. Os termos de ambas constam do contrato.
+
+6. Dados do Cliente. Os dados financeiros inseridos no sistema pertencem ao
+   Cliente e ficam no computador dele. O Desenvolvedor não os recebe nem os
+   acessa, salvo se o Cliente os fornecer para suporte. A guarda de cópias de
+   segurança fora do computador é responsabilidade do Cliente; o procedimento
+   está em web_local/MANUAL_OPERADOR_1_1.md.
+
+7. Garantia e responsabilidade. As condições de garantia e de responsabilidade
+   são as do contrato e da legislação aplicável.
+
+8. Componentes de terceiros. O software usa componentes de código aberto que
+   continuam sob as licenças de seus autores e não são relicenciados por este
+   documento. Ver web_local/licencas/AVISO-LICENCAS-CLIENTE.md.
+
+9. Direitos legais. Nada nesta licença restringe as permissões e os direitos
+   que a legislação aplicável conceda ao Cliente e que não possam ser
+   afastados por contrato.
+
+10. Contrato. Esta licença integra o contrato com o Cliente. Em caso de
+    conflito, prevalece o contrato.
