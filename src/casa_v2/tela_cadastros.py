@@ -24,6 +24,7 @@ from .interface.cadastros import (
     AdaptadorContas,
     AdaptadorMeios,
     FluxoAberturaConta,
+    FluxoCorrecaoSaldoInicial,
     data_de_abertura_sugerida,
 )
 from .interface.mensagens import Desfecho, ler_seguro
@@ -352,6 +353,17 @@ class SecaoContas(_SecaoBase):
         self.btn_previa = ft.Button("Ver prévia da abertura", on_click=self.gerar_previa, style=estilo_primario())
         self.btn_confirmar = ft.Button("Confirmar abertura", on_click=self.confirmar, style=estilo_primario(), disabled=True)
         self.btn_salvar = ft.Button("Salvar novo nome", on_click=self.renomear, style=estilo_primario())
+        self.fluxo_correcao = FluxoCorrecaoSaldoInicial(repo, hoje=hoje)
+        self.saldo_novo = ft.TextField(label="Novo saldo inicial (R$)", on_change=self.correcao_mudou, col=COL_DUAS)
+        self.motivo = ft.TextField(label="Motivo da correção", on_change=self.correcao_mudou, col=COL_DUAS)
+        self.previa_correcao = ft.Text(color=tema.TEXTO)
+        self.chk_negativo = ft.Checkbox(label="Reconheço o risco de saldo negativo", value=False, visible=False,
+                                        on_change=self.correcao_reconhecida)
+        self.btn_previa_correcao = ft.OutlinedButton("Ver impacto da correção", on_click=self.gerar_previa_correcao,
+                                                     style=estilo_secundario())
+        self.btn_confirmar_correcao = ft.Button("Confirmar correção do saldo inicial", on_click=self.confirmar_correcao,
+                                                style=estilo_primario(), disabled=True)
+        self._conta_da_previa: str | None = None
         self.extrato = PainelExtrato(page, repo, hoje=hoje, ao_corrigir=ao_corrigir_lancamento)
         self.btn_extrato = ft.OutlinedButton("Ver extrato", on_click=self.ver_extrato, visible=False)
 
@@ -382,6 +394,15 @@ class SecaoContas(_SecaoBase):
     def _atualizar_selecao(self) -> None:
         super()._atualizar_selecao()
         self.btn_extrato.visible = self._item_selecionado() is not None
+        if self.fluxo_correcao.tem_previa and self._selecao_id() != self._conta_da_previa:
+            self._limpar_correcao()                        # a prévia era de outra conta: não vale para esta
+
+    def _limpar_correcao(self) -> None:
+        self.fluxo_correcao.invalidar()
+        self._conta_da_previa = None
+        self.previa_correcao.value = "Informe o novo saldo e o motivo e veja o impacto antes de confirmar."
+        self.chk_negativo.value, self.chk_negativo.visible = False, False
+        self.btn_confirmar_correcao.disabled = True
 
     @staticmethod
     def _texto_de_busca(item) -> str:
@@ -423,6 +444,45 @@ class SecaoContas(_SecaoBase):
 
     def _alterar_situacao(self, ativo: bool):
         return self.adaptador.alterar_situacao(self.situacao_id, self._selecao_id(), ativo)
+
+    async def correcao_mudou(self, e) -> None:
+        self._limpar_correcao()
+        self.page.update()
+
+    async def correcao_reconhecida(self, e) -> None:
+        self.btn_confirmar_correcao.disabled = not self.fluxo_correcao.tem_previa or not self.chk_negativo.value
+        self.page.update()
+
+    async def gerar_previa_correcao(self, e) -> None:
+        conta_id = self._selecao_id()
+        d = self.fluxo_correcao.solicitar_previa(conta_id=conta_id, saldo=self.saldo_novo.value or "",
+                                                 motivo=self.motivo.value or "")
+        r = self.fluxo_correcao.resumo
+        if d.ok and r is not None:
+            self.status.value = ""
+            self._conta_da_previa = conta_id
+            self.previa_correcao.value = r.aviso
+            self.chk_negativo.value, self.chk_negativo.visible = False, r.exige_confirmacao
+            self.btn_confirmar_correcao.disabled = r.exige_confirmacao        # com saldo negativo, só depois do aceite
+        else:
+            _informar(self.status, d)
+            self._limpar_correcao()
+        self._mostrar_status("gerenciar")
+        self.page.update()
+
+    async def confirmar_correcao(self, e) -> None:
+        d = self.fluxo_correcao.confirmar(confirmou_saldo_negativo=bool(self.chk_negativo.value))
+        _informar(self.status, d)
+        self._mostrar_status("gerenciar")
+        if d.ok:
+            self.saldo_novo.value = self.motivo.value = ""
+            self._limpar_correcao()
+            self.carregar()
+            self.ao_alterar()
+        elif d.previa_obsoleta:
+            self._limpar_correcao()
+            self.carregar()
+        self.page.update()
 
     async def mudou(self, e) -> None:
         self._limpar_previa()
@@ -471,6 +531,7 @@ class SecaoContas(_SecaoBase):
 
     def construir(self) -> ft.Column:
         self._limpar_previa()
+        self._limpar_correcao()
         self.carregar()
         # Os dois painéis ficam empilhados (e não lado a lado): o Flutter percorre o foco por posição, e em duas colunas a ordem
         # de Tab alternava entre abrir e gerenciar conta. Empilhados, o foco segue a ordem do formulário, em qualquer largura.
@@ -479,13 +540,18 @@ class SecaoContas(_SecaoBase):
                              spacing=12, run_spacing=12),
             ft.Row([self.btn_previa, self.btn_confirmar, self.btn_fechar_novo], wrap=True, spacing=tokens.ESPACO_S), self.previa,
             self.slots["cadastro"]],
-            "O saldo inicial entra no saldo da conta e, com a data de abertura, não pode ser alterado depois. "
-            "Depois disso o saldo só muda por entradas e pagamentos.")
+            "O saldo inicial entra no saldo da conta. A data de abertura não muda depois; o saldo inicial só pode ser corrigido "
+            "pelo painel \"Editar conta\", com motivo e registro.")
         self.painel_editar = painel("Editar conta", [
             _campo_largo(self.selecao, COL_INTEIRA), self.selecionado, self.novo_nome,
             ft.Row([self.btn_salvar, self.btn_ativar, self.btn_inativar, self.btn_extrato, self.btn_fechar_editar], wrap=True,
-                   spacing=tokens.ESPACO_S), self.slots["gerenciar"]],
-            "Só o nome pode ser editado: o saldo inicial e a data de abertura não mudam. Conta inativa não aparece para novas "
+                   spacing=tokens.ESPACO_S),
+            ft.Text("Corrigir saldo inicial", weight=ft.FontWeight.W_600, color=tema.TEXTO),
+            ft.ResponsiveRow([self.saldo_novo, self.motivo], spacing=12, run_spacing=12),
+            ft.Row([self.btn_previa_correcao, self.btn_confirmar_correcao], wrap=True, spacing=tokens.ESPACO_S),
+            self.previa_correcao, self.chk_negativo, self.slots["gerenciar"]],
+            "O nome e o saldo inicial podem ser corrigidos; a data de abertura não muda. A correção do saldo inicial pede motivo, "
+            "mostra o impacto no saldo e fica registrada. Conta inativa não aparece para novas "
             "entradas e pagamentos; o histórico continua com o nome. \"Ver extrato\" mostra as movimentações e o saldo da conta.")
         self._aplicar_modo()
         return ft.Column([

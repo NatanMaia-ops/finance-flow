@@ -132,6 +132,7 @@ _REGRAS_NEGOCIO = (
     ("conta.data_abertura: data futura", "A data de abertura da conta não pode ser futura."),
     ("anterior ao inicio da operacao", "A data de abertura é anterior ao início da operação."),
     ("diferente do corte", "A conta precisa abrir na data de corte do banco, que já vem preenchida."),
+    ("conta.saldo_abertura: sem alteracao", "O saldo informado é igual ao saldo inicial atual. Informe outro valor."),
     ("conta.saldo_abertura", "Saldo inicial inválido: informe zero ou um valor positivo dentro do limite."),
     ("conta.tipo", "Escolha o tipo da conta: caixa ou banco."),
     ("funcionario: situacao ja e a solicitada", "O funcionário já está nessa situação."),

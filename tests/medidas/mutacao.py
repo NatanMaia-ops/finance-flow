@@ -1540,6 +1540,26 @@ MUTACOES_RC04 = [
     ("K17 nao grava o novo saldo", CF_RC4, 'nova = replace(antiga, saldo_abertura=decimal_de_centavos(pedido["saldo_novo_centavos"]))', 'nova = antiga', T_RC4),
     ("K18 sem precondicao de revisao", CF_RC4, 'esperado_revisao=esperado, esperado_cabeca=cabeca)', 'esperado_revisao=None, esperado_cabeca=None)', T_RC4),
 ]
+TC_RC4 = RAIZ / "src" / "casa_v2" / "tela_cadastros.py"
+IC_RC4 = RAIZ / "src" / "casa_v2" / "interface" / "cadastros.py"
+MS_RC4 = RAIZ / "src" / "casa_v2" / "interface" / "mensagens.py"
+T_RC4T = ["tests/test_rc04_saldo_inicial_tela.py"]
+MUTACOES_RC04_TELA = [
+    ("T1 aceite de saldo negativo nunca aparece", TC_RC4, 'self.chk_negativo.value, self.chk_negativo.visible = False, r.exige_confirmacao', 'self.chk_negativo.value, self.chk_negativo.visible = False, False', T_RC4T),
+    ("T2 confirmar liberado sem o aceite", TC_RC4, 'self.btn_confirmar_correcao.disabled = r.exige_confirmacao', 'self.btn_confirmar_correcao.disabled = False', T_RC4T),
+    ("T3 aceite nunca libera o botao", TC_RC4, 'self.btn_confirmar_correcao.disabled = not self.fluxo_correcao.tem_previa or not self.chk_negativo.value', 'self.btn_confirmar_correcao.disabled = True', T_RC4T),
+    ("T4 tela envia aceite sempre", TC_RC4, 'confirmou_saldo_negativo=bool(self.chk_negativo.value))', 'confirmou_saldo_negativo=True)', T_RC4T),
+    ("T5 adaptador dispensa o aceite", IC_RC4, 'if previa.exige_confirmacao and confirmou_saldo_negativo is not True:', 'if False:', T_RC4T),
+    ("T6 adaptador aceita qualquer valor verdadeiro", IC_RC4, 'if previa.exige_confirmacao and confirmou_saldo_negativo is not True:', 'if previa.exige_confirmacao and not confirmou_saldo_negativo:', T_RC4T),
+    ("T7 adaptador nao envia o token", IC_RC4, 'token = previa.token if previa.exige_confirmacao else None', 'token = None', T_RC4T),
+    ("T8 trocar de conta nao invalida a previa", TC_RC4, 'if self.fluxo_correcao.tem_previa and self._selecao_id() != self._conta_da_previa:', 'if False:', T_RC4T),
+    ("T9 mudar o saldo nao invalida a previa", TC_RC4, 'label="Novo saldo inicial (R$)", on_change=self.correcao_mudou', 'label="Novo saldo inicial (R$)", on_change=None', T_RC4T),
+    ("T10 mudar o motivo nao invalida a previa", TC_RC4, 'label="Motivo da correção", on_change=self.correcao_mudou', 'label="Motivo da correção", on_change=None', T_RC4T),
+    ("T11 sucesso nao limpa os campos", TC_RC4, 'self.saldo_novo.value = self.motivo.value = ""', 'pass', T_RC4T),
+    ("T12 conta da previa nao e guardada", TC_RC4, 'self._conta_da_previa = conta_id', 'self._conta_da_previa = None', T_RC4T),
+    ("T13 saldo igual sem traducao propria", MS_RC4, '("conta.saldo_abertura: sem alteracao", ', '("conta.saldo_abertura: sem alteracaoXX", ', T_RC4T),
+    ("T14 adaptador sem conta devolve outra mensagem", IC_RC4, '"Escolha uma conta da lista."', '"Selecione."', T_RC4T),
+]
 MUTACOES_ENTRADA_FLET = [
     ("EF1 exibe cancelar para estornadas", TELA06,
      'if item.situacao == "EFETIVA":', 'if True:', ["tests/test_fin06b_cancelamento_entrada.py"]),
@@ -1781,6 +1801,7 @@ def main():
     conjuntos["--fin06b-correcao"] = MUTACOES_ENTRADA_CORRECAO
     conjuntos["--rc05"] = MUTACOES_RC05
     conjuntos["--rc04"] = MUTACOES_RC04
+    conjuntos["--rc04-tela"] = MUTACOES_RC04_TELA
     conjuntos["--fin06b-cancelamento-flet"] = MUTACOES_ENTRADA_FLET
     conjuntos["--fin06b-cancelamento-revisao"] = MUTACOES_ENTRADA_REVISAO
     if args[:1] and args[0] in conjuntos:

@@ -174,7 +174,7 @@ def test_abrir_conta_mostra_as_consequencias_confirma_uma_vez_e_o_saldo_inicial_
         assert fluxo.solicitar_previa(nome=" Caixa Loja ", tipo="caixa", saldo="1.234,56", data="01/01/2026").ok
         r = fluxo.resumo
         assert r.nome == "Caixa Loja" and r.tipo == "Caixa" and r.saldo_inicial == "R$ 1.234,56"
-        assert "não poderão ser alterados" in r.aviso and "01/01/2026" in r.aviso and "R$ 1.234,56" in r.aviso
+        assert "poderá ser corrigido depois" in r.aviso and "01/01/2026" in r.aviso and "R$ 1.234,56" in r.aviso
         antes = len(repo.carregar().ledger.contas)
         d = fluxo.confirmar()
         assert d.ok and "aberta com saldo inicial de R$ 1.234,56" in d.mensagem
@@ -449,7 +449,7 @@ def test_tela_de_contas_abre_em_duas_etapas_com_consequencias_e_mensagem_quando_
             assert (c.nome.value, c.saldo.value, c.tipo.value) == ("Conta X", "100,00", "caixa")    # campos mantidos
             ServicoConfiguracaoOperacao(repo, hoje=lambda: HOJE).configurar_inicio_operacao(operation_id=op(78), data_inicio=g.CORTE)
             await c.gerar_previa(None)
-            assert not c.btn_confirmar.disabled and "não poderão ser alterados" in c.previa.value and c.status.value == ""
+            assert not c.btn_confirmar.disabled and "poderá ser corrigido depois" in c.previa.value and c.status.value == ""
             await c.mudou(None)                                                            # mudar um campo invalida a prévia
             assert c.btn_confirmar.disabled
             await c.gerar_previa(None)

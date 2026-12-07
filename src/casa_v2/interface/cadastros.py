@@ -16,11 +16,11 @@ from datetime import date
 from typing import Callable
 
 from ..aplicacao.cadastros import MEIOS_PADRAO, chave_nome_meio, ServicoCategorias, ServicoFornecedores, ServicoMeiosPagamento
-from ..aplicacao.contas_financeiras import PreviaAberturaConta, ServicoContasFinanceiras
+from ..aplicacao.contas_financeiras import PreviaAberturaConta, PreviaCorrecaoSaldoInicial, ServicoContasFinanceiras
 from ..dominio import domain
 from ..persistencia.repositorio import RepositorioSqlite
 from .fluxos import _preparar_intencao
-from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais
+from .formatacao import converter_data, converter_reais, formatar_data, formatar_reais, texto_pior_saldo
 from .mensagens import Desfecho, desfecho_de_erro
 from .submissao import Intencao, SubmissaoEmAndamento, rodar
 
@@ -218,7 +218,7 @@ class FluxoAberturaConta:
         self._previa = previa
         aviso_texto = (f"A conta '{previa.nome}' ({previa.tipo.capitalize()}) abrirá em {formatar_data(previa.data_abertura)} "
                        f"com saldo inicial de {formatar_reais(previa.saldo_abertura_centavos)}. Esse saldo passa a fazer "
-                       "parte do saldo da conta. O saldo inicial e a data de abertura não poderão ser alterados depois.")
+                       "parte do saldo da conta. O saldo inicial poderá ser corrigido depois, com motivo e registro; a data de abertura não muda.")
         self.resumo = ResumoAbertura(previa.nome, previa.tipo.capitalize(), formatar_reais(previa.saldo_abertura_centavos),
                                      formatar_data(previa.data_abertura), aviso_texto)
         return Desfecho(True, "aviso", "Confira as consequências e confirme a abertura.")
@@ -229,6 +229,83 @@ class FluxoAberturaConta:
             return Desfecho(False, "aviso", "Veja a prévia antes de confirmar a abertura.")
         d, _ = rodar(self.intencao, lambda op: self._svc.abrir_conta(operation_id=op, previa=previa),
                      lambda r: f"Conta '{resumo.nome}' aberta com saldo inicial de {resumo.saldo_inicial}.")
+        if d.ok or d.previa_obsoleta:
+            self.invalidar()
+        return d
+
+
+@dataclass(frozen=True)
+class ResumoCorrecaoSaldo:
+    nome: str
+    saldo_anterior: str
+    saldo_novo: str
+    saldo_hoje_antes: str
+    saldo_hoje_depois: str
+    exige_confirmacao: bool
+    aviso: str
+
+
+class FluxoCorrecaoSaldoInicial:
+    """RC-04: corrigir o saldo inicial de uma conta. Prévia do serviço (impacto no saldo, em toda data desde a abertura) e
+    confirmação explícita; se o saldo ficar negativo, exige também a confirmação do risco."""
+
+    def __init__(self, repo: RepositorioSqlite, *, hoje: Callable[[], date] = date.today,
+                 intencao: Intencao | None = None):
+        self._svc = ServicoContasFinanceiras(repo, hoje=hoje)
+        self.intencao = intencao or Intencao()
+        self._previa: PreviaCorrecaoSaldoInicial | None = None
+        self.resumo: ResumoCorrecaoSaldo | None = None
+
+    @property
+    def tem_previa(self) -> bool:
+        return self._previa is not None
+
+    def invalidar(self) -> None:
+        self._previa, self.resumo = None, None
+
+    def reiniciar(self) -> Desfecho | None:
+        self.invalidar()
+        try:
+            self.intencao.nova()
+        except SubmissaoEmAndamento:
+            return Desfecho(False, "aviso", "A operação anterior ainda está em andamento. Aguarde.")
+        return None
+
+    def solicitar_previa(self, *, conta_id: str | None, saldo: str, motivo: str) -> Desfecho:
+        self.invalidar()
+        if not conta_id:
+            return Desfecho(False, "aviso", "Escolha uma conta da lista.")
+        if (aviso := _preparar_intencao(self.intencao)) is not None:
+            return aviso
+        try:
+            previa = self._svc.previa_correcao_saldo_inicial(
+                conta_id=conta_id, saldo_novo_centavos=converter_reais(saldo), motivo=motivo)
+        except Exception as exc:
+            return desfecho_de_erro(exc)
+        conta = previa.contas[0]
+        texto = (f"O saldo inicial da conta '{previa.nome}' passa de {formatar_reais(previa.saldo_anterior_centavos)} para "
+                 f"{formatar_reais(previa.saldo_novo_centavos)}, e o saldo de hoje, de {formatar_reais(conta.hoje_antes)} para "
+                 f"{formatar_reais(conta.hoje_depois)}. A data de abertura não muda e a correção fica registrada com o motivo.")
+        if previa.exige_confirmacao:
+            onde = texto_pior_saldo(previa.contas)
+            texto += (f" Atenção: o saldo da conta ficará negativo{': ' + onde if onde else ''}. "
+                      "Para corrigir, confirme o saldo negativo.")
+        self._previa = previa
+        self.resumo = ResumoCorrecaoSaldo(
+            previa.nome, formatar_reais(previa.saldo_anterior_centavos), formatar_reais(previa.saldo_novo_centavos),
+            formatar_reais(conta.hoje_antes), formatar_reais(conta.hoje_depois), previa.exige_confirmacao, texto)
+        return Desfecho(True, "aviso" if previa.exige_confirmacao else "sucesso", "Confira o impacto e confirme a correção.")
+
+    def confirmar(self, *, confirmou_saldo_negativo: bool = False) -> Desfecho:
+        previa, resumo = self._previa, self.resumo
+        if previa is None or resumo is None:
+            return Desfecho(False, "aviso", "Veja a prévia antes de confirmar a correção.")
+        if previa.exige_confirmacao and confirmou_saldo_negativo is not True:
+            return Desfecho(False, "aviso", "Confirme o saldo negativo para corrigir o saldo inicial.")
+        token = previa.token if previa.exige_confirmacao else None
+        d, _ = rodar(self.intencao,
+                     lambda op: self._svc.corrigir_saldo_inicial(operation_id=op, previa=previa, confirmacao=token),
+                     lambda r: f"Saldo inicial da conta '{resumo.nome}' corrigido para {resumo.saldo_novo}.")
         if d.ok or d.previa_obsoleta:
             self.invalidar()
         return d

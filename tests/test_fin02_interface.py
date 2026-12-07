@@ -146,8 +146,9 @@ def test_conta_so_edita_o_nome_e_o_extrato_abre_no_alto_recolhendo_os_formulario
         alvo = next(i for i in c.itens if i.id == CONTA0)
         _clicar(_botoes(_linha_de(c, alvo.titulo), "Editar")[0])
         assert c.modo == "editar" and c.novo_nome.value == alvo.nome and c._selecao_id() == CONTA0
-        rotulos = " ".join(str(x.label) for x in _percorrer(c.painel_editar) if isinstance(x, ft.TextField))
-        assert "saldo" not in rotulos.lower() and "data" not in rotulos.lower()              # saldo e data de abertura não se editam
+        rotulos = [str(x.label) for x in _percorrer(c.painel_editar) if isinstance(x, ft.TextField)]
+        assert [r for r in rotulos if "saldo" in r.lower()] == ["Novo saldo inicial (R$)"]   # RC-04: só a correção com motivo
+        assert not any("data" in r.lower() for r in rotulos)                                 # a data de abertura não se edita
         _clicar(_botoes(_linha_de(c, alvo.titulo), "Extrato")[0])
         assert c.modo is None and not c.painel_novo.visible and not c.painel_editar.visible
         assert c.extrato.container.visible and c.extrato.conta_id == CONTA0 and c.extrato.extrato is not None

@@ -20,12 +20,12 @@
 | Migração v1 para v2 (FIN-06A), **parcial** | assinatura, leitores v1, esquema v2, cópia e verificação isoladas, verificador B31 integrado às leituras, coordenação B4 isolada | `5a1ab2b` a `86b5dd6` **[V]** | `docs/ESQUEMA.md`; sem documento próprio da FIN-06A |
 | Cancelamento de entrada (FIN-06B.1) | serviço e Flet, com `corrige_id` e domínio evoluído | `e2591f4` **[V]** | `docs/FIN06B_ENTRADAS.md`; pinos em `docs/INVENTARIO.md` |
 | RC-05, Corrigir pelo extrato | linha viva do extrato abre a retificação existente (entrada, pagamento, transferência) | `2ed5882` **[V]** | este documento |
-| RC-04, Corrigir saldo inicial, **só serviço** | `ServicoContasFinanceiras.previa_correcao_saldo_inicial` e `corrigir_saldo_inicial` | branch `feature/rc04-saldo-inicial`, working tree, sem commit; sem tela **[V]** | este documento |
+| RC-04, Corrigir saldo inicial | serviço (`dda9b6f`) e painel "Corrigir saldo inicial" em Cadastros, Contas | serviço commitado; tela no working tree, sem commit **[V]** | este documento |
 | Correção e retificação de entrada (FIN-06B.2) | serviço, tela, 14 mutantes `--fin06b-correcao` | commitada (ver `git log`), revisão independente aprovada com ressalvas **[V]** | `docs/FIN06B_ENTRADAS.md` |
 
 ## Pendências
 
-**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (commitado). Em andamento: RC-04, serviço pronto; faltam a tela em Cadastros, Contas e a revisão independente.
+**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (commitado). Em andamento: RC-04, serviço commitado e tela pronta no working tree; falta a revisão independente. Próxima: ponto de corte do release (E6).
 
 ### Verificação da FIN-06B.2 (06/12/2026, risco alto; sem processo concorrente, estado Git conferido)
 
@@ -49,7 +49,8 @@
 - Viabilidade pendente da D11, confirmada em teste: nenhuma verificação compara o saldo da conta com a operação de abertura; `validate_ledger`, `verificar_integridade`, reabertura do banco e extrato aceitam o novo saldo.
 - Testes: `tests/test_rc04_saldo_inicial.py` (15) passam; com vizinhos (contas, extrato, consultas, cadastros, esquema, domínio e protegidos, isolamento da mutação) **212 passam, 2 puladas** (oráculo V1). O teste foi escrito junto com o código, não antes; a prova de que ele falha sem o código é a mutação.
 - Mutação em snapshot isolado, original INTACTO: `--rc04` **18 de 18 mortos**.
-- Não executado: **tela** (Cadastros, Contas), revisão independente (exigida no risco alto), regressão completa, homologação em janela real, oráculo V1.
+- Tela (06/12/2026): `FluxoCorrecaoSaldoInicial` em `interface/cadastros.py` (sem Flet), painel no "Editar conta" de `tela_cadastros.py` (novo saldo, motivo, "Ver impacto", aceite de saldo negativo que só então libera "Confirmar"; mudar campo ou conta invalida a prévia), tradução de "sem alteração" em `mensagens.py`. Textos que diziam que o saldo inicial não muda foram corrigidos; dois testes antigos (`test_cadastros_interface.py`, `test_fin02_interface.py`) tinham a regra antiga e foram atualizados. `tests/test_rc04_saldo_inicial_tela.py` (5) passam; com os vizinhos de interface, cadastros, extrato, esquema, protegidos e mensagens: **663 passam, 2 puladas**. Mutação isolada: `--rc04-tela` **14 de 14 mortos** (T9 e T10 sobreviveram na primeira passada, porque o teste não disparava o `on_change` dos campos; o teste foi corrigido), `--rc05` reexecutado (tocou `tela_cadastros.py`).
+- Não executado: revisão independente (exigida no risco alto), regressão completa, homologação em janela real (a tela foi testada com página simulada), oráculo V1.
 
 **Requisitos do cliente (`docs/REQUISITOS.md`, RC-01 a RC-05):** RC-01 a RC-03 existem (fora da `main`); RC-05 commitado (`2ed5882`); RC-04 com serviço pronto e sem tela, aguardando revisão independente.
 
