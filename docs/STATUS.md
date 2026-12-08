@@ -4,8 +4,11 @@
 
 ## Situação (07/12/2026)
 
-- Branch `release/1.1-preparacao`, criada em `244ea5c` (fim da `feature/fin06a-atualizacao`, que tem os commits `b84fac1`, `712488a`, `330d7cb` e `244ea5c`: passo 4, correção WAL, retorno manual e extrato); vários commits locais à frente da `main` (`c9d3385`, 04/12/2026); HEAD por `git log`. Sem tags. Sem push. Working tree com a preparação do pacote 1.1 e este registro **não commitados**; conferir com `git status`.
-- **Instalado no cliente:** MVP 1.0.2, esquema v1, Web local, em validação operacional; aceite do cliente pendente **[R]**. A `main` contém essa versão e nada além **[V]**.
+- **Release 1.1.0 publicada [V]:** `main` em `ee4ffd4`, mesclada localmente (fast-forward) e enviada ao remoto privado; CI remota aprovada (execução 47929210210: 3382 aprovados, 17 pulados, 634 s, `PROTECTED_FILES_INTEGRITY` PASS); tag anotada `v1.1.0` aponta para `ee4ffd4`, também no remoto. O timeout da CI passou de 15 para 30 minutos (`ee4ffd4`). A branch `release/1.1-preparacao` foi absorvida pela `main`.
+- **Pacote definitivo, tecnicamente liberado para entrega (07/12/2026) [V]:** montado a partir da tag `v1.1.0` por `git archive` (fins de linha LF), em `C:\Projetos\Casa-do-Leite-V2-entrega\1.1.0\CasaDoLeiteWeb` (138 arquivos conferidos mais o manifesto, 2.936.265 bytes). SHA-256 do `MANIFESTO.sha256`: `2918a85243a4b99be2d82c3df565c349dcb206283ef657d98bc93897881b43d2`. Zip `CasaDoLeiteWeb-1.1.0.zip` (562.034 bytes), SHA-256 `35c9a4fbe29ec469ceac44fa73ea09b1b54d9d603d40c16db71df19cb9232a16`; hashes também em `SHA256SUMS.txt` na mesma pasta. Duas montagens independentes deram o mesmo manifesto, byte a byte. Em relação ao candidato `f952a35` (manifesto `1207f7eb...`), 29 arquivos diferem só em fim de linha (0 de conteúdo). Homologação direcionada da licença no Windows Sandbox sobre este pacote: 16 de 16 etapas OK. A montagem pela cópia de trabalho no Windows depende de `core.autocrlf` e não é reprodutível; o pacote oficial vem sempre da tag. A pasta anterior (CRLF) foi preservada como `CasaDoLeiteWeb-CRLF-nao-definitivo`, não definitiva.
+- **Pulados da CI [V]:** 17 contra 6 na regressão local; os 11 a mais dizem "pacote 1.0.2 ausente (`entrega/` não versionada)" (`test_fin06a_s41_r1_meta_oraculo.py:235`, 8; `test_fin06c_ensaio_retorno.py:65`, `test_fin06a_s42_assinatura.py:613` e `test_fin06a_s41_compat_v1.py:599`, 1 cada). A CI não exerce esses testes; só a regressão local.
+- **Instalado no cliente:** MVP 1.0.2, esquema v1, Web local, em validação operacional; aceite do cliente pendente **[R]**. A 1.1.0 **não** foi instalada no cliente.
+- **Pendências da entrega (do responsável):** contrato assinado e revisão jurídica do `LICENSE`; backup externo confirmado no cliente; homologação em computador físico (antivírus e políticas; instalação sobre uma 1.0.2 real; passo offline com a rede desligada); aceite do cliente; autorização para instalar; revisão do `NOTICES` e cópia local das fontes MPL; limpeza dos resíduos locais.
 - Ponto de corte do release 1.1: **D14 opção A, simplificada em 07/12/2026** (RC-01 a RC-05 e as correções prontas; sem downgrade automatizado; R13 na 1.2).
 
 ## O que existe, por marco
@@ -25,7 +28,7 @@
 
 ## Pendências
 
-**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (commitado). RC-04 (serviço `dda9b6f`, tela `2fd181b`, revisão independente aprovada com ressalvas tratadas). Ponto de corte (E6) decidido em D14. Estado da release 1.1.0: candidata na branch `release/1.1-preparacao`, tecnicamente pronta; merge, tag, pacote final, contrato e aceite do cliente seguem pendentes (`docs/RELEASE_1_1.md`, seção 8).
+**Concluídas:** FIN-06B.2 (correção e retificação de entrada), com a verificação abaixo, e RC-05 (commitado). RC-04 (serviço `dda9b6f`, tela `2fd181b`, revisão independente aprovada com ressalvas tratadas). Ponto de corte (E6) decidido em D14. Estado da release 1.1.0: publicada (`main` e tag `v1.1.0` em `ee4ffd4`), pacote definitivo liberado tecnicamente; contrato, homologação em máquina física, instalação e aceite do cliente seguem pendentes (ver Situação e `docs/RELEASE_1_1.md`, seção 8).
 
 ### Verificação da FIN-06B.2 (06/12/2026, risco alto; sem processo concorrente, estado Git conferido)
 
