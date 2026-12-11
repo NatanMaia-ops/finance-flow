@@ -1,4 +1,4 @@
-# Casa do Leite V2
+# Finance Flow
 
 Sistema de gestão financeira rural desenvolvido para operação local, com foco em simplicidade, integridade financeira e segurança operacional.
 
